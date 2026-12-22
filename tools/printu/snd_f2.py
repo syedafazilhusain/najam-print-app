@@ -10,8 +10,8 @@ g=es('breathing_3-112557-A-23');put(f(cut(g,2.45,2.95),200),1.12,-8);put(f(cut(e
 put(sp('perc_swoosh'),3.55,-13);put(ku('click5'),4.22,-5);put(ki('toggle_001'),4.25,-10);put(ku('click5'),5.1,-4);put(ki('confirmation_001'),5.22,-7,0,None,.2)
 # 3 off he goes
 put(f(loop(sp_(en,1.35),1.5),60,3500),6.0,-17);put(sp('elec_ping'),6.62,-14)
-hn=es('car_horn_2-54086-A-43');put(f(sp_(cut(hn,0,.26,.004,.05),1.55),300),6.85,-11);put(f(sp_(cut(hn,0,.26,.004,.05),1.55),300),7.08,-11)
-t_=T(1.2);put(f(np.interp(np.cumsum(1.35+1.0*t_/1.2),np.arange(len(en)),en)*np.linspace(1,.2,len(t_)),60,4500),7.4,-11,.2);put(sp('perc_swash'),7.42,-12)
+hn=es('car_horn_2-54086-A-43');put(f(sp_(cut(hn,0,.26,.004,.05),1.55),300),5.92,-15);put(f(sp_(cut(hn,0,.26,.004,.05),1.55),300),6.83,-16)
+t_=T(1.2);put(f(np.interp(np.cumsum(1.35+1.0*t_/1.2),np.arange(len(en)),en)*np.linspace(1,.2,len(t_)),60,4500),7.4,-18,.2);put(sp('perc_swash'),7.42,-18)
 # 4 wind
 put(f(loop(sp_(en,1.7),3.6),80,3000),8.5,-23);put(f(loop(wd,3.6,.5,.5),120),8.5,-10,.1)
 fl=rng.standard_normal(int(2.4*SR));tt=T(2.4);put(f(fl,500,5000)*(.25+.75*np.abs(np.sin(2*np.pi*10.5*tt))**2)*np.minimum(1,tt/.3)*np.minimum(1,(2.4-tt)/.3)*.3,9.3,-13)
@@ -31,7 +31,7 @@ put(sp('perc_swash'),21.98,-13);put(sp('elec_pop'),22.4,-11);put(ki('confirmatio
 cl=es('clapping_2-25293-A-22');put(cut(cl,0,1.9,.05,.9),22.9,-15)
 # 8 end
 put(sp('perc_swash'),25.15,-10);put(f(loop(sp_(en,1.5),.8,.03,.4),60,3500),25.2,-16);put(f(sp_(cut(hn,0,.24,.004,.05),1.55),300),26.0,-14)
-for t in(25.8,26.22,27.1):put(sp('elec_pop'),t,-9)
+for t in(25.8,26.2,28.2):put(sp('elec_pop'),t,-9)
 put(sp_(sp('elec_pop'),.8),27.6,-6);put(bark,30.35,-14,-.2)
 # ---- music
 def ks(fq,d,br=.5,dec=.996):
