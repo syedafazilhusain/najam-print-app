@@ -85,13 +85,25 @@ export async function fetchOffers(role, all = false) {
   if (error) throw error;
   return data.map(mapOffer);
 }
-export async function sendOffer({ title, body, days, start, bwRate }) {
+export async function sendOffer({ title, body, length, start, bwRate }) {
   const from = start || new Date();
-  const { error } = await db('owner').from('offers').insert({ title, body, starts_at: from.toISOString(), ends_at: endOf(from, days, Boolean(start)).toISOString(), bw_rate: bwRate || null });
+  const { error } = await db('owner').from('offers').insert({ title, body, starts_at: from.toISOString(), ends_at: endOf(from, length, Boolean(start)).toISOString(), bw_rate: bwRate || null });
   if (error) throw error;
 }
-// An offer for a date runs till midnight of its last day; one sent now runs full days.
-export const endOf = (from, days, dated) => (dated ? new Date(from.getFullYear(), from.getMonth(), from.getDate() + days) : new Date(from.getTime() + days * 86400000));
+// length: '1d', '7d', '1m' or '2m'. An offer for a date runs till midnight of its last day.
+export function endOf(from, length, dated) {
+  const n = parseInt(length, 10);
+  const end = new Date(from);
+  if (dated) end.setHours(0, 0, 0, 0);
+  if (length.endsWith('m')) end.setMonth(end.getMonth() + n); else end.setDate(end.getDate() + n);
+  return end;
+}
+// Ends it now but keeps it on the list, so orders placed while it ran still have their right price.
+export async function stopOffer(id) {
+  const { data, error } = await db('owner').from('offers').update({ ends_at: new Date().toISOString() }).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data.length) throw new Error('offer not found');
+}
 export async function removeOffer(id) {
   const { error } = await db('owner').from('offers').delete().eq('id', id);
   if (error) throw error;
