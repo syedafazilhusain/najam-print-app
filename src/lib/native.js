@@ -4,6 +4,9 @@ const N = () => window.NajamNative;
 export const isApp = () => Boolean(N());
 export const appVersion = () => (N() ? Number(N().version()) : 0);
 
+// The app from the Play Store: Google updates it, so it must never offer its own APK.
+export const isStore = () => Boolean(N()?.store?.());
+
 export const canShare = () => Boolean(navigator.share || N()?.share);
 export function shareText(text, url) {
   if (N()?.share) N().share(`${text}\n${url}`); else navigator.share({ title: 'Najam Print', text, url }).catch(() => {});

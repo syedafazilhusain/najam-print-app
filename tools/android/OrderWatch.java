@@ -42,6 +42,8 @@ import org.json.JSONObject;
 public class OrderWatch extends Service {
 
     static final String LOUD = "orders_loud_1", QUIET = "orders_quiet_1", RUNNING = "watching_1";
+    /** The Play Store build has no always-on service: the phone checks an open order every 15 minutes instead. */
+    static final boolean STORE = __STORE__;
     private static final int ME = 1;
 
     private HandlerThread thread;
@@ -61,7 +63,8 @@ public class OrderWatch extends Service {
     }
 
     static void start(Context c) {
-        c.startForegroundService(new Intent(c, OrderWatch.class));
+        if (STORE) OfferJob.followOrders(c);
+        else c.startForegroundService(new Intent(c, OrderWatch.class));
     }
 
     static void channels(Context c) {
@@ -182,7 +185,7 @@ public class OrderWatch extends Service {
             String reply = call(cfg, "device_orders", new JSONObject().put("key", cfg.optString("key")));
             if ("null".equals(reply) || reply.isEmpty()) more = false; // logged out: the key is no longer known
             else if (shop) shopRound(new JSONArray(reply));
-            else more = customerRound(new JSONArray(reply), cfg);
+            else more = customerRound(this, new JSONArray(reply), cfg);
         } catch (IOException | JSONException e) {
             // No internet right now. The next round tries again.
         }
@@ -203,8 +206,8 @@ public class OrderWatch extends Service {
         if (!now.equals(told)) prefs(this).edit().putStringSet("told", now).apply();
     }
 
-    private boolean customerRound(JSONArray list, JSONObject cfg) throws JSONException {
-        JSONObject before = new JSONObject(prefs(this).getString("last", "{}"));
+    static boolean customerRound(Context c, JSONArray list, JSONObject cfg) throws JSONException {
+        JSONObject before = new JSONObject(prefs(c).getString("last", "{}"));
         JSONObject now = new JSONObject();
         JSONObject say = cfg.optJSONObject("say");
         boolean open = false;
@@ -215,10 +218,10 @@ public class OrderWatch extends Service {
             open |= o.optBoolean("open", "pending".equals(status) || "accepted".equals(status));
             String text = say == null ? "" : say.optString(o.optBoolean("home") ? status + "_home" : status, say.optString(status));
             if (before.has(id) && !status.equals(before.getString(id)) && !text.isEmpty()) {
-                getSystemService(NotificationManager.class).notify(id, 2, base(this, QUIET, "Najam Print", text.replace("%s", o.getString("code"))).setDefaults(NotificationCompat.DEFAULT_ALL).build());
+                c.getSystemService(NotificationManager.class).notify(id, 2, base(c, QUIET, "Najam Print", text.replace("%s", o.getString("code"))).setDefaults(NotificationCompat.DEFAULT_ALL).build());
             }
         }
-        prefs(this).edit().putString("last", now.toString()).apply();
+        prefs(c).edit().putString("last", now.toString()).apply();
         return open;
     }
 

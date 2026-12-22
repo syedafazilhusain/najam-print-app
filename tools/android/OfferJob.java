@@ -25,7 +25,7 @@ import org.json.JSONObject;
 /** Looks for a new offer about twice an hour, as often as the phone allows, and shows it once. */
 public class OfferJob extends JobService {
 
-    private static final int ID = 71;
+    private static final int ID = 71, NOW = 72, ORDERS = 73;
     private static final String CHANNEL = "offers_1";
 
     private static SharedPreferences prefs(Context c) {
@@ -48,6 +48,27 @@ public class OfferJob extends JobService {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .build());
+    }
+
+    /** Play Store build only: looks at the customer's open order now, then every 15 minutes until it is done. */
+    static void followOrders(Context c) {
+        OrderWatch.channels(c);
+        ComponentName me = new ComponentName(c, OfferJob.class);
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        js.schedule(new JobInfo.Builder(NOW, me).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
+        if (js.getPendingJob(ORDERS) == null) js.schedule(new JobInfo.Builder(ORDERS, me).setPeriodic(15 * 60000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
+    }
+
+    static void stopOrders(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        js.cancel(NOW);
+        js.cancel(ORDERS);
+    }
+
+    private static void orders(Context c) throws IOException, JSONException {
+        JSONObject cfg = OrderWatch.config(c);
+        String reply = cfg == null ? "null" : OrderWatch.call(cfg, "device_orders", new JSONObject().put("key", cfg.optString("key")));
+        if ("null".equals(reply) || reply.isEmpty() || !OrderWatch.customerRound(c, new JSONArray(reply), cfg)) c.getSystemService(JobScheduler.class).cancel(ORDERS);
     }
 
     static void check(Context c) throws IOException, JSONException {
@@ -81,7 +102,8 @@ public class OfferJob extends JobService {
     public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
             try {
-                check(this);
+                if (p.getJobId() == ID) check(this);
+                else orders(this);
             } catch (IOException | JSONException e) {
                 // The next round tries again.
             }

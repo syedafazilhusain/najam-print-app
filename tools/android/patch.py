@@ -1,6 +1,7 @@
 import os, re, shutil
 from PIL import Image
 kind, pkg, ver = os.environ['KIND'], os.environ['PKG'], os.environ['VER']
+store = os.environ.get('STORE') == '1'  # the Play Store build
 app = 'android/app/'
 res = app + 'src/main/res/'
 
@@ -12,13 +13,15 @@ def edit(path, *pairs):
     open(path, 'w').write(s)
 
 for name in ('MainActivity', 'OrderWatch', 'OfferJob'):
-    src = open(f'tools/android/{name}.java').read().replace('__PKG__', pkg).replace('__VERSION__', ver)
+    src = open(f'tools/android/{name}.java').read().replace('__PKG__', pkg).replace('__VERSION__', ver).replace('__STORE__', 'true' if store else 'false')
     open(app + 'src/main/java/' + pkg.replace('.', '/') + f'/{name}.java', 'w').write(src)
 os.makedirs(res + 'raw', exist_ok=True)
 shutil.copy('tools/android/order.ogg', res + 'raw/order.ogg')
 
 allow = ['POST_NOTIFICATIONS', 'VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE']
 allow += ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'RECEIVE_BOOT_COMPLETED'] if kind == 'customer' else ['USE_BIOMETRIC', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
+if store:
+    allow = [p for p in allow if not p.startswith('FOREGROUND')]
 extra = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in allow)
 if kind == 'customer':
     extra += '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
@@ -28,6 +31,8 @@ parts = '''    <service android:name=".OrderWatch" android:exported="false" andr
         <receiver android:name=".OrderWatch$Decide" android:exported="false" />
         <service android:name=".OfferJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
 '''
+if store:
+    parts = '    ' + parts[parts.index('<service android:name=".OfferJob"'):]
 if kind == 'counter':
     parts += '''        <receiver android:name=".OrderWatch$Boot" android:exported="true">
             <intent-filter>

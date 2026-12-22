@@ -125,6 +125,14 @@ export async function customerLogin({ name, phone }) {
   return data;
 }
 
+// 'open': an approved order is still going on, so nothing was deleted.
+export async function deleteAccount() {
+  const { data, error } = await db('customer').rpc('delete_my_account');
+  if (error) throw error;
+  if (data === 'done') await db('customer').auth.signOut({ scope: 'local' }).catch(() => {});
+  return data;
+}
+
 export async function fetchRestoreAsks() {
   const { data, error } = await db('owner').from('customers').select('user_id,name,phone,asked_at').not('asked_at', 'is', null).order('asked_at');
   if (error) throw error;

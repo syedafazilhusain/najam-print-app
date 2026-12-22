@@ -16,6 +16,7 @@ export default function OtherServices({ L }) {
     <section className="panel p-4">
       <h2 className="text-xl">{L('Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
       <p className="mt-1 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
+      <p className="mt-1 text-[14px] text-soft">{L('We are a private shop, not a government office. We help you fill the forms.', 'हम एक निजी दुकान हैं, सरकारी दफ़्तर नहीं। हम फ़ॉर्म भरने में मदद करते हैं।')}</p>
       <div className="mt-2 divide-y divide-line">
         {CSC_SERVICES.map((s) => (
           <details key={s.id} className="group">

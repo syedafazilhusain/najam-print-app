@@ -17,6 +17,7 @@ import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, shopIsOpen, sizeName, withSale } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar } from '../components/Home';
 import Addresses, { AddressField, KindIcon, TooFar, kindName } from '../components/Addresses';
@@ -641,6 +642,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, open, theme, 
           <Segmented label={L('Theme', 'थीम')} value={theme} onChange={setTheme} options={[{ id: 'light', label: L('Light', 'लाइट') }, { id: 'dark', label: L('Dark', 'डार्क') }]} />
           <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
           <InstallApp L={L} />
+          <Account L={L} me={me} />
         </section>
       </div>
     </div>

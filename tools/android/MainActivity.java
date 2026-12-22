@@ -61,6 +61,12 @@ public class MainActivity extends BridgeActivity {
             return __VERSION__;
         }
 
+        /** True in the Play Store build, which may not update itself with an APK. */
+        @JavascriptInterface
+        public boolean store() {
+            return OrderWatch.STORE;
+        }
+
         @JavascriptInterface
         public String device() {
             String maker = Build.MANUFACTURER, model = Build.MODEL;
@@ -122,7 +128,8 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void unwatch() {
             OrderWatch.prefs(MainActivity.this).edit().clear().apply();
-            stopService(new Intent(MainActivity.this, OrderWatch.class));
+            if (OrderWatch.STORE) OfferJob.stopOrders(MainActivity.this);
+            else stopService(new Intent(MainActivity.this, OrderWatch.class));
             getSystemService(NotificationManager.class).cancelAll();
         }
 
