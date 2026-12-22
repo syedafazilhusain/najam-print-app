@@ -26,6 +26,12 @@ import BillModal from '../components/BillModal';
 import SalesReportPanel from '../components/SalesReportPanel';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import {
+  playChime,
+  requestNotificationPermission,
+  sendDeviceNotification,
+  triggerVibration,
+} from '../utils/notify';
+import {
   SHOP_COUNTER_PIN,
   formatINR,
   loadSavedOrders,
@@ -82,6 +88,7 @@ export default function CounterMobileApp() {
   const [downloadingPath, setDownloadingPath] = useState(null);
   const [billOrder, setBillOrder] = useState(null);
   const [previewFile, setPreviewFile] = useState(null);
+  const [toast, setToast] = useState(null);
 
   // Search & WhatsApp paste inside Stats tab
   const [searchCode, setSearchCode] = useState('');
@@ -112,7 +119,17 @@ export default function CounterMobileApp() {
         const incoming = mapRowToOrder(payload.new);
         setOrders((prev) => {
           if (prev.some((o) => o.code === incoming.code)) return prev;
-          if (soundRef.current) playNewOrderChime();
+          if (soundRef.current) {
+            playChime('new');
+            triggerVibration();
+          }
+          sendDeviceNotification(
+            `New Print Order! ${incoming.code}`,
+            `${incoming.customerName} · Rs. ${formatINR(incoming.totalAmount)} (COD)`,
+            `new-${incoming.code}`
+          );
+          setToast(`🆕 New Order ${incoming.code} — ${incoming.customerName} (₹${formatINR(incoming.totalAmount)})`);
+          setTimeout(() => setToast(null), 6500);
           return [incoming, ...prev];
         });
       } else if (payload.eventType === 'UPDATE' && payload.new) {
@@ -136,6 +153,7 @@ export default function CounterMobileApp() {
     setPinError(false);
     if (next.length === 4) {
       if (next === SHOP_COUNTER_PIN) {
+        requestNotificationPermission();
         setTimeout(() => {
           setUnlocked(true);
           setPin('');
@@ -376,9 +394,24 @@ export default function CounterMobileApp() {
           </div>
         ))}
         {ord.notes && (
-          <p className="text-[11px] text-gold-200/85 bg-gold-500/10 rounded-lg px-2.5 py-1.5">
-            Note: {ord.notes}
-          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {ord.notes.includes('[Pickup:') ? (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-gold-400/40 bg-gold-500/20 px-2.5 py-1 font-mono text-[10px] font-bold text-gold-200">
+                  {ord.notes.match(/\[Pickup:[^\]]+\]/)?.[0]?.replace(/^\[|\]$/g, '')}
+                </span>
+                {ord.notes.replace(/\[Pickup:[^\]]+\]\s*·?\s*/, '').trim() && (
+                  <p className="text-[11px] text-ivory-200/80 bg-white/[0.05] rounded-lg px-2.5 py-1">
+                    {ord.notes.replace(/\[Pickup:[^\]]+\]\s*·?\s*/, '').trim()}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-[11px] text-gold-200/85 bg-gold-500/10 rounded-lg px-2.5 py-1.5">
+                Note: {ord.notes}
+              </p>
+            )}
+          </div>
         )}
       </div>
 
@@ -529,6 +562,25 @@ export default function CounterMobileApp() {
           </button>
         </div>
       </header>
+
+      {/* Floating In-App New Order Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ y: -60, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -60, opacity: 0 }}
+            onClick={() => {
+              setTab('new');
+              setToast(null);
+            }}
+            className="fixed top-16 inset-x-0 mx-auto w-[calc(100%-24px)] max-w-md z-[80] cursor-pointer rounded-2xl border border-gold-400/60 bg-[#0D2E35]/95 backdrop-blur-lg px-4 py-3 text-xs font-bold text-gold-200 shadow-2xl flex items-center gap-2.5"
+          >
+            <Bell className="w-4 h-4 text-gold-400 shrink-0 animate-bounce" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <main className="flex-1 px-4 lg:px-6 pt-4 pb-24 lg:pb-10 space-y-4">
         <AnimatePresence mode="wait">

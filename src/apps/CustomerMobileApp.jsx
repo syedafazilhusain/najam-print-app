@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
+  Bell,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -33,6 +35,14 @@ import {
 } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
+import {
+  formatTime12h,
+  getPickupDateOptions,
+  playChime,
+  requestNotificationPermission,
+  sendDeviceNotification,
+  triggerVibration,
+} from '../utils/notify';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import {
   COLOR_MODES,
@@ -145,7 +155,16 @@ export default function CustomerMobileApp() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleDayIdx, setScheduleDayIdx] = useState(0); // 0=Today, 1=Tomorrow, 2=Day After (max 2 days!)
+  const [scheduleTime, setScheduleTime] = useState('17:00');
   const [pickupCode, setPickupCode] = useState(() => generatePickupCode());
+  const [toast, setToast] = useState(null);
+  const [notifPerm, setNotifPerm] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
+  const dateOptions = useMemo(() => getPickupDateOptions(), []);
+  const myCodesRef = useRef([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [copiedCode, setCopiedCode] = useState(null);
@@ -175,6 +194,7 @@ export default function CustomerMobileApp() {
 
   // Live orders belonging to this customer device
   const [myCodes, setMyCodes] = useState(loadMyOrderCodes);
+  myCodesRef.current = myCodes;
   const [allOrders, setAllOrders] = useState(loadSavedOrders);
   const [isOpen, setIsOpen] = useState(isShopOpenNow);
 
@@ -205,7 +225,26 @@ export default function CustomerMobileApp() {
         );
       } else if (payload.eventType === 'UPDATE' && payload.new) {
         const updated = mapRowToOrder(payload.new);
-        setAllOrders((prev) => prev.map((o) => (o.code === updated.code ? updated : o)));
+        setAllOrders((prev) => {
+          const old = prev.find((o) => o.code === updated.code);
+          // Notify customer INSTANTLY when shop owner marks their order "printed" (Ready!)
+          if (
+            myCodesRef.current.includes(updated.code) &&
+            old?.status !== 'printed' &&
+            updated.status === 'printed'
+          ) {
+            playChime('ready');
+            triggerVibration();
+            sendDeviceNotification(
+              `Print Ready! Code ${updated.code}`,
+              `Show code at Syed Mansion counter & pay Rs. ${formatINR(updated.totalAmount)}.`,
+              `ready-${updated.code}`
+            );
+            setToast(`🎉 Print Ready! Code ${updated.code} — come collect & pay ₹${formatINR(updated.totalAmount)}`);
+            setTimeout(() => setToast(null), 6500);
+          }
+          return prev.map((o) => (o.code === updated.code ? updated : o));
+        });
       } else if (payload.eventType === 'DELETE' && payload.old) {
         setAllOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
       }
@@ -346,11 +385,17 @@ export default function CustomerMobileApp() {
       }
 
       const now = new Date();
+      const chosenDay = dateOptions[scheduleDayIdx] || dateOptions[0];
+      const scheduleTag = scheduleEnabled
+        ? `[Pickup: ${chosenDay.fullLabel} at ${formatTime12h(scheduleTime)}]`
+        : '';
+      const combinedNotes = [scheduleTag, notes.trim()].filter(Boolean).join(' · ');
+
       let order = {
         code,
         customerName: customerName.trim() || 'Customer',
         customerPhone: customerPhone.trim(),
-        notes: notes.trim(),
+        notes: combinedNotes,
         paymentMode: 'COD',
         status: 'pending',
         sentToPhone: SHOP.phones[0].display,
@@ -381,9 +426,14 @@ export default function CustomerMobileApp() {
         prev.some((o) => o.code === order.code) ? prev : [order, ...prev]
       );
 
+      // Ask notification permission politely so customer gets notified when print is Ready!
+      requestNotificationPermission().then((p) => setNotifPerm(p));
+
       // Reset cart cleanly, jump to Live Tracker & auto-open Official Bill receipt!
       setFiles([]);
       setNotes('');
+      setScheduleEnabled(false);
+      setScheduleDayIdx(0);
       setPickupCode(generatePickupCode());
       setSheetOpen(false);
       setTab('orders');
@@ -459,6 +509,25 @@ export default function CustomerMobileApp() {
           </span>
         </div>
       </header>
+
+      {/* Live In-App Ready Notification Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ y: -60, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -60, opacity: 0 }}
+            onClick={() => {
+              setTab('orders');
+              setToast(null);
+            }}
+            className="fixed top-16 inset-x-0 mx-auto w-[calc(100%-24px)] max-w-[424px] z-[80] cursor-pointer rounded-2xl border border-brandgreen-400/60 bg-[#082B24]/95 backdrop-blur-lg px-4 py-3 text-xs font-bold text-brandgreen-200 shadow-2xl flex items-center gap-2.5"
+          >
+            <Bell className="w-4 h-4 text-brandgreen-300 shrink-0 animate-bounce" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Scrollable Screen Body */}
       <main className="flex-1 px-4 pt-4 pb-28 space-y-5 overflow-y-auto">
@@ -945,11 +1014,22 @@ export default function CustomerMobileApp() {
               transition={{ duration: 0.2 }}
               className="space-y-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-bold text-ivory-50">My Orders</h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-brandgreen-500/15 border border-brandgreen-400/30 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-brandgreen-300">
-                  <Cloud className="w-3 h-3" /> Live Updates
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {notifPerm === 'default' && (
+                    <button
+                      type="button"
+                      onClick={() => requestNotificationPermission().then((p) => setNotifPerm(p))}
+                      className="inline-flex items-center gap-1 rounded-full bg-gold-500/15 border border-gold-400/35 px-2.5 py-0.5 font-mono text-[10px] font-bold text-gold-300"
+                    >
+                      <Bell className="w-3 h-3" /> Alerts
+                    </button>
+                  )}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brandgreen-500/15 border border-brandgreen-400/30 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-brandgreen-300">
+                    <Cloud className="w-3 h-3" /> Live
+                  </span>
+                </div>
               </div>
 
               {myOrders.length === 0 ? (
@@ -1192,7 +1272,7 @@ export default function CustomerMobileApp() {
       {/* Sticky Instamart-Style Cart Checkout Bar (flexbox-centered so Framer Motion transform NEVER shifts it!) */}
       <AnimatePresence>
         {tab === 'print' && files.length > 0 && !sheetOpen && !keyboardOpen && (
-          <div className="fixed bottom-[74px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+          <div className="fixed bottom-[82px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
             <motion.button
               type="button"
               initial={{ y: 40, opacity: 0 }}
@@ -1307,6 +1387,82 @@ export default function CustomerMobileApp() {
                   placeholder="Special note (Optional, e.g. Print page 1–5)"
                   className="w-full rounded-xl border border-white/10 bg-navy-950/80 px-3.5 py-3 text-sm text-ivory-50 placeholder:text-ivory-200/35 focus:border-gold-400 focus:outline-none"
                 />
+
+                {/* Optional Pickup Scheduler (STRICTLY capped to max 2 days!) */}
+                <div className="rounded-2xl border border-tealbrand-400/25 bg-[#061A20] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-ivory-50 inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-gold-400" />
+                      Pickup Schedule <span className="text-[10px] text-ivory-200/50 font-normal">(Optional)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setScheduleEnabled((v) => !v)}
+                      className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold border transition ${
+                        scheduleEnabled
+                          ? 'bg-gold-400 border-gold-400 text-navy-950'
+                          : 'bg-navy-950 border-white/15 text-ivory-200/75'
+                      }`}
+                    >
+                      {scheduleEnabled ? 'Scheduled' : 'ASAP · Set Time'}
+                    </button>
+                  </div>
+
+                  {scheduleEnabled && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {dateOptions.map((opt) => (
+                          <button
+                            key={opt.offset}
+                            type="button"
+                            onClick={() => setScheduleDayIdx(opt.offset)}
+                            className={`rounded-xl border py-2 px-1 text-center transition ${
+                              scheduleDayIdx === opt.offset
+                                ? 'border-gold-400 bg-gold-500/20 text-gold-200'
+                                : 'border-white/10 bg-navy-950/60 text-ivory-200/70'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold leading-none">{opt.label}</div>
+                            <div className="font-mono text-[9px] opacity-80 mt-1">
+                              {opt.shortDate}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="time"
+                          min="10:00"
+                          max="23:30"
+                          value={scheduleTime}
+                          onChange={(e) => setScheduleTime(e.target.value)}
+                          aria-label="Pickup time"
+                          className="flex-1 rounded-xl border border-white/15 bg-navy-950/85 px-3 py-2 font-mono text-xs font-bold text-ivory-50 focus:border-gold-400 focus:outline-none"
+                        />
+                        <div className="flex gap-1">
+                          {['11:00', '17:00', '20:00'].map((slot) => (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() => setScheduleTime(slot)}
+                              className={`rounded-lg border px-2 py-2 font-mono text-[10px] font-bold ${
+                                scheduleTime === slot
+                                  ? 'border-tealbrand-400 bg-tealbrand-500/20 text-tealbrand-400'
+                                  : 'border-white/10 bg-navy-950 text-ivory-200/65'
+                              }`}
+                            >
+                              {formatTime12h(slot).replace(':00 ', '')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-[10px] font-mono text-ivory-200/50">
+                        Shop Hours: 10:00 AM – 11:30 PM · Max 2 days advance booking.
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* COD Badge */}
