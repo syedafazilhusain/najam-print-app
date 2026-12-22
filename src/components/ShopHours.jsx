@@ -53,7 +53,7 @@ export function ShopSwitch({ settings, onSaved }) {
             ))}
           </div>
           {fail && <p role="alert" className="mt-3 text-[15px] text-bad">{fail}</p>}
-          <p className="mt-4 pb-2 text-[15px] text-soft">Customers see this at once. They can still send files, and you print them when you open.</p>
+          <p className="mt-4 pb-2 text-[15px] text-soft">Customers see this at once. They can still order. The orders wait, and this phone rings for them when you open.</p>
         </Modal>
       )}
     </>

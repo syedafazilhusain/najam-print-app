@@ -19,7 +19,7 @@ import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings } from '../lib/shop';
-import { shopState } from '../lib/hours';
+import { opensLine, shopState } from '../lib/hours';
 import ShopHours, { ShopSwitch } from '../components/ShopHours';
 import { changePrice, fetchOffers, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress, setPayState } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
@@ -92,6 +92,8 @@ const COLUMNS = [
 function Desk({ theme, setTheme, onLogout, newPin }) {
   const [orders, setOrders] = useState([]);
   const [settings, setSettings] = useState(() => mergeSettings(null));
+  const [timed, setTimed] = useState(false); // the shop's timing has arrived
+  const openNow = useRef(true); // while closed, new orders wait without a sound
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('orders');
@@ -125,7 +127,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
       seen.current ||= new Set();
       list.forEach((o) => { seen.current.add(o.id); if (o.payState === 'claimed') claims.current.add(`${o.id} claimed`); });
-      if (fresh.length) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
+      if (fresh.length && openNow.current) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
       setOrders(list);
       // Customers' documents are not kept: cleared a day after pickup or for cancelled orders.
       const old = list.filter((o) => o.items.some((i) => i.storagePath) && (
@@ -138,7 +140,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
 
   useEffect(() => {
     load();
-    fetchSettings('owner').then((s) => s && setSettings(mergeSettings(s))).catch(() => {});
+    fetchSettings('owner').then((s) => s && setSettings(mergeSettings(s))).catch(() => {}).finally(() => setTimed(true));
     const offSettings = subscribeSettings('owner', (s) => setSettings(mergeSettings(s)));
     const off = subscribeOrders('owner', (row, type) => {
       put(row);
@@ -151,6 +153,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       }
       if (type === 'INSERT' && !seen.current?.has(row.id)) {
         seen.current?.add(row.id);
+        if (!openNow.current) return;
         if (!canWatch()) sendDeviceNotification(`New order ${row.code}`, `${row.customerName}, ₹${formatINR(row.totalAmount)}`, row.code);
         say(`New order ${row.code} from ${row.customerName}`);
       }
@@ -206,7 +209,16 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   }, [orders]);
   useEffect(() => { document.title = `${lists.pending.length ? `(${lists.pending.length}) ` : ''}Najam counter`; }, [lists.pending.length]);
 
-  const asking = lists.pending.filter((o) => !later.includes(o.id));
+  const st = shopState(settings);
+  openNow.current = st.open;
+  const asking = timed && st.open ? lists.pending.filter((o) => !later.includes(o.id)) : [];
+  // Orders that waited for the opening: one notification in a browser. The app has its own alerts.
+  const wasOpen = useRef(null);
+  useEffect(() => {
+    if (!timed) return;
+    if (wasOpen.current === false && st.open && lists.pending.length && !canWatch()) sendDeviceNotification(`${lists.pending.length} ${lists.pending.length === 1 ? 'order' : 'orders'} waiting`, 'They came while the shop was closed.', 'opening');
+    wasOpen.current = st.open;
+  }, [timed, st.open]);
   const query = q.trim().toLowerCase();
   const found = query ? orders.filter((o) => `${o.code} ${o.customerName} ${o.customerPhone}`.toLowerCase().includes(query)).slice(0, 30) : null;
   const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} settings={settings} offers={offers} onUpi={setUpi} onPrice={setPrice} onMoney={money} onBill={setBill} onPreview={setPreview} onDownload={download} />;
@@ -216,7 +228,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     <div className="min-h-[100dvh] bg-page pb-32 lg:pb-6">
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
-        <TopBar counter over={shopState(settings).open ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
+        <TopBar counter over={st.open ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
           <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}{id === 'customers' && asks.length > 0 && <span className="num rounded-full bg-c1 px-2 text-[13px] font-semibold text-letter">{asks.length}</span>}</button>)}</nav>
           <button type="button" className={roundBtn} onClick={() => setSound(!sound)} aria-label={sound ? 'Turn order sound off' : 'Turn order sound on'}>{sound ? <Bell size={20} /> : <BellOff size={20} />}</button>
           <button type="button" className={roundBtn} onClick={load} aria-label="Refresh orders"><RefreshCw size={20} className={loading ? 'animate-spin' : ''} /></button>
@@ -238,7 +250,8 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         </div>
       )}
       <main className="px-4 py-2 lg:p-5">
-        {tab === 'orders' && !found && <div className="mb-3 lg:max-w-md"><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /></div>}
+        {tab === 'orders' && !found && <div className="mb-3 lg:max-w-md"><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
+          {!st.open && lists.pending.length > 0 && <p className="num mt-2 px-1 text-[15px] text-soft">{lists.pending.length} new {lists.pending.length === 1 ? 'order is' : 'orders are'} waiting. {st.opens ? `This phone rings for them when the shop opens. ${opensLine((t) => t, st)}.` : 'This phone rings for them when you open.'}</p>}</div>}
         {tab === 'orders' && (found ? (
           <section>
             <h1 className="mb-3 text-2xl">{found.length ? `${found.length} found` : `No order matches "${q}"`}</h1>

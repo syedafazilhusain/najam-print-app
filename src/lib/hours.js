@@ -92,6 +92,12 @@ export function opensLine(L, st, now) {
   const w = whenWords(L, st.opens, now);
   return L(`Opens ${w}`, `${w} खुलेगी`, `${w} کھلے گی`);
 }
+// Where an order sent while the shop is closed goes.
+export function waitLine(L, st, now) {
+  if (!st.opens) return L('Your order goes to the shop as soon as we open.', 'दुकान खुलते ही ऑर्डर पहुँच जाएगा।', 'دکان کھلتے ہی آرڈر پہنچ جائے گا۔');
+  const w = whenWords(L, st.opens, now);
+  return L(`Your order goes to the shop when we open, ${w}.`, `दुकान खुलते ही, ${w} ऑर्डर पहुँच जाएगा।`, `دکان کھلتے ہی، ${w} آرڈر پہنچ جائے گا۔`);
+}
 export function openLine(L, st) {
   if (!st.closes) return L('Open now', 'अभी खुली है', 'ابھی کھلی ہے');
   const t = clockAt(L, st.closes);

@@ -32,7 +32,7 @@ export default function ClosedScreen({ L, st, now, onSend, onClose }) {
           {left > 0 && left < 86400000 && <p className="num mt-3 text-[15px] text-white/80">{L(`${timeLeft(L, left)} to go`, `${timeLeft(L, left)} बाकी`, `${timeLeft(L, left)} باقی`)}</p>}
         </div>
         <div className="w-full pb-5">
-          <p className="mb-3 text-[16px] text-white/90">{L('You can still send your file. We print it when we open.', 'फ़ाइल अभी भेज सकते हैं। दुकान खुलते ही प्रिंट होगी।', 'فائل ابھی بھیج سکتے ہیں۔ دکان کھلتے ہی پرنٹ ہوگی۔')}</p>
+          <p className="mb-3 text-balance text-[16px] text-white/90">{L('You can order now. It goes to the shop when we open.', 'ऑर्डर अभी कर सकते हैं। दुकान खुलते ही पहुँच जाएगा।', 'آرڈر ابھی کر سکتے ہیں۔ دکان کھلتے ہی پہنچ جائے گا۔')}</p>
           <button type="button" onClick={onSend} className="btn min-h-[60px] w-full bg-sun text-[18px] text-letter"><FileUp size={22} />{L('Send a file now', 'अभी फ़ाइल भेजें', 'ابھی فائل بھیجیں')}</button>
           <button type="button" onClick={onClose} className="btn mt-1 min-h-[52px] w-full text-white/90">{L('See the app', 'ऐप देखें', 'ایپ دیکھیں')}</button>
         </div>

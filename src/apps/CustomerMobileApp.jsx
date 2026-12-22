@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import { Clock3, FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -16,7 +16,7 @@ import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, sizeName, withSale } from '../lib/shop';
-import { clockAt, hoursLines, openLine, opensLine, pickupHours, shopState } from '../lib/hours';
+import { clockAt, hoursLines, openLine, opensLine, pickupHours, shopState, waitLine } from '../lib/hours';
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import Account from '../components/Account';
@@ -231,7 +231,7 @@ export default function CustomerMobileApp() {
         {tab === 'print' && (placed ? (
           <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
+          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && !open && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -245,7 +245,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} />}
+        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && !open && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
@@ -283,12 +283,12 @@ export default function CustomerMobileApp() {
   );
 }
 
-function Tracking({ order: next, L, onClick }) {
+function Tracking({ order: next, wait, L, onClick }) {
   return (
     <button type="button" onClick={onClick} className="panel flex w-full items-center gap-3.5 p-3.5 text-start">
       <Ring part={{ pending: 0.33, accepted: 0.66 }[next.status] || 1} />
       <span className="min-w-0 flex-1"><span className="num block text-[17px] font-semibold">{next.code}</span>
-        <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : next.status === 'printed' && next.delivery ? L('Printed. Leaving soon', 'प्रिंट हो गया। जल्दी निकलेगा') : next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : next.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
+        <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : next.status === 'printed' && next.delivery ? L('Printed. Leaving soon', 'प्रिंट हो गया। जल्दी निकलेगा') : next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : next.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : wait || L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
       <span className="num text-xl font-semibold">₹{formatINR(next.totalAmount)}</span>
     </button>
   );
@@ -410,6 +410,7 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
 
 
 function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, st, settings, patch, onClose, onPlaced }) {
+  const now = Date.now();
   const slots = (d) => pickupHours(settings, d); // whole hours while the shop is open; past ones are left out
   const days = useMemo(getPickupDateOptions, []);
   const [when, setWhen] = useState('soon');
@@ -491,10 +492,16 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
         <button type="button" onClick={place} disabled={Boolean(step) || recording || far} className="btn-main min-h-[58px] w-full text-[17px]">
-          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
+          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : !st.open ? L(`Send when shop opens, ₹${formatINR(total)}`, `दुकान खुलने पर भेजें, ₹${formatINR(total)}`, `دکان کھلنے پر بھیجیں، ₹${formatINR(total)}`) : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
         </button>
       </>}>
       <div className="space-y-4">
+        {!st.open && (
+          <div className="flex items-start gap-3 rounded-[22px] bg-night p-4 text-white">
+            <Clock3 size={24} className="mt-0.5 shrink-0 text-sun" />
+            <p className="num text-[15px]"><b className="block text-[17px] font-semibold">{L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے')}</b>{waitLine(L, st, now)}</p>
+          </div>
+        )}
         <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3 ps-4">
           <div className="min-w-0 flex-1"><p className="truncate font-semibold">{me.name}</p><p className="num text-[15px] text-soft">{me.phone}</p></div>
           <button type="button" className="min-h-[44px] px-3 font-semibold underline underline-offset-4" onClick={() => !step && onEdit()}>{L('Change', 'बदलें')}</button>
@@ -572,7 +579,7 @@ function Placed({ upi, order, L, st, now, onBill, onNew }) {
   return (
     <section className="mx-4 rounded-[34px] bg-board px-5 pb-6 pt-4 text-center text-letter">
       <img src="./art/done.webp" alt="" className="pop mx-auto h-[132px]" />
-      <h1 className="mt-1 text-[27px]">{order.status === 'delivered' ? (home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')) : order.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      <h1 className="mt-1 text-[27px]">{order.status === 'delivered' ? (home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')) : order.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : !st.open ? L('Your order is saved', 'ऑर्डर सेव हो गया', 'آرڈر محفوظ ہو گیا') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
       <p className="mt-1 text-[15px]">{home ? L('We will bring it home. Tell us this code at the door.', 'हम घर ले आएँगे। दरवाज़े पर यह कोड बताइए।') : L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
       <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
         <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
@@ -581,7 +588,7 @@ function Placed({ upi, order, L, st, now, onBill, onNew }) {
       </div>
       <PriceNews order={order} L={L} />
       <PayUpi upi={upi} order={order} L={L} />
-      {!st.open && !['delivered', 'cancelled'].includes(order.status) && <p className="num mt-4 text-[15px] font-medium">{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {opensLine(L, st, now)}</p>}
+      {!st.open && !['delivered', 'cancelled'].includes(order.status) && <p className="num mt-4 text-[15px] font-medium">{order.status === 'pending' ? waitLine(L, st, now) : <>{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {opensLine(L, st, now)}</>}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
         <button type="button" className="btn bg-white/55" onClick={onNew}>{L('New order', 'नया ऑर्डर')}</button>
@@ -595,7 +602,8 @@ function PriceNews({ order, L }) {
   return <p className="num mt-3 rounded-[20px] bg-c1 px-4 py-3 text-start text-[15px] font-medium text-letter">{L(`The shop changed the price from ₹${formatINR(order.priceWas)} to ₹${formatINR(order.totalAmount)}.`, `दुकान ने रेट ₹${formatINR(order.priceWas)} से ₹${formatINR(order.totalAmount)} किया।`, `دکان نے ریٹ ₹${formatINR(order.priceWas)} سے ₹${formatINR(order.totalAmount)} کیا۔`)}{order.priceNote && <> <span dir="auto">{order.priceNote}</span></>}</p>;
 }
 
-function Progress({ status, home, L }) {
+function Progress({ status, home, wait, L }) {
+  if (wait) return <p className="num mt-3 flex items-start gap-2 rounded-[18px] bg-tint px-3 py-2.5 text-[15px] font-medium"><Clock3 size={19} className="mt-0.5 shrink-0" />{wait}</p>;
   if (status === 'cancelled') return <p className="mt-3 font-semibold text-bad">{L('Cancelled by the shop. Call them to know why.', 'दुकान ने रद्द किया। कारण जानने के लिए कॉल करें।')}</p>;
   const at = { pending: 0, accepted: 1, printed: home ? 1 : 2, out: 2, delivered: 3 }[status] ?? 0;
   return (
