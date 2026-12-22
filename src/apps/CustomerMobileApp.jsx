@@ -514,10 +514,10 @@ function Checkout({ L, ship, me, onEdit, items, totals, open, patch, onClose, on
         )}
         {home && (
           <div className="space-y-3">
-            <p className="text-[15px] font-medium">{L('For now, home delivery is only in Amravati city.', 'अभी होम डिलीवरी सिर्फ़ अमरावती शहर में है।')}</p>
+            <p className="text-[15px] font-medium">{L(`Home delivery is only in Amravati and up to ${ship.maxKm} km around the shop.`, `होम डिलीवरी सिर्फ़ अमरावती और दुकान के आसपास ${ship.maxKm} km तक है।`, `ہوم ڈیلیوری صرف امراوتی اور دکان کے آس پاس ${ship.maxKm} km تک ہے۔`)}</p>
             <Suspense fallback={<div className="h-[290px] rounded-[24px] bg-tint" />}><MapPicker L={L} value={spot} onChange={(s) => { setSpot(s); setErrs((x) => ({ ...x, spot: '' })); }} /></Suspense>
             {errs.spot && <p role="alert" className="text-[15px] text-bad">{errs.spot}</p>}
-            {far && <p role="alert" className="num rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-semibold text-letter">{L(`This is ${km.toFixed(1)} km away. For now we deliver only in Amravati city, up to ${ship.maxKm} km from the shop.`, `यह ${km.toFixed(1)} km दूर है। अभी डिलीवरी सिर्फ़ अमरावती शहर में है, दुकान से ${ship.maxKm} km तक।`, `یہ ${km.toFixed(1)} km دور ہے۔ ابھی ڈیلیوری صرف امراوتی شہر میں ہے، دکان سے ${ship.maxKm} km تک۔`)}</p>}
+            {far && <p role="alert" className="num rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-semibold text-letter">{L(`This is ${km.toFixed(1)} km from the shop, so we cannot deliver here.`, `यह दुकान से ${km.toFixed(1)} km दूर है, यहाँ डिलीवरी नहीं हो पाएगी।`, `یہ دکان سے ${km.toFixed(1)} km دور ہے، یہاں ڈیلیوری نہیں ہو سکے گی۔`)}</p>}
             <Labelled label={L('Full address', 'पूरा पता')} error={errs.address}>
               <textarea className="field" rows={2} maxLength={250} autoComplete="street-address" value={address} onChange={(e) => { setAddress(e.target.value); setErrs((x) => ({ ...x, address: '' })); }} placeholder={L('House number, street, landmark', 'घर नंबर, गली, पास की पहचान')} />
             </Labelled>

@@ -27,7 +27,7 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
         ...draft,
         paperSizes: draft.paperSizes.map((s) => ({ ...s, label: s.label.trim() || 'Paper', bwRate: clean(s.bwRate), colorTextRate: clean(s.colorTextRate), colorPhotoRate: clean(s.colorPhotoRate) })),
         addOns: draft.addOns.map((a) => ({ ...a, price: clean(a.price) })),
-        delivery: { on: draft.delivery.on, stepKm: clean(draft.delivery.stepKm) || 2, stepRate: clean(draft.delivery.stepRate), freeAbove: clean(draft.delivery.freeAbove), handling: clean(draft.delivery.handling), maxKm: clean(draft.delivery.maxKm) || 8, minOrder: clean(draft.delivery.minOrder) },
+        delivery: { on: draft.delivery.on, stepKm: clean(draft.delivery.stepKm) || 2, stepRate: clean(draft.delivery.stepRate), freeAbove: clean(draft.delivery.freeAbove), handling: clean(draft.delivery.handling), maxKm: clean(draft.delivery.maxKm) || 10, minOrder: clean(draft.delivery.minOrder) },
       });
       setDirty(false);
       onSaved(saved);
