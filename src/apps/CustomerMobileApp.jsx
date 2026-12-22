@@ -280,7 +280,29 @@ export default function CustomerMobileApp() {
       if (active && data) setLiveSettings((prev) => ({ ...prev, ...data }));
     });
     const unsubSettings = subscribeToShopSettings((updated) => {
-      if (updated) setLiveSettings((prev) => ({ ...prev, ...updated }));
+      if (!updated) return;
+      setLiveSettings((prev) => {
+        const newOffer = (updated.announcement || '').trim();
+        const oldOffer = (prev.announcement || '').trim();
+        const newPromo = (updated.promoBadge || '').trim();
+        const oldPromo = (prev.promoBadge || '').trim();
+
+        // Broadcast live notification to Customer App whenever owner posts a new offer / announcement!
+        if (newOffer && newOffer !== oldOffer) {
+          playChime('ready');
+          triggerVibration();
+          sendDeviceNotification('New Offer — Najam Print!', newOffer, `offer-${Date.now()}`);
+          setToast(`🎉 New Offer: ${newOffer}`);
+          setTimeout(() => setToast(null), 7000);
+        } else if (newPromo && newPromo !== oldPromo && prev.updatedAt) {
+          playChime('ready');
+          triggerVibration();
+          sendDeviceNotification('Special Offer Updated!', newPromo, `promo-${Date.now()}`);
+          setToast(`✨ ${newPromo}`);
+          setTimeout(() => setToast(null), 6000);
+        }
+        return { ...prev, ...updated };
+      });
     });
 
     const unsub = subscribeToCloudOrders((payload) => {

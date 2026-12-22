@@ -15,7 +15,7 @@ import CustomerMobileApp from './apps/CustomerMobileApp';
 import CounterMobileApp from './apps/CounterMobileApp';
 
 const APP_MODE = import.meta.env.VITE_APP_MODE || 'both'; // 'customer' | 'counter' | 'both'
-const CURRENT_APP_VERSION = '5.1.0';
+const CURRENT_APP_VERSION = '5.2.0';
 
 function getInitialQueryMode() {
   try {
