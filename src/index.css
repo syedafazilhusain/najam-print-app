@@ -124,6 +124,19 @@ input[type='number'] {
    GEN-Z BRIGHT & FRESH QUICK-COMMERCE THEME (Customer & Owner APKs)
    Inspired by Blinkit / Zepto / Swiggy Instamart — airy, crisp, cool!
    ══════════════════════════════════════════════════════════════════ */
+/* Ensure outer body & scrollbar match bright Gen-Z app theme seamlessly */
+body:has(.genz-app),
+html:has(.genz-app) {
+  background: #eff6f5 !important;
+  background-image: none !important;
+}
+body:has(.genz-app)::-webkit-scrollbar-track {
+  background: #eff6f5;
+}
+body:has(.genz-app)::-webkit-scrollbar-thumb {
+  background: #b7d0cd;
+}
+
 .genz-app {
   background: linear-gradient(180deg, #eff6f5 0%, #f5f8fa 55%, #eef4f3 100%) !important;
   color: #0d2127 !important;
@@ -141,7 +154,7 @@ input[type='number'] {
   box-shadow: 0 -4px 20px rgba(7, 43, 49, 0.06) !important;
 }
 
-/* Flip dark card surfaces into crisp white rounded cards */
+/* Flip dark card surfaces & gradient cards into crisp white/mint cards */
 .genz-app [class*='bg-[#081'],
 .genz-app [class*='bg-[#082'],
 .genz-app [class*='bg-[#071'],
@@ -149,11 +162,18 @@ input[type='number'] {
 .genz-app [class*='bg-[#051'],
 .genz-app [class*='bg-[#040'],
 .genz-app [class*='from-[#0E3138]'],
-.genz-app [class*='from-[#071'] {
+.genz-app [class*='from-[#071'],
+.genz-app [class*='to-[#071'] {
   background-image: none !important;
   background-color: #ffffff !important;
-  border-color: rgba(15, 58, 66, 0.1) !important;
+  border-color: rgba(15, 58, 66, 0.11) !important;
   box-shadow: 0 4px 18px -4px rgba(7, 43, 49, 0.08) !important;
+}
+
+/* Crisp mint highlight for Collected/Paid KPI & Ready cards */
+.genz-app [class*='from-brandgreen-500/20'] {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
 }
 
 /* Keep the official dark Najam logo pill crisp so white icon/text pops! */
@@ -173,11 +193,26 @@ input[type='number'] {
 .genz-app .genz-hero-card p {
   color: #ffffff !important;
 }
+.genz-app .genz-hero-card span.inline-flex {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+}
 .genz-app .genz-hero-card .text-gold-gradient {
   background: linear-gradient(110deg, #fef08a 0%, #fde047 55%, #ffffff 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;
   color: transparent !important;
+}
+
+/* Ensure solid teal & green action buttons have razor-sharp white text */
+.genz-app .bg-tealbrand-600,
+.genz-app .bg-tealbrand-500 {
+  color: #ffffff !important;
+}
+.genz-app .bg-tealbrand-600 .text-ivory-50,
+.genz-app .bg-brandgreen-500 .text-ivory-50 {
+  color: #ffffff !important;
 }
 
 /* Soft cool wells / inputs inside cards */

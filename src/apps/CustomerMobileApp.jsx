@@ -107,7 +107,7 @@ const QUICK_TILES = [
     title: 'A3 B&W Only',
     price: '₹5 / pg',
     badge: 'Large Sheet',
-    badgeCls: 'bg-white/10 text-ivory-200 border-white/15',
+    badgeCls: 'bg-slate-200 text-slate-700 border-slate-300',
     icon: Layers,
     iconBg: 'from-white/10 to-tealbrand-500/10 text-ivory-100',
     preset: { paperSize: 'A3', colorMode: 'bw', lamination: 'none' },
