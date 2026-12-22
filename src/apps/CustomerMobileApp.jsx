@@ -103,7 +103,7 @@ export default function CustomerMobileApp() {
   useEffect(() => {
     if (!signedIn) return undefined;
     hasSession('customer').then((s) => setUid(s?.user.id));
-    const load = () => fetchOrders('customer').then(setOrders).catch(() => {});
+    const load = () => fetchOrders('customer').then((l) => setOrders(l.filter((o) => !o.hidden))).catch(() => {});
     load();
     const off = subscribeOrders('customer', (row) => {
       const before = known.current.find((o) => o.id === row.id);
@@ -120,6 +120,7 @@ export default function CustomerMobileApp() {
         if (!canWatch()) sendDeviceNotification('Najam Print', msg, row.code);
         say(msg, 8000);
       }
+      if (row.hidden) { setOrders((list) => list.filter((o) => o.id !== row.id)); return; }
       setOrders((list) => (list.some((o) => o.id === row.id) ? list.map((o) => (o.id === row.id ? row : o)) : [row, ...list]));
     });
     const wake = () => document.visibilityState === 'visible' && load();
@@ -235,7 +236,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} />}
+        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>

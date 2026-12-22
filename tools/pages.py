@@ -37,7 +37,7 @@ page('privacy', 'Privacy policy', f'''
 <h2>How long we keep it</h2>
 <ul><li><b>Files, notes and voice notes</b> are cleared from about one day after you collect the print, or after an order is cancelled.</li>
 <li><b>Your delivery address</b> is cleared from the order at the same time. Addresses you save for next time stay on your own phone.</li>
-<li><b>Your name, number and order list</b> stay until you delete your account.</li>
+<li><b>Your name, number and order list</b> stay until you delete your account. You can clear old orders from your own list at any time; the shop keeps its record of them.</li>
 <li><b>Order codes, print details and amounts</b> are kept for the shop's accounts, without your name after you delete your account.</li></ul>
 <h2>How it is protected</h2>
 <p>Everything travels over an encrypted connection. Files are kept in private storage. Other customers cannot open your files or orders, even if they know your number.</p>

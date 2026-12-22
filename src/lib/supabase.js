@@ -220,6 +220,7 @@ export function mapRowToOrder(row) {
     payState: row.pay_state || null, // claimed, paid or missing
     payRef: row.pay_ref || '',
     paidAt: row.paid_at || null,
+    hidden: Boolean(row.customer_hidden), // the customer removed it from their own list
     totalSavings: Number(row.total_savings) || 0,
     totalSheets: Number(row.total_sheets) || 0,
     items: Array.isArray(row.items) ? row.items : [],
@@ -289,6 +290,11 @@ export async function claimPayment(id, ref) {
   const { data, error } = await db('customer').rpc('claim_payment', { p_order: id, p_ref: ref || null });
   if (error) throw error;
   if (!data) throw new Error('order not found');
+}
+// Removes finished orders from the customer's list only; without an id, all of them.
+export async function hideOrders(id) {
+  const { error } = await db('customer').rpc('hide_orders', { p_order: id || null });
+  if (error) throw error;
 }
 export async function setPayState(id, state) {
   const { data, error } = await db('owner').from('print_orders').update({ pay_state: state }).eq('id', id).select().single();

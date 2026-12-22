@@ -1,18 +1,28 @@
 import React, { useState } from 'react';
-import { Phone, ReceiptText, Star } from 'lucide-react';
+import { Loader2, Phone, ReceiptText, Star, Trash2 } from 'lucide-react';
 import { SHOP } from '../data/shopData';
 import PayUpi from './PayUpi';
-import { Segmented } from '../ui';
+import { Modal, Segmented } from '../ui';
 import { formatDateTime, formatINR } from '../utils/pdfUtils';
-import { getSignedDownloadUrl } from '../lib/supabase';
+import { getSignedDownloadUrl, hideOrders } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, uid, upi, waiting, orders, onBill, toPrint, Progress, PriceNews }) {
+export default function History({ L, uid, upi, waiting, orders, onHidden, onBill, toPrint, Progress, PriceNews }) {
   const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
   const [view, setView] = useState(now.length || !past.length ? 'now' : 'past');
+  const [ask, setAsk] = useState(null); // an order, or 'all'
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const open = (x) => { setError(''); setAsk(x); };
+  const hide = async () => {
+    const id = ask === 'all' ? null : ask.id;
+    setBusy(true);
+    try { await hideOrders(id); onHidden(id); setAsk(null); } catch { setError(L('Not removed. Check the internet and try again.', 'नहीं हटा। इंटरनेट देखकर फिर कोशिश करें।')); }
+    setBusy(false);
+  };
   const list = view === 'now' ? now : past;
   return (
     <div className="space-y-3 px-4 py-1">
@@ -40,6 +50,7 @@ export default function History({ L, uid, upi, waiting, orders, onBill, toPrint,
         <a href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3.5 rounded-[26px] bg-c4 p-4 text-letter"><Star size={25} className="shrink-0" />
           <span><span className="block font-semibold">{L('Happy with your print?', 'प्रिंट पसंद आया?')}</span><span className="text-[15px]">{L('Write a Google review for the shop.', 'दुकान के लिए Google पर रिव्यू लिखें।')}</span></span></a>
       )}
+      {view === 'past' && past.length > 0 && <div className="flex justify-end"><button type="button" className="flex min-h-[44px] items-center gap-2 px-2 font-semibold underline underline-offset-4" onClick={() => open('all')}><Trash2 size={18} />{L('Clear history', 'हिस्ट्री साफ़ करें')}</button></div>}
       {list.map((o) => (
         <article key={o.id} className="panel p-4">
           <div className="flex items-start justify-between gap-3">
@@ -59,9 +70,21 @@ export default function History({ L, uid, upi, waiting, orders, onBill, toPrint,
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn-line flex-1 whitespace-nowrap px-3" onClick={() => onBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
             <a className="btn-line flex-1 whitespace-nowrap px-3" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>
+            {view === 'past' && <button type="button" className="btn-line px-3.5" onClick={() => open(o)} aria-label={L(`Remove ${o.code}`, `${o.code} हटाएँ`, `${o.code} ہٹائیں`)}><Trash2 size={18} /></button>}
           </div>
         </article>
       ))}
+      {ask && (
+        <Modal title={ask === 'all' ? L('Clear history', 'हिस्ट्री साफ़ करें') : L(`Remove ${ask.code}`, `${ask.code} हटाएँ`, `${ask.code} ہٹائیں`)} onClose={() => !busy && setAsk(null)} footer={
+          <div className="flex gap-3">
+            <button type="button" className="btn-line flex-1" disabled={busy} onClick={() => setAsk(null)}>{L('Keep it', 'रहने दें')}</button>
+            <button type="button" className="btn flex-1 bg-bad text-paper" disabled={busy} onClick={hide}>{busy && <Loader2 size={18} className="animate-spin" />}{L('Remove', 'हटाएँ')}</button>
+          </div>}>
+          <p>{ask === 'all' ? L('All collected and cancelled orders will go from your list. Current orders stay.', 'लिए हुए और रद्द ऑर्डर आपकी सूची से हट जाएँगे। अभी के ऑर्डर रहेंगे।') : L('This order and its bill will go from your list.', 'यह ऑर्डर और इसका बिल आपकी सूची से हट जाएगा।')}</p>
+          <p className="mt-2 pb-1 text-soft">{L('It cannot be brought back. The shop keeps its own record.', 'यह वापस नहीं आएगा। दुकान के पास अपना रिकॉर्ड रहेगा।')}</p>
+          {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
+        </Modal>
+      )}
     </div>
   );
 }

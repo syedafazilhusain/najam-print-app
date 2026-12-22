@@ -90,4 +90,9 @@ export default {
   'You have an order in progress. Collect it first, or ask the shop to cancel it.': 'آپ کا ایک آرڈر چل رہا ہے۔ پہلے اسے لے لیں، یا دکان سے منسوخ کروائیں۔',
   'Not deleted. Check the internet and try again.': 'ڈیلیٹ نہیں ہوا۔ انٹرنیٹ دیکھ کر پھر کوشش کریں۔',
   'We are a private shop, not a government office. We help you fill the forms.': 'ہم ایک نجی دکان ہیں، سرکاری دفتر نہیں۔ ہم فارم بھرنے میں مدد کرتے ہیں۔',
+  'Clear history': 'ہسٹری صاف کریں',
+  'Not removed. Check the internet and try again.': 'نہیں ہٹا۔ انٹرنیٹ دیکھ کر پھر کوشش کریں۔',
+  'All collected and cancelled orders will go from your list. Current orders stay.': 'لیے ہوئے اور منسوخ آرڈر آپ کی فہرست سے ہٹ جائیں گے۔ ابھی کے آرڈر رہیں گے۔',
+  'This order and its bill will go from your list.': 'یہ آرڈر اور اس کا بل آپ کی فہرست سے ہٹ جائے گا۔',
+  'It cannot be brought back. The shop keeps its own record.': 'یہ واپس نہیں آئے گا۔ دکان کے پاس اپنا ریکارڈ رہے گا۔',
 };
