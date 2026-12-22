@@ -5,6 +5,7 @@ import { formatINR } from '../utils/pdfUtils';
 import { rateRows } from '../lib/shop';
 import { openLine, opensLine } from '../lib/hours';
 import { ClosedArt, closedTitle } from './ClosedScreen';
+import { sawService } from '../lib/nudge';
 import { fuzzy } from '../lib/places';
 import { Modal, lookOf } from '../ui';
 import LangPicker from './LangPicker';
@@ -48,7 +49,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       <div className="clock-top sticky z-30 bg-brand px-4 pb-3 pt-1">
         <SearchBox L={L} value={q} onChange={setQ} />
       </div>
-      {q.trim() ? <Results L={L} q={q} rows={rows} pick={pick} reading={reading} openForm={setForm} /> : (
+      {q.trim() ? <Results L={L} q={q} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
           <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative min-h-[176px] pe-[150px]">
@@ -102,7 +103,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
               <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
               <div className="noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
                 {CSC_SERVICES.map((s, i) => (
-                  <button key={s.id} type="button" onClick={() => setForm(s)} className={`flex min-h-[118px] w-[152px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
+                  <button key={s.id} type="button" onClick={() => { sawService('forms'); setForm(s); }} className={`flex min-h-[118px] w-[152px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
                     <span dir="ltr" lang="en" className="text-[15px] font-semibold leading-snug">{s.title}</span>
                     <ChevronRight size={20} className="self-end rtl:rotate-180" />
                   </button>

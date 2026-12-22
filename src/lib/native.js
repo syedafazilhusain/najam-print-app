@@ -55,6 +55,12 @@ export async function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-export const nativeNotify = (title, body) => { if (!N()) return false; N().notify(title, body); return true; };
+export const nativeNotify = (title, body, pic) => {
+  if (!N()) return false;
+  if (pic && N().notifyPic) N().notifyPic(title, body, pic); else N().notify(title, body);
+  return true;
+};
+export const canNudge = () => Boolean(N()?.nudges);
+export const setNudges = (list) => { try { N()?.nudges?.(JSON.stringify(list)); } catch { /* older app */ } };
 export const askNotify = () => { if (!N()) return false; N().askNotify(); return true; };
 export const barStyle = (dark) => { try { window.Capacitor?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); } catch { /* web */ } };

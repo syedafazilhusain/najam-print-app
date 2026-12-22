@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
@@ -98,6 +99,12 @@ public class OrderWatch extends Service {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    /** Printu beside the text: ok, sorry, hi, wait or cool. */
+    static NotificationCompat.Builder pic(Context c, NotificationCompat.Builder n, String name) {
+        int id = "ok".equals(name) ? R.drawable.printu_ok : "sorry".equals(name) ? R.drawable.printu_sorry : "wait".equals(name) ? R.drawable.printu_wait : "cool".equals(name) ? R.drawable.printu_cool : R.drawable.printu_hi;
+        return n.setLargeIcon(BitmapFactory.decodeResource(c.getResources(), id));
     }
 
     /** One new order with its two buttons. trouble is set when an earlier tap did not reach the server. */
@@ -218,7 +225,7 @@ public class OrderWatch extends Service {
             open |= o.optBoolean("open", "pending".equals(status) || "accepted".equals(status));
             String text = say == null ? "" : say.optString(o.optBoolean("home") ? status + "_home" : status, say.optString(status));
             if (before.has(id) && !status.equals(before.getString(id)) && !text.isEmpty()) {
-                c.getSystemService(NotificationManager.class).notify(id, 2, base(c, QUIET, "Najam Print", text.replace("%s", o.getString("code"))).setDefaults(NotificationCompat.DEFAULT_ALL).build());
+                c.getSystemService(NotificationManager.class).notify(id, 2, pic(c, base(c, QUIET, "Najam Print", text.replace("%s", o.getString("code"))), "printed".equals(status) ? "ok" : "cancelled".equals(status) ? "sorry" : "accepted".equals(status) ? "cool" : "hi").setDefaults(NotificationCompat.DEFAULT_ALL).build());
             }
         }
         prefs(c).edit().putString("last", now.toString()).apply();

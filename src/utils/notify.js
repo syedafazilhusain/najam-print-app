@@ -74,14 +74,14 @@ export async function requestNotificationPermission() {
   }
 }
 
-export function sendDeviceNotification(title, body, tag = 'najam-order') {
-  if (nativeNotify(title, body)) return true;
+export function sendDeviceNotification(title, body, tag = 'najam-order', pic = '') {
+  if (nativeNotify(title, body, pic)) return true;
   try {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     if (Notification.permission !== 'granted') return false;
     new Notification(title, {
       body,
-      icon: './icons/customer-192.png',
+      icon: pic ? `./art/n-${pic}.png` : './icons/customer-192.png',
       badge: './icons/customer-192.png',
       tag,
     });

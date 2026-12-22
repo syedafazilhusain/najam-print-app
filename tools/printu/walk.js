@@ -31,4 +31,11 @@ function day(t){cap.visible=false;cup.visible=true;const g=path(t);const sip=ss(
  P.pose(p);P.root.updateMatrixWorld();const h=P.root.localToWorld(new T.Vector3(...p.hr));cup.position.set(h.x-.08*Math.cos(p.ry),h.y-.06,h.z+.2);cup.rotation.set(-.5*sip,p.ry*.6,.1);
  sm.forEach((q,i)=>{q.visible=true;const k=(t/TN*4+i/7)%1;q.position.set(cup.position.x+Math.sin(k*6+i*2)*.07-g.w*k*.35,cup.position.y+.5+k*.7,cup.position.z);q.scale.setScalar(.16+k*.3);q.material.opacity=ss(0,.2,k)*(1-ss(.5,1,k))*.8*(1-sip)});
  r.render(S,cam)}
+const POSES={
+ sorry:{hy:.7,bend:.14,side:.1,hl:[-.3,.95,.62],hr:[.3,.95,.62],el:[-1,-.2,.2],er:[1,-.2,.2],face:{eye:1,look:[-.2,.45],brow:-1.1,browY:.5,smile:-.7,cheek:1.2}},
+ ok:{ry:.1,hy:1.0,side:-.1,hl:[-1.18,2.5,.2],hr:[1.2,2.45,.2],el:[-1,-.4,0],er:[1,-.4,0],face:{mode:'happy',open:1,smile:1,browY:1,mw:1.15}},
+ hi:{ry:-.12,side:.12,bend:-.06,hl:[-1.0,.78,.25],hr:[1.22,2.42,.25],er:[1,-.55,0],rr:.3,face:{open:.75,smile:1,browY:.8,mw:1.1}},
+ wait:{ry:.05,side:.14,hl:[-.9,.7,.3],hr:[.5,1.12,.62],er:[1,-.8,.1],face:{eye:1.5,look:[.1,-.5],smile:.2,browY:.9,cheek:1.3}},
+ cool:{ry:-.15,side:-.06,hl:[-.95,.8,.3],hr:[.98,1.55,.5],er:[1,-.6,0],face:{glasses:1,open:.5,smile:1}}};
+window.icon=(n,bg)=>{cap.visible=cup.visible=false;sm.forEach(p=>p.visible=false);P.pose({x:0,...POSES[n]});const c=new T.PerspectiveCamera(20,1,.1,100);c.position.set(0,2.0,8.6);c.lookAt(0,1.86,0);r.setSize(320,320);S.background=new T.Color(bg);r.render(S,c);const u=r.domElement.toDataURL('image/png');S.background=null;r.setSize(W,H);return u};
 window.frame=(n,t)=>{(n==='night'?night:day)(t);return r.domElement.toDataURL('image/png')};window.ready=1;

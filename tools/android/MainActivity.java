@@ -222,8 +222,23 @@ public class MainActivity extends BridgeActivity {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 7);
         }
 
+        /** Reminders for later: [{at, title, text, pic}]. Each call replaces the earlier plan. */
+        @JavascriptInterface
+        public void nudges(String list) {
+            OfferJob.nudges(MainActivity.this, list);
+        }
+
         @JavascriptInterface
         public void notify(String title, String body) {
+            show(title, body, null);
+        }
+
+        @JavascriptInterface
+        public void notifyPic(String title, String body, String pic) {
+            show(title, body, pic);
+        }
+
+        private void show(String title, String body, String pic) {
             Intent open = new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent tap = PendingIntent.getActivity(MainActivity.this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             NotificationCompat.Builder n = new NotificationCompat.Builder(MainActivity.this, CHANNEL)
@@ -236,6 +251,7 @@ public class MainActivity extends BridgeActivity {
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(tap);
+            if (pic != null) OrderWatch.pic(MainActivity.this, n, pic);
             getSystemService(NotificationManager.class).notify((int) (System.currentTimeMillis() % 100000), n.build());
         }
     }

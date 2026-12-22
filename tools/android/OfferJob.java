@@ -9,12 +9,14 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.PersistableBundle;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -27,6 +29,44 @@ public class OfferJob extends JobService {
 
     private static final int ID = 71, NOW = 72, ORDERS = 73;
     private static final String CHANNEL = "offers_1";
+
+    /** Friendly reminders planned by the app itself: at most five waiting, each shown once, never at night. */
+    static final int NUDGE = 80, NUDGES = 5;
+    static final String TIPS = "tips_1";
+
+    /** Replaces everything that was planned before. An empty list just clears it. */
+    static void nudges(Context c, String list) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        for (int i = 0; i < NUDGES; i++) js.cancel(NUDGE + i);
+        try {
+            JSONArray a = new JSONArray(list);
+            if (a.length() == 0) return;
+            c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(TIPS, "Tips and reminders", NotificationManager.IMPORTANCE_DEFAULT));
+            for (int i = 0; i < Math.min(a.length(), NUDGES); i++) {
+                JSONObject o = a.getJSONObject(i);
+                long wait = Math.max(60000, o.getLong("at") - System.currentTimeMillis());
+                PersistableBundle x = new PersistableBundle();
+                x.putString("title", o.getString("title"));
+                x.putString("text", o.getString("text"));
+                x.putString("pic", o.optString("pic"));
+                js.schedule(new JobInfo.Builder(NUDGE + i, new ComponentName(c, OfferJob.class))
+                    .setMinimumLatency(wait).setOverrideDeadline(wait + 45 * 60000L).setPersisted(true).setExtras(x).build());
+            }
+        } catch (JSONException e) {
+            // Nothing planned.
+        }
+    }
+
+    static boolean dayTime() {
+        int h = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY);
+        return h >= 10 && h < 21;
+    }
+
+    /** A job can run late, after the phone was off: then a reminder in the night is dropped. */
+    static void nudge(Context c, PersistableBundle x) {
+        if (!dayTime()) return;
+        c.getSystemService(NotificationManager.class).notify("nudge", 4, OrderWatch.pic(c, OrderWatch.base(c, TIPS, x.getString("title"), x.getString("text")), x.getString("pic")).setPriority(0).build());
+    }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("offers", MODE_PRIVATE);
@@ -92,7 +132,7 @@ public class OfferJob extends JobService {
             if (list.length() == 0) return;
             JSONObject o = list.getJSONObject(0);
             prefs(c).edit().putLong("last", o.getLong("id")).apply();
-            c.getSystemService(NotificationManager.class).notify("offer", 3, OrderWatch.base(c, CHANNEL, o.getString("title"), o.optString("body")).build());
+            c.getSystemService(NotificationManager.class).notify("offer", 3, OrderWatch.pic(c, OrderWatch.base(c, CHANNEL, o.getString("title"), o.optString("body")), "ok").build());
         } finally {
             h.disconnect();
         }
@@ -100,6 +140,10 @@ public class OfferJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters p) {
+        if (p.getJobId() >= NUDGE) {
+            nudge(this, p.getExtras());
+            return false;
+        }
         new Thread(() -> {
             try {
                 if (p.getJobId() == ID) check(this);

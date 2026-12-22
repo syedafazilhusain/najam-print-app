@@ -17,6 +17,7 @@ for name in ('MainActivity', 'OrderWatch', 'OfferJob'):
     open(app + 'src/main/java/' + pkg.replace('.', '/') + f'/{name}.java', 'w').write(src)
 os.makedirs(res + 'raw', exist_ok=True)
 shutil.copy('tools/android/order.ogg', res + 'raw/order.ogg')
+shutil.copytree('tools/android/pics', res + 'drawable-nodpi', dirs_exist_ok=True)
 
 allow = ['POST_NOTIFICATIONS', 'VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE']
 allow += ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'RECEIVE_BOOT_COMPLETED'] if kind == 'customer' else ['USE_BIOMETRIC', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']

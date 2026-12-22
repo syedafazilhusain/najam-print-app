@@ -8,7 +8,7 @@ import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { LANGS } from '../components/LangPicker';
 import { VoiceRecorder } from '../components/Voice';
 import { useLang, useTheme } from '../lib/prefs';
-import { barStyle } from '../lib/native';
+import { barStyle, canNudge } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
@@ -17,7 +17,8 @@ import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, sizeName, withSale } from '../lib/shop';
 import { clockAt, hoursLines, openLine, opensLine, pickupHours, noOrderLine, shopState, waitLine } from '../lib/hours';
-import { useLine } from '../lib/lines';
+import { NEWS_PIC, newsLine, useLine } from '../lib/lines';
+import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudgesOn } from '../lib/nudge';
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import Account from '../components/Account';
@@ -36,15 +37,10 @@ const badRange = (f) => f.range != null && f.fileType === 'pdf' && !countRange(f
 
 const MapPicker = lazy(() => import('../components/MapPicker')); // the map loads only for home delivery
 
-const orderNews = (L, code) => ({
-  accepted: L(`The shop approved ${code}. Printing starts soon.`, `दुकान ने ${code} मंज़ूर किया। जल्दी प्रिंट होगा।`, `دکان نے ${code} منظور کیا۔ جلدی پرنٹ ہوگا۔`),
-  cancelled: L(`The shop could not take ${code}. Call them to know why.`, `दुकान ने ${code} नहीं लिया। कारण जानने के लिए कॉल करें।`, `دکان نے ${code} نہیں لیا۔ وجہ جاننے کے لیے کال کریں۔`),
-  printed: L(`${code} is printed. Come and collect it.`, `${code} प्रिंट हो गया। आकर ले जाइए।`, `${code} پرنٹ ہو گیا۔ آ کر لے جائیں۔`),
-  printed_home: L(`${code} is printed. We will bring it to you.`, `${code} प्रिंट हो गया। हम आपके घर ला रहे हैं।`, `${code} پرنٹ ہو گیا۔ ہم آپ کے گھر لا رہے ہیں۔`),
-  out_paid: L(`${code} is on the way to you.`, `${code} रास्ते में है।`, `${code} راستے میں ہے۔`),
-  out_home: L(`${code} is on the way to you. Keep the money ready.`, `${code} रास्ते में है। पैसे तैयार रखें।`, `${code} راستے میں ہے۔ پیسے تیار رکھیں۔`),
-});
-const newsOf = (L, o) => { const n = orderNews(L, o.code); return n[`${o.status}${o.payState === 'paid' ? '_paid' : ''}`] || n[`${o.status}${o.delivery ? '_home' : ''}`] || n[o.status]; };
+// Fresh words each time. The phone gets one set to use while the app is closed.
+const NEWS_KEYS = ['accepted', 'cancelled', 'printed', 'printed_home', 'out_paid', 'out_home'];
+const orderNews = (L) => Object.fromEntries(NEWS_KEYS.map((k) => [k, newsLine(L, k, '%s')]));
+const newsOf = (L, o) => [`${o.status}${o.payState === 'paid' ? '_paid' : ''}`, `${o.status}${o.delivery ? '_home' : ''}`, o.status].map((k) => newsLine(L, k, o.code)).find(Boolean);
 
 export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
@@ -123,7 +119,7 @@ export default function CustomerMobileApp() {
         playChime('ready');
         triggerVibration();
         const msg = news;
-        if (!canWatch()) sendDeviceNotification('Najam Print', msg, row.code);
+        if (!canWatch()) sendDeviceNotification('Najam Print', msg, row.code, NEWS_PIC[row.status]);
         say(msg, 8000);
       }
       if (row.hidden) { setOrders((list) => list.filter((o) => o.id !== row.id)); return; }
@@ -138,6 +134,7 @@ export default function CustomerMobileApp() {
   const addOns = settings.addOns.filter((a) => a.active !== false || a.id === 'none');
 
   const pick = (p = null) => {
+    sawService(kindOf(p));
     if (hasTimes && !shopState(settings).open && !settings.hours.orders) { setAskedShut(true); return; }
     preset.current = p; picker.current?.click();
   };
@@ -195,7 +192,7 @@ export default function CustomerMobileApp() {
   const active = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const waiting = active.some((o) => o.delivery || o.status !== 'printed');
   // The phone keeps an eye on the order until it is ready, even with the app closed.
-  useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L, '%s'), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
+  useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
   const st = shopState(settings, now);
   const open = st.open;
   const canOrder = open || settings.hours.orders; // the owner decides if orders come in while closed
@@ -204,7 +201,18 @@ export default function CustomerMobileApp() {
   const shutKey = open ? '' : `${st.kind} ${st.opens}`;
   const seen = () => { setSeenShut(shutKey); setAskedShut(false); };
 
+  // Reminders are planned when the app goes away and dropped when it comes back.
+  const leaving = useRef(null);
+  leaving.current = () => planNudges(L, { now: Date.now(), settings, cart: files.length > 0 && !placed, active: active.length > 0, delivery: settings.delivery.on });
+  useEffect(() => {
+    const flip = () => (document.visibilityState === 'visible' ? holdNudges() : leaving.current());
+    flip();
+    document.addEventListener('visibilitychange', flip);
+    return () => document.removeEventListener('visibilitychange', flip);
+  }, []);
+
   const onPlaced = (order) => {
+    ordered();
     setOrders((l) => [order, ...l.filter((o) => o.id !== order.id)]);
     setFiles([]);
     setCheckout(false);
@@ -633,6 +641,7 @@ function Progress({ status, home, wait, L }) {
 
 function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang }) {
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
+  const [tips, setTips] = useState(nudgesOn);
   return (
     <div>
       <div className="relative mx-4 h-[190px] overflow-hidden rounded-[32px] bg-c2 p-5 text-letter">
@@ -669,6 +678,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, them
           <h2 className="text-xl">{L('Settings', 'सेटिंग')}</h2>
           <Segmented label={L('Theme', 'थीम')} value={theme} onChange={setTheme} options={[{ id: 'light', label: L('Light', 'लाइट') }, { id: 'dark', label: L('Dark', 'डार्क') }]} />
           <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
+          {canNudge() && <Segmented label={L('Tips and reminders', 'टिप्स और रिमाइंडर', 'ٹپس اور ریمائنڈر')} value={tips} onChange={(v) => { setTips(v); setNudgesOn(v); }} options={[{ id: true, label: L('Reminders on', 'रिमाइंडर चालू', 'ریمائنڈر چالو') }, { id: false, label: L('Off', 'बंद', 'بند') }]} />}
           <InstallApp L={L} />
           <Account L={L} me={me} />
         </section>
