@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !request.url.startsWith(self.location.origin)) return;
-  if (/\/app\/|version\.json/.test(request.url)) return; // big downloads and the update check always go to the network
+  if (/\/app\/|version\.json|\.mp4/.test(request.url)) return; // big downloads and the update check always go to the network
 
   event.respondWith(
     fetch(request)
