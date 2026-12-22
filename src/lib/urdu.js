@@ -50,4 +50,13 @@ export default {
   'Microphone is off. Allow it for this app in the phone settings, then try again.': 'مائیک بند ہے۔ فون کی سیٹنگ میں اس ایپ کو مائیک کی اجازت دیں، پھر کوشش کریں۔',
   'No microphone found on this phone.': 'اس فون میں مائیک نہیں ملا۔', 'Voice needs the new app version. Download it first.': 'آواز کے لیے ایپ کا نیا ورژن چاہیے۔ پہلے اسے ڈاؤن لوڈ کریں۔', 'Download': 'ڈاؤن لوڈ کریں',
   'Nothing was recorded. Try again.': 'کچھ ریکارڈ نہیں ہوا۔ دوبارہ کوشش کریں۔', 'It did not play. Check the internet and try again.': 'آواز نہیں چلی۔ انٹرنیٹ دیکھ کر دوبارہ کوشش کریں۔', 'Stop the recording first': 'پہلے ریکارڈنگ روکیں',
+  'My addresses': 'میرے پتے', 'For home delivery, so you never type it again.': 'ہوم ڈیلیوری کے لیے، تاکہ بار بار نہ لکھنا پڑے۔', 'Home': 'گھر', 'Office': 'آفس', 'Add': 'شامل کریں', 'Used first when you order': 'آرڈر میں پہلے یہی آئے گا', 'Use this first': 'پہلے یہ رکھیں',
+  'Save address': 'پتہ محفوظ کریں', 'Delete this address': 'یہ پتہ ہٹائیں', 'Search a place or move the map first.': 'پہلے جگہ تلاش کریں یا نقشہ کھسکائیں۔', 'Which address?': 'کون سا پتہ؟', 'Another place': 'دوسری جگہ', 'Save this address as': 'یہ پتہ کس نام سے محفوظ کریں', 'Do not save': 'محفوظ نہ کریں',
+  'Search a place': 'جگہ تلاش کریں', 'Search': 'تلاش کریں', 'Places found': 'ملی ہوئی جگہیں', 'Area, chowk or 20.94, 77.74': 'علاقہ، چوک یا 20.94, 77.74',
+  'This short link hides the place. Copy the two numbers (latitude, longitude) from Google Maps instead.': 'اس چھوٹے لنک میں جگہ چھپی ہے۔ Google Maps سے دونوں نمبر (latitude, longitude) کاپی کر کے ڈالیں۔',
+  'Not found. Try a nearby chowk, school or masjid, then move the map to your house.': 'نہیں ملا۔ پاس کا چوک، اسکول یا مسجد لکھیں، پھر نقشہ کھسکا کر اپنے گھر پر لائیں۔',
+  'Search did not work. Check the internet, or move the map yourself.': 'تلاش نہیں ہوئی۔ انٹرنیٹ دیکھیں، یا نقشہ خود کھسکائیں۔',
+  'Add address': 'پتہ ڈالیں', 'For home delivery': 'ہوم ڈیلیوری کے لیے', 'Where should we bring it?': 'کہاں لانا ہے؟', 'What do you want to print?': 'کیا پرنٹ کرنا ہے؟', 'Offers': 'آفر', 'Clear': 'ہٹائیں',
+  'passport photo': 'پاسپورٹ فوٹو', 'ID card': 'آئی ڈی کارڈ', 'sticker': 'اسٹیکر', 'PAN card': 'پین کارڈ', 'Search a print or form': 'پرنٹ یا فارم تلاش کریں', 'Search results': 'تلاش کے نتیجے',
+  'Not in the list': 'فہرست میں نہیں ہے', 'Need something else? Ask the shop.': 'کچھ اور چاہیے؟ دکان سے پوچھیں۔', 'My orders': 'میرے آرڈر', 'Order placed': 'آرڈر ہو گیا', 'Your files': 'آپ کی فائلیں',
 };

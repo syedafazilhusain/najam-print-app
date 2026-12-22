@@ -44,11 +44,11 @@ export default function Login({ L, me, mode, lang, setLang, onSaved, onClose }) 
   return (
     <div role="dialog" aria-modal="true" aria-label={L('Mobile login', 'मोबाइल लॉगिन')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page">
       <form onSubmit={save} noValidate className="mx-auto flex min-h-full max-w-lg flex-col p-4">
-        <div className="relative flex h-[236px] shrink-0 items-end justify-center rounded-[34px] bg-board pb-3">
+        <div className="relative flex h-[236px] shrink-0 items-end justify-center rounded-[34px] bg-brand pb-2">
           <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
-            {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-letter text-white' : 'bg-white/60 text-letter'}`}>{l.label}</button>)}
+            {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
           </div>
-          <img src="./art/shop.webp" alt="" className="pop h-[160px]" />
+          <img src="./art/printu-hi.webp" alt="" className="printu h-[166px]" />
         </div>
         <h1 className="mt-5 text-[26px]">{edit ? L('Your details', 'आपकी जानकारी') : L('Log in with your mobile', 'मोबाइल नंबर से लॉगिन करें')}</h1>
         <p className="mt-1 text-soft">{edit ? L('Used for your next orders.', 'अगले ऑर्डर में यही इस्तेमाल होगा।') : L('Only once. We will not ask again on this phone.', 'सिर्फ़ एक बार। इस फ़ोन पर दोबारा नहीं पूछेंगे।')}</p>

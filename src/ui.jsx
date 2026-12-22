@@ -23,7 +23,18 @@ export function TopBar({ over, name, counter, children }) {
 export const roundBtn = 'flex h-12 min-w-[48px] shrink-0 items-center justify-center rounded-full bg-paper px-3 font-semibold text-ink shadow-soft';
 
 /* Floating dark dock */
-export function Dock({ tabs, active, onChange, className = '' }) {
+export function Dock({ tabs, active, onChange, className = '', light = false }) {
+  if (light) return (
+    <nav className={`mx-4 mb-3 flex gap-1 rounded-[28px] bg-paper p-1.5 text-soft shadow-dock ring-1 ring-line ${className}`}>
+      {tabs.map(([id, Icon, name, badge]) => (
+        <button key={id} type="button" aria-current={active === id ? 'page' : undefined} onClick={() => onChange(id)}
+          className={`relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[23px] text-[13px] leading-tight transition-colors ${active === id ? 'bg-tint font-semibold text-violet' : 'font-medium'}`}>
+          <Icon size={23} strokeWidth={active === id ? 2.4 : 2} />{name}
+          {badge > 0 && <span className="num absolute left-[calc(50%+6px)] top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-sun px-1 text-[12px] font-semibold text-letter">{badge}</span>}
+        </button>
+      ))}
+    </nav>
+  );
   const many = tabs.length > 3; // icon above the name when four have to fit
   return (
     <nav className={`mx-4 mb-3 flex gap-1 rounded-full bg-letter p-1.5 text-white shadow-nav ring-1 ring-white/10 ${className}`}>
@@ -113,7 +124,7 @@ export function SheetPreview({ item, size = 104 }) {
 }
 
 // Drawn straight into <body>: inside the sticky header it would sit under the bottom bar.
-export function Modal({ title, onClose, children, footer, ...page }) {
+export function Modal({ title, label, onClose, children, footer, ...page }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -128,7 +139,7 @@ export function Modal({ title, onClose, children, footer, ...page }) {
   return createPortal(
     <div {...page} className="sheet fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="no-print absolute inset-0 bg-[#15132B]/60" onClick={onClose} />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label || title}
         className="rise relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-paper outline-none sm:rounded-[28px]">
         <div className="no-print flex items-center justify-between border-b border-line py-2 pe-2 ps-5">
           <h2 className="text-xl">{title}</h2>

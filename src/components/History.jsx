@@ -16,7 +16,7 @@ export default function History({ L, uid, upi, waiting, orders, onBill, toPrint,
   const list = view === 'now' ? now : past;
   return (
     <div className="space-y-3 px-4 py-1">
-      <h1 className="px-1 text-[26px]">{L('Your orders', 'आपके ऑर्डर')}</h1>
+      <h1 className="sr-only">{L('Your orders', 'आपके ऑर्डर')}</h1>
       {waiting && (
         <div className="flex items-center gap-3 rounded-[26px] bg-c4 p-4 text-letter">
           <p className="flex-1 text-[15px] font-medium">{L('Your old orders return once the shop confirms your number.', 'दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।')}</p>

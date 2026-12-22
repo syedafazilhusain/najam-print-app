@@ -4,11 +4,11 @@ import { Modal, roundBtn } from '../ui';
 
 export const LANGS = [{ id: 'en', label: 'English', short: 'EN' }, { id: 'hi', label: 'हिंदी', short: 'हिं' }, { id: 'ur', label: 'اردو', short: 'اردو' }];
 
-export default function LangPicker({ L, lang, setLang }) {
+export default function LangPicker({ L, lang, setLang, className = `${roundBtn} gap-1.5` }) {
   const [show, setShow] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setShow(true)} className={`${roundBtn} gap-1.5`} aria-label="Language, भाषा, زبان">
+      <button type="button" onClick={() => setShow(true)} className={className} aria-label="Language, भाषा, زبان">
         <Languages size={19} />{LANGS.find((l) => l.id === lang).short}
       </button>
       {show && (

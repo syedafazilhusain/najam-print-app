@@ -63,7 +63,11 @@
 @keyframes pop { from { transform: scale(.7) rotate(-8deg); opacity: 0; } 70% { transform: scale(1.06); } }
 .pop { animation: pop .45s cubic-bezier(.2, .9, .3, 1); }
 .safe-t { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
+.clock-top { top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
 .safe-b { padding-bottom: max(10px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
+
+@keyframes hello { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(2.2deg) translateY(-3px); } }
+.printu { animation: hello 2.6s ease-in-out infinite; transform-origin: 50% 96%; }
 
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 .rise { animation: rise .22s ease-out; }

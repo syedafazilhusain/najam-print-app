@@ -1,0 +1,217 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, FileUp, Loader2, Lock, MapPin, MessageCircle, Search, UserRound, X } from 'lucide-react';
+import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
+import { formatINR } from '../utils/pdfUtils';
+import { rateRows } from '../lib/shop';
+import { fuzzy } from '../lib/places';
+import { Modal, lookOf } from '../ui';
+import LangPicker from './LangPicker';
+import Addresses, { kindName } from './Addresses';
+import { FormInfo } from './OtherServices';
+
+/* Violet strip behind the phone's clock, so the page never shows through it. */
+export const ClockStrip = () => <div aria-hidden="true" className="safe-t fixed inset-x-0 top-0 z-[31] mx-auto max-w-lg bg-brand" />;
+
+/* Where to deliver, language, profile. */
+export function HomeBar({ L, lang, setLang, me, places, onPlaces, delivery, toMe, title }) {
+  const [show, setShow] = useState(false);
+  const at = places[places.main];
+  return (
+    <div className="flex min-h-[64px] items-center gap-2.5 bg-brand px-4 py-2 text-white">
+      {delivery.on && !title ? (
+        <button type="button" onClick={() => setShow(true)} className="min-h-[48px] min-w-0 flex-1 text-start leading-tight">
+          <span className="flex items-center gap-1.5 text-[18px] font-semibold"><MapPin size={20} className="shrink-0 fill-sun text-brand" /><span className="truncate">{at ? kindName(L, places.main) : L('Add address', 'पता डालें')}</span><ChevronDown size={18} className="shrink-0" /></span>
+          <span className="mt-0.5 block truncate text-[14px] text-white/80" dir="auto">{at ? at.address : L('For home delivery', 'होम डिलीवरी के लिए')}</span>
+        </button>
+      ) : <p className="min-w-0 flex-1 truncate text-[21px] font-semibold tracking-tight">{title || SHOP.shortName}</p>}
+      <LangPicker L={L} lang={lang} setLang={setLang} className="flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/15 px-3 font-semibold text-white" />
+      <button type="button" onClick={toMe} aria-label={me ? me.name : L('Log in', 'लॉगिन')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sun text-[18px] font-semibold text-letter">{me ? me.name[0].toUpperCase() : <UserRound size={21} />}</button>
+      {show && <Modal title={L('Where should we bring it?', 'कहाँ लाना है?')} onClose={() => setShow(false)}><Addresses L={L} places={places} onSave={onPlaces} maxKm={delivery.maxKm} bare /></Modal>}
+    </div>
+  );
+}
+
+const PriceTag = ({ r }) => (
+  <span className="num absolute -bottom-2.5 start-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[10px] bg-sun px-2 py-0.5 text-[15px] font-bold leading-snug text-letter rtl:translate-x-1/2">
+    <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
+);
+
+export default function Home({ L, bar, offers, settings, open, order, reading, rejected, pick }) {
+  const [q, setQ] = useState('');
+  const [form, setForm] = useState(null);
+  const rows = useMemo(() => rateRows(settings, L), [settings, L]);
+  return (
+    <div>
+      {bar}
+      <div className="clock-top sticky z-30 bg-brand px-4 pb-3 pt-1">
+        <SearchBox L={L} value={q} onChange={setQ} />
+      </div>
+      {q.trim() ? <Results L={L} q={q} rows={rows} pick={pick} reading={reading} openForm={setForm} /> : (
+        <>
+          <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
+            <div className="relative min-h-[176px] pe-[150px]">
+              <h1 className="pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
+              <p className="mt-2 text-[15px] text-white/85">{open ? L('Open till 11:30 PM', 'रात 11:30 तक खुली है') : L('Closed now. Prints start after 10 AM', 'अभी बंद है। सुबह 10 के बाद प्रिंट होगा')}</p>
+              <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" />
+            </div>
+            <button type="button" onClick={() => pick()} disabled={reading} className="btn relative min-h-[60px] w-full bg-sun text-[18px] text-letter">
+              {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
+              {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : L('Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}
+            </button>
+          </section>
+
+          <div className="space-y-7 pt-5">
+            {(rejected || order || settings.announcement) && (
+              <div className="space-y-3 px-4">
+                {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
+                {order}
+                {settings.announcement && <p className="rounded-[20px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
+              </div>
+            )}
+
+            <Banners L={L} offers={offers} settings={settings} pick={pick} reading={reading} />
+
+            <section className="px-4">
+              <h2 className="mb-3 text-[21px]">{L('What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
+              <div className="grid grid-cols-3 gap-x-3 gap-y-5">
+                {rows.map((r) => {
+                  const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
+                  return (
+                    <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} className="flex flex-col items-center text-center transition active:scale-[.97]">
+                      <span className={`relative flex aspect-square w-full items-center justify-center rounded-[24px] ${bg}`}>
+                        <img src={`./art/${art}.webp`} alt="" loading="lazy" className="w-[78%]" /><PriceTag r={r} />
+                      </span>
+                      <span className="mt-4 text-[14px] font-semibold leading-tight">{r.name}</span>
+                      <span className="num mt-0.5 text-[13px] leading-tight text-soft">{r.rate2 != null ? <>{r.unit}, {r.unit2} <bdi dir="ltr">₹{formatINR(r.rate2)}</bdi></> : r.unit}</span>
+                    </button>
+                  );
+                })}
+                {rows.length % 3 > 0 && (
+                  <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I need ')} target="_blank" rel="noopener noreferrer" className={`mb-4 flex flex-col justify-between rounded-[24px] bg-brand p-4 text-white ${rows.length % 3 === 1 ? 'col-span-2' : ''}`}>
+                    <MessageCircle size={26} className="text-sun" />
+                    <span className="text-[15px] font-semibold leading-snug">{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</span>
+                  </a>
+                )}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="px-4 text-[21px]">{L('Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
+              <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
+              <div className="noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+                {CSC_SERVICES.map((s, i) => (
+                  <button key={s.id} type="button" onClick={() => setForm(s)} className={`flex min-h-[118px] w-[152px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
+                    <span dir="ltr" lang="en" className="text-[15px] font-semibold leading-snug">{s.title}</span>
+                    <ChevronRight size={20} className="self-end rtl:rotate-180" />
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <p className="mx-4 flex gap-3 rounded-[22px] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" />{L(
+              'Only you and the shop can open your files. The shop app clears them after pickup.',
+              'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</p>
+          </div>
+        </>
+      )}
+      {form && <Modal title={<span dir="ltr" lang="en">{form.title}</span>} label={form.title} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
+    </div>
+  );
+}
+
+function SearchBox({ L, value, onChange }) {
+  const hints = [L('passport photo', 'पासपोर्ट फ़ोटो'), L('ID card', 'आईडी कार्ड'), L('sticker', 'स्टिकर'), L('PAN card', 'पैन कार्ड')];
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = setInterval(() => setI((x) => (x + 1) % hints.length), 3200); return () => clearInterval(t); }, [hints.length]);
+  return (
+    <div className="relative">
+      <Search size={21} className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-brand" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} enterKeyHint="search" maxLength={60} autoComplete="off" dir="auto"
+        aria-label={L('Search a print or form', 'प्रिंट या फ़ॉर्म खोजें')} placeholder={L(`Search "${hints[i]}"`, `"${hints[i]}" खोजें`, `${hints[i]} تلاش کریں`)}
+        className="h-[52px] w-full rounded-[18px] border-0 bg-white pe-12 ps-12 text-[16px] text-letter outline-none placeholder:text-[#686580] focus:ring-[3px] focus:ring-sun" />
+      {value && <button type="button" onClick={() => onChange('')} aria-label={L('Clear', 'हटाएँ')} className="absolute end-1 top-1 flex h-11 w-11 items-center justify-center text-letter"><X size={20} /></button>}
+    </div>
+  );
+}
+
+// What people call these things at the counter.
+const ALSO = {
+  bw: 'xerox photocopy zerox black white print pdf document notes assignment resume form जेरॉक्स फोटोकॉपी', 'color-text': 'colour color print pdf resume chart project रंगीन कलर', 'color-photo': 'photo colour color picture image फोटो',
+  A3: 'big poster drawing chart plan', 'Passport-4x6': 'passport size photo 4x6 पासपोर्ट फोटो', 'ID-card': 'aadhaar aadhar adhar voter pan license licence pvc lamination card आधार वोटर कार्ड', 'Sticker-A4': 'label school name sticker स्टिकर', 'Glossy-A4': 'glossy photo paper shiny फोटो', 'Bond-A4': 'bond paper certificate resume agreement', A5: 'small half page',
+};
+function Results({ L, q, rows, pick, reading, openForm }) {
+  const hit = (text) => fuzzy(q, text);
+  const prints = rows.map((r) => ({ r, s: Math.max(hit(`${r.name} ${r.hint || ''}`) + 0.2 * (hit(r.name) > 0), hit(`${r.name} ${ALSO[r.preset.paperSize] || ''} ${r.preset.paperSize === 'A4' || r.preset.paperSize === 'A3' ? ALSO[r.preset.colorMode] || '' : ''}`)) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  const forms = CSC_SERVICES.map((s) => ({ s, k: Math.max(hit(s.title) + 0.2 * (hit(s.title) > 0), hit(`${s.title} ${s.shortDesc} ${s.docs.join(' ')}`)) })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
+  const line = 'flex min-h-[72px] w-full items-center gap-3.5 border-b border-line px-3.5 py-2.5 text-start last:border-0';
+  return (
+    <div className="min-h-[60dvh] px-4 pt-4" role="region" aria-label={L('Search results', 'खोज के नतीजे')} aria-live="polite">
+      {prints.length + forms.length > 0 && (
+        <div className="panel overflow-hidden">
+          {prints.map(({ r }) => { const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode); return (
+            <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} className={line}>
+              <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] ${bg}`}><img src={`./art/${art}.webp`} alt="" className="w-[84%]" /></span>
+              <span className="min-w-0 flex-1 font-semibold leading-tight">{r.name}{r.hint && <span className="block text-[14px] font-normal text-soft">{r.hint}</span>}</span>
+              <span className="num shrink-0 text-end leading-tight"><b className="text-[17px] font-semibold">₹{formatINR(r.rate)}</b><span className="block text-[13px] text-soft">{r.unit}</span></span>
+            </button>); })}
+          {forms.map(({ s }) => (
+            <button key={s.id} type="button" onClick={() => openForm(s)} className={line}>
+              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-tint text-violet"><FileUp size={22} /></span>
+              <span dir="ltr" lang="en" className="min-w-0 flex-1 text-start font-semibold leading-tight">{s.title}</span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="py-6 text-center">
+        {!prints.length && !forms.length && <p className="mb-1 text-[18px] font-semibold">{L('Not in the list', 'लिस्ट में नहीं है')}</p>}
+        <p className="text-[15px] text-soft">{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</p>
+        <a className="btn-line mt-3" href={buildWhatsAppUrl(SHOP.phones[0].raw, `Hello, do you have this: ${q.trim()}`)} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />{L('Ask on WhatsApp', 'WhatsApp पर पूछें')}</a>
+      </div>
+    </div>
+  );
+}
+
+/* Offers side by side; swipe, or tap a dot. */
+function Banners({ L, offers, settings, pick, reading }) {
+  const rail = useRef(null);
+  const [at, setAt] = useState(0);
+  const d = settings.delivery;
+  const was = settings.paperSizes.find((s) => s.id === 'A4')?.bwWas;
+  const card = 'relative h-[196px] w-full shrink-0 snap-center overflow-hidden rounded-[28px] p-5 text-start';
+  const list = [];
+  if (settings.sale) list.push(
+    <button key="sale" type="button" onClick={() => pick({ paperSize: 'A4', colorMode: 'bw' })} disabled={reading} className={`${card} bg-letter text-white`}>
+      <img src="./art/printu-jump.webp" alt="" className="absolute -bottom-2 end-1 w-[142px]" />
+      <span className="relative block max-w-[58%]"><span className="line-clamp-2 block text-[18px] font-semibold leading-snug" dir="auto">{settings.sale.title}</span>
+        <span className="num mt-1.5 flex items-end gap-2"><b className="text-[56px] font-bold leading-none text-sun">₹{formatINR(settings.sale.bwRate)}</b>{was > settings.sale.bwRate && <s className="text-[22px] text-white/70">₹{formatINR(was)}</s>}</span>
+        <span className="mt-1.5 block text-[14px] leading-snug text-white/85">{L('per A4 black & white page', 'हर A4 ब्लैक एंड व्हाइट पेज')}</span></span>
+    </button>);
+  if (d.on) list.push(
+    <div key="home" className={`${card} bg-c5 text-letter`}>
+      <img src="./art/printu-run.webp" alt="" className="absolute -bottom-2 end-1 w-[142px]" />
+      <div className="relative max-w-[56%]"><p className="text-[22px] font-semibold leading-tight">{L('Home delivery', 'होम डिलीवरी')}</p>
+        <p className="num mt-2 text-[15px] leading-snug">{L(`Home delivery in Amravati from ₹${formatINR(d.stepRate)}.`, `अमरावती में होम डिलीवरी ₹${formatINR(d.stepRate)} से।`, `امراوتی میں ہوم ڈیلیوری ₹${formatINR(d.stepRate)} سے۔`)}</p>
+        {d.freeAbove > 0 && <p className="num mt-2 inline-block rounded-[10px] bg-letter px-2.5 py-1 text-[14px] font-semibold text-white">{L(`Free from ₹${formatINR(d.freeAbove)}`, `₹${formatINR(d.freeAbove)} पर फ़्री`, `₹${formatINR(d.freeAbove)} پر مفت`)}</p>}</div>
+    </div>);
+  if (!settings.sale) list.push(
+    <div key="bulk" className={`${card} bg-c4 text-letter`}>
+      <img src="./art/bw.webp" alt="" className="absolute -bottom-3 end-0 w-[140px]" />
+      <div className="relative max-w-[58%]"><p className="num text-[18px] font-semibold leading-snug">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`, `A4 بلیک اینڈ وائٹ کے ${settings.bulkThreshold} سے زیادہ صفحے`)}</p>
+        <p className="num mt-3"><b className="text-[44px] font-bold leading-none">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px]">{L('per page', 'प्रति पेज')}</span></p></div>
+    </div>);
+  offers.filter((o) => o.id !== settings.sale?.id && new Date(o.endsAt) > Date.now()).slice(0, 3).forEach((o) => list.push(
+    <div key={o.id} className={`${card} bg-c3 text-letter`}>
+      <img src="./art/party.webp" alt="" className="absolute -bottom-3 -end-3 w-[136px]" />
+      <div className="relative max-w-[60%]"><p className="line-clamp-3 text-[20px] font-semibold leading-snug" dir="auto">{o.title}</p>{o.body && <p className="mt-1.5 line-clamp-3 text-[14px] leading-snug" dir="auto">{o.body}</p>}</div>
+    </div>));
+  const keys = list.map((c) => c.key).join();
+  useEffect(() => { if (rail.current) rail.current.scrollLeft = 0; setAt(0); }, [keys]); // an offer that arrives late still comes first
+  if (!list.length) return null;
+  const go = (i) => rail.current?.children[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  return (
+    <section aria-label={L('Offers', 'ऑफ़र')}>
+      <div ref={rail} className="noscroll flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" onScroll={(e) => { const b = e.currentTarget; const w = b.children[0].offsetWidth + 12; setAt(Math.min(list.length - 1, Math.round(Math.abs(b.scrollLeft) / w))); }}>{list}</div>
+      {list.length > 1 && <div className="mt-1 flex justify-center">{list.map((c, i) => <button key={c.key} type="button" aria-label={`${i + 1} / ${list.length}`} aria-current={at === i} onClick={() => go(i)} className="flex h-8 items-center px-1"><span className={`h-[7px] rounded-full transition-all ${at === i ? 'w-7 bg-violet' : 'w-[7px] bg-soft/35'}`} /></button>)}</div>}
+    </section>
+  );
+}
