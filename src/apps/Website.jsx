@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Download, MapPin, MessageCircle, Phone } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, MapPin, MessageCircle, Phone, Play } from 'lucide-react';
 import { SHOP } from '../data/shopData';
 import { Steps, android, chrome, iPhone, inside } from '../components/InstallApp';
 import { mergeSettings, saleAt, shopIsOpen } from '../lib/shop';
@@ -19,6 +19,8 @@ export default function Website() {
   const [offers, setOffers] = useState([]);
   const [help, setHelp] = useState('');
   const [done, setDone] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const film = useRef(null);
   useEffect(() => {
     fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {});
     fetchOffers('customer').then(setOffers).catch(() => {});
@@ -62,12 +64,18 @@ export default function Website() {
       </section>
 
       <section className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16">
-        <h2 className="text-[28px] md:text-[36px]">How it works</h2>
-        <ol className="mt-5 grid gap-3 md:grid-cols-3">
-          {[['Choose your file', 'PDF, photo, Word, Excel or PowerPoint.', 'bg-c1'], ['See the price', 'Pick paper, colour and copies. The price shows at once.', 'bg-c4'], ['Get your print', `Show your code at the counter${settings.delivery.on ? ', or ask for home delivery in Amravati' : ''}.`, 'bg-c5']].map(([t, d, bg], i) => (
-            <li key={t} className={`flex gap-4 rounded-[26px] p-5 text-letter ${bg}`}><span className="num grid h-10 w-10 shrink-0 place-items-center rounded-full bg-letter font-semibold text-white">{i + 1}</span><span><b className="block text-[18px] font-semibold">{t}</b><span className="mt-0.5 block text-[16px]">{d}</span></span></li>
-          ))}
-        </ol>
+        <h2 className="text-[28px] md:text-[36px]">How to use the app</h2>
+        <div className="mt-5 grid items-center gap-6 md:grid-cols-[340px_1fr] md:gap-14">
+          <div className="relative mx-auto w-full max-w-[340px]">
+            <video ref={film} src="./guide.mp4" poster="./art/guide.webp" controls={playing} playsInline preload="none" onPlay={() => setPlaying(true)} aria-label="How to download and use Najam Print" className="aspect-[9/16] w-full rounded-[28px] bg-brand object-cover" />
+            {!playing && <button type="button" onClick={() => { setPlaying(true); film.current.play().catch(() => {}); }} className="absolute inset-0 flex items-end justify-center rounded-[28px] pb-7"><span className="btn min-h-[60px] bg-sun px-7 text-[17px] text-letter"><Play size={22} fill="currentColor" />Watch the video</span></button>}
+          </div>
+          <ol className="grid gap-3">
+            {[['Choose your file', 'PDF, photo, Word, Excel or PowerPoint.', 'bg-c1'], ['See the price', 'Pick paper, colour and copies. The price shows at once.', 'bg-c4'], ['Get your print', `Show your code at the counter${settings.delivery.on ? ', or ask for home delivery in Amravati' : ''}.`, 'bg-c5']].map(([t, d, bg], i) => (
+              <li key={t} className={`flex gap-4 rounded-[26px] p-5 text-letter ${bg}`}><span className="num grid h-10 w-10 shrink-0 place-items-center rounded-full bg-letter font-semibold text-white">{i + 1}</span><span><b className="block text-[18px] font-semibold">{t}</b><span className="mt-0.5 block text-[16px]">{d}</span></span></li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       <footer className="mx-auto max-w-5xl border-t border-line px-5 pb-12 pt-7 md:px-8">
