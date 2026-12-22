@@ -1,4 +1,5 @@
 {
+  "id": "./?mode=customer",
   "name": "Najam Cyber Cafe & Xerox",
   "short_name": "Najam Print",
   "description": "Send a file, see the price, pick up the print with a code.",
@@ -24,5 +25,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "scope": "./"
 }

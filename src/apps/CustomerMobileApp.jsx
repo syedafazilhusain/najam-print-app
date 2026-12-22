@@ -8,7 +8,7 @@ import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { LANGS } from '../components/LangPicker';
 import { VoiceRecorder } from '../components/Voice';
 import { useLang, useTheme } from '../lib/prefs';
-import { barStyle, isApp } from '../lib/native';
+import { barStyle } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
@@ -16,6 +16,7 @@ import { goodUpi, upiLink } from '../lib/upi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, shopIsOpen, sizeName, withSale } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar } from '../components/Home';
 import Addresses, { AddressField, KindIcon, TooFar, kindName } from '../components/Addresses';
 import { KINDS, loadPlaces, savePlaces } from '../lib/places';
@@ -604,12 +605,6 @@ function Progress({ status, home, L }) {
 }
 
 function Shop({ L, places, onPlaces, me, count, onLogin, settings, open, theme, setTheme, lang, setLang }) {
-  const [install, setInstall] = useState(window.__najamInstall || null);
-  useEffect(() => {
-    const on = () => setInstall(window.__najamInstall);
-    window.addEventListener('najam-install', on);
-    return () => window.removeEventListener('najam-install', on);
-  }, []);
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   return (
     <div>
@@ -647,8 +642,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, open, theme, 
           <h2 className="text-xl">{L('Settings', 'सेटिंग')}</h2>
           <Segmented label={L('Theme', 'थीम')} value={theme} onChange={setTheme} options={[{ id: 'light', label: L('Light', 'लाइट') }, { id: 'dark', label: L('Dark', 'डार्क') }]} />
           <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
-          {!isApp() && /Android/.test(navigator.userAgent) && <a className="btn-main w-full" href="./app/NajamPrint.apk" download>{L('Download the Android app', 'Android ऐप डाउनलोड करें')}</a>}
-          {install && !/Android/.test(navigator.userAgent) && <button type="button" className="btn-main w-full" onClick={() => install.prompt()}>{L('Install app on this phone', 'इस फ़ोन में ऐप लगाएँ')}</button>}
+          <InstallApp L={L} />
         </section>
       </div>
     </div>

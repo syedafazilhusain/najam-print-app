@@ -59,4 +59,7 @@ export default {
   'Add address': 'پتہ ڈالیں', 'For home delivery': 'ہوم ڈیلیوری کے لیے', 'Where should we bring it?': 'کہاں لانا ہے؟', 'What do you want to print?': 'کیا پرنٹ کرنا ہے؟', 'Offers': 'آفر', 'Clear': 'ہٹائیں',
   'passport photo': 'پاسپورٹ فوٹو', 'ID card': 'آئی ڈی کارڈ', 'sticker': 'اسٹیکر', 'PAN card': 'پین کارڈ', 'Search a print or form': 'پرنٹ یا فارم تلاش کریں', 'Search results': 'تلاش کے نتیجے',
   'Not in the list': 'فہرست میں نہیں ہے', 'Need something else? Ask the shop.': 'کچھ اور چاہیے؟ دکان سے پوچھیں۔', 'My orders': 'میرے آرڈر', 'Order placed': 'آرڈر ہو گیا', 'Your files': 'آپ کی فائلیں',
+  'Installed. Open Najam Print from your phone screen.': 'انسٹال ہو گیا۔ فون کی اسکرین سے Najam Print کھولیں۔', 'Open in Chrome to install': 'انسٹال کے لیے Chrome میں کھولیں', 'Install app': 'ایپ انسٹال کریں', 'Want alerts even when the app is closed?': 'ایپ بند ہونے پر بھی اطلاع چاہیے؟', 'Download the APK': 'APK ڈاؤن لوڈ کریں',
+  'Open this page in Safari.': 'یہ صفحہ Safari میں کھولیں۔', 'Tap the Share button at the bottom.': 'نیچے Share بٹن دبائیں۔', 'Choose "Add to Home Screen", then Add.': '"Add to Home Screen" چنیں، پھر Add دبائیں۔',
+  'Open this page in Chrome.': 'یہ صفحہ Chrome میں کھولیں۔', 'Tap the three dots at the top.': 'اوپر تین نقطے دبائیں۔', 'Choose "Add to Home screen", then Install.': '"Add to Home screen" چنیں، پھر Install دبائیں۔',
 };

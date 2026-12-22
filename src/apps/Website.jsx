@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Download, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { MapPin, MessageCircle, Phone } from 'lucide-react';
 import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { mergeSettings, rateRows, shopIsOpen, withSale } from '../lib/shop';
 import { fetchOffers, fetchSettings } from '../lib/supabase';
+import InstallApp from '../components/InstallApp';
 import { TopBar, lookOf } from '../ui';
 import { formatINR } from '../utils/pdfUtils';
 
@@ -30,9 +31,9 @@ export default function Website() {
           <p className="relative z-10 mt-4 max-w-[34ch] text-[17px] md:text-[19px]">Upload a PDF, Word file or photo from your phone, see the price, and collect it with a code at our counter.</p>
           <div className="relative z-10 mt-7 flex flex-wrap gap-3">
             <a href={APP} className="btn min-h-[58px] bg-letter px-8 text-[17px] text-white">Send a file</a>
-            <a href="./app/NajamPrint.apk" download className="btn min-h-[58px] bg-white/60 text-[17px]"><Download size={20} />Android app</a>
             <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I want a print.')} target="_blank" rel="noopener noreferrer" className="btn min-h-[58px] bg-white/60 text-[17px]"><MessageCircle size={20} />WhatsApp</a>
           </div>
+          <div className="relative z-10 mt-3 max-w-[320px]"><InstallApp className="btn min-h-[58px] w-full bg-brand text-[17px] text-white" note="text-letter" /></div>
           <p className="relative z-10 mt-5 text-[15px] font-medium">{open ? 'Open now, till 11:30 PM.' : 'Closed now. Opens at 10:00 AM.'}</p>
           {settings.delivery.on && <p className="num relative z-10 mt-2 text-[15px] font-medium">Home delivery in Amravati from ₹{formatINR(settings.delivery.stepRate)}{settings.delivery.freeAbove > 0 && `, free from ₹${formatINR(settings.delivery.freeAbove)}`}.</p>}
           {offer && <p className="relative z-10 mt-3 max-w-[34ch] rounded-[20px] bg-mango px-4 py-2 text-[15px]" dir="auto"><b className="font-semibold">{offer.title}</b>{offer.bwRate != null && <><br /><span className="num font-semibold">A4 black &amp; white ₹{formatINR(offer.bwRate)} per page</span></>}{offer.body && <><br />{offer.body}</>}</p>}
