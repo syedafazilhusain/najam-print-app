@@ -4,6 +4,8 @@
   "webDir": "dist-customer",
   "bundledWebRuntime": false,
   "server": {
-    "androidScheme": "https"
+    "url": "https://syedafazilhusain.github.io/najam-print-app/?mode=customer#app",
+    "androidScheme": "https",
+    "cleartext": false
   }
 }

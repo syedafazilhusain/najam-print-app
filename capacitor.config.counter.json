@@ -4,6 +4,8 @@
   "webDir": "dist-counter",
   "bundledWebRuntime": false,
   "server": {
-    "androidScheme": "https"
+    "url": "https://syedafazilhusain.github.io/najam-print-app/?mode=counter#counter-app",
+    "androidScheme": "https",
+    "cleartext": false
   }
 }
