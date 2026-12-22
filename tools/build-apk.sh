@@ -25,8 +25,9 @@ J
   cp android/app/build/outputs/apk/release/app-release.apk "public/app/$5"
 }
 if [ "$ONLY" = play ]; then # the .aab for the Play Console, written outside the website
+  # Its id can never change once it is on Google Play, so it carries the brand and not the shop.
   ONLY=customer; export STORE=1
-  one customer com.najamcybercafe.customer "Najam Print" "$SITE/?mode=customer#app" "${OUT:?}"
+  one customer com.najamprint.app "Najam Print" "$SITE/?mode=customer#app" "${OUT:?}"
   rm -rf android tools/.web capacitor.config.json; exit
 fi
 one customer com.najamcybercafe.customer "Najam Print" "$SITE/?mode=customer#app" NajamPrint.apk
