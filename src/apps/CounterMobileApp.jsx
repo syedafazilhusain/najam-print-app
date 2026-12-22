@@ -1,0 +1,639 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  BarChart3,
+  Bell,
+  BellOff,
+  CheckCircle2,
+  ClipboardPaste,
+  Cloud,
+  CloudOff,
+  Delete,
+  Download,
+  IndianRupee,
+  Inbox,
+  Loader2,
+  Lock,
+  PackageCheck,
+  Phone,
+  Printer,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import {
+  SHOP_COUNTER_PIN,
+  formatINR,
+  loadSavedOrders,
+  parseWhatsAppOrderText,
+  saveOrders,
+} from '../utils/pdfUtils';
+import {
+  deleteCloudOrder,
+  fetchCloudOrders,
+  getSignedDownloadUrl,
+  isSupabaseConfigured,
+  mapRowToOrder,
+  subscribeToCloudOrders,
+  updateCloudOrderStatus,
+} from '../lib/supabase';
+
+// Pleasant short chime via Web Audio API when a new order arrives live
+function playNewOrderChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.12);
+      osc.stop(ctx.currentTime + i * 0.12 + 0.32);
+    });
+  } catch {
+    // ignore audio autoplay restrictions
+  }
+}
+
+export default function CounterMobileApp() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState(false);
+  const [tab, setTab] = useState('new'); // 'new' | 'ready' | 'done' | 'stats'
+  const [soundOn, setSoundOn] = useState(true);
+  const soundRef = useRef(true);
+  soundRef.current = soundOn;
+
+  const [orders, setOrders] = useState(loadSavedOrders);
+  const [cloudLive, setCloudLive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [downloadingPath, setDownloadingPath] = useState(null);
+
+  // Search & WhatsApp paste inside Stats tab
+  const [searchCode, setSearchCode] = useState('');
+  const [pasteText, setPasteText] = useState('');
+  const [pasteMsg, setPasteMsg] = useState('');
+
+  useEffect(() => {
+    saveOrders(orders);
+  }, [orders]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    setLoading(true);
+    fetchCloudOrders().then(({ data, error }) => {
+      if (!active) return;
+      setLoading(false);
+      if (!error && Array.isArray(data)) {
+        setCloudLive(true);
+        setOrders(data);
+      }
+    });
+
+    const unsub = subscribeToCloudOrders((payload) => {
+      setCloudLive(true);
+      if (payload.eventType === 'INSERT' && payload.new) {
+        const incoming = mapRowToOrder(payload.new);
+        setOrders((prev) => {
+          if (prev.some((o) => o.code === incoming.code)) return prev;
+          if (soundRef.current) playNewOrderChime();
+          return [incoming, ...prev];
+        });
+      } else if (payload.eventType === 'UPDATE' && payload.new) {
+        const updated = mapRowToOrder(payload.new);
+        setOrders((prev) => prev.map((o) => (o.code === updated.code ? updated : o)));
+      } else if (payload.eventType === 'DELETE' && payload.old) {
+        setOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
+      }
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const handleDigit = (d) => {
+    if (pin.length >= 4) return;
+    const next = pin + d;
+    setPin(next);
+    setPinError(false);
+    if (next.length === 4) {
+      if (next === SHOP_COUNTER_PIN) {
+        setTimeout(() => {
+          setUnlocked(true);
+          setPin('');
+        }, 120);
+      } else {
+        setPinError(true);
+        setTimeout(() => setPin(''), 450);
+      }
+    }
+  };
+
+  const handleStatusChange = async (code, status) => {
+    setOrders((prev) => prev.map((o) => (o.code === code ? { ...o, status } : o)));
+    if (isSupabaseConfigured) await updateCloudOrderStatus(code, status);
+  };
+
+  const handleDelete = async (code) => {
+    const target = orders.find((o) => o.code === code);
+    setOrders((prev) => prev.filter((o) => o.code !== code));
+    if (isSupabaseConfigured) await deleteCloudOrder(code, target?.items || []);
+  };
+
+  const handleDownload = async (storagePath, fileName) => {
+    setDownloadingPath(storagePath);
+    try {
+      const url = await getSignedDownloadUrl(storagePath, fileName);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingPath(null);
+    }
+  };
+
+  const handleImportPaste = () => {
+    const parsed = parseWhatsAppOrderText(pasteText);
+    if (!parsed) {
+      setPasteMsg('No PICKUP CODE found in text.');
+      return;
+    }
+    setSearchCode(parsed.code);
+    setOrders((prev) => {
+      if (prev.some((o) => o.code === parsed.code)) return prev;
+      return [
+        {
+          code: parsed.code,
+          customerName: parsed.customerName,
+          customerPhone: parsed.customerPhone,
+          paymentMode: 'COD',
+          status: 'pending',
+          totalAmount: parsed.totalAmount,
+          items: [],
+          importedRaw: parsed.rawText,
+          dateLabel: 'Imported from WhatsApp',
+        },
+        ...prev,
+      ];
+    });
+    setPasteMsg(`Matched / imported ${parsed.code}!`);
+    setPasteText('');
+  };
+
+  const pendingOrders = useMemo(() => orders.filter((o) => o.status === 'pending'), [orders]);
+  const readyOrders = useMemo(() => orders.filter((o) => o.status === 'printed'), [orders]);
+  const doneOrders = useMemo(() => orders.filter((o) => o.status === 'delivered'), [orders]);
+  const collectedTotal = useMemo(
+    () => doneOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0),
+    [doneOrders]
+  );
+
+  const exactMatch = useMemo(() => {
+    const q = searchCode.trim().toUpperCase();
+    if (q.length < 4) return null;
+    return orders.find((o) => o.code.toUpperCase() === q) || null;
+  }, [orders, searchCode]);
+
+  // ─── NATIVE MOBILE PIN LOCK SCREEN ───
+  if (!unlocked) {
+    return (
+      <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col items-center justify-center px-6 mx-auto max-w-md sm:border-x sm:border-white/[0.06]">
+        <div className="h-14 w-36 overflow-hidden rounded-2xl border border-tealbrand-400/30 bg-[#061D23] mb-6 shadow-teal">
+          <img
+            src="/images/shop-logo.png"
+            alt="Najam Counter"
+            className="h-full w-full object-cover object-center scale-[1.28]"
+          />
+        </div>
+
+        <span className="rounded-full border border-brandgreen-400/35 bg-brandgreen-500/15 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-brandgreen-300 mb-3">
+          Shop Partner App
+        </span>
+        <h1 className="font-display text-2xl font-extrabold text-ivory-50">Enter Owner PIN</h1>
+        <p className="text-xs text-ivory-200/55 mt-1">Default PIN: 1234</p>
+
+        {/* PIN Dots */}
+        <div className="flex items-center gap-4 my-7">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className={`h-4 w-4 rounded-full border-2 transition-all ${
+                pinError
+                  ? 'border-rose-400 bg-rose-400 animate-bounce'
+                  : i < pin.length
+                  ? 'border-gold-400 bg-gold-400 scale-110'
+                  : 'border-white/25'
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Tactile Numeric Keypad */}
+        <div className="grid grid-cols-3 gap-3 w-full max-w-[260px]">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => handleDigit(d)}
+              className="h-16 rounded-2xl border border-white/10 bg-[#082027] font-mono text-2xl font-bold text-ivory-50 active:scale-95 active:bg-gold-400 active:text-navy-950 transition"
+            >
+              {d}
+            </button>
+          ))}
+          <div />
+          <button
+            type="button"
+            onClick={() => handleDigit('0')}
+            className="h-16 rounded-2xl border border-white/10 bg-[#082027] font-mono text-2xl font-bold text-ivory-50 active:scale-95 active:bg-gold-400 active:text-navy-950 transition"
+          >
+            0
+          </button>
+          <button
+            type="button"
+            onClick={() => setPin((p) => p.slice(0, -1))}
+            aria-label="Backspace"
+            className="h-16 rounded-2xl border border-white/10 bg-[#071A20] text-ivory-200/75 flex items-center justify-center active:scale-95 transition"
+          >
+            <Delete className="w-6 h-6" />
+          </button>
+        </div>
+
+        {pinError && (
+          <p className="mt-5 text-xs font-semibold text-rose-300">Wrong PIN — try 1234</p>
+        )}
+      </div>
+    );
+  }
+
+  const renderOrderCard = (ord) => (
+    <div
+      key={ord.code}
+      className={`rounded-3xl border p-4 space-y-3.5 ${
+        ord.status === 'pending'
+          ? 'border-gold-400/40 bg-gradient-to-b from-[#0E3138] to-[#071C22]'
+          : ord.status === 'printed'
+          ? 'border-brandgreen-400/45 bg-gradient-to-b from-brandgreen-500/15 to-[#071C22]'
+          : 'border-white/[0.08] bg-[#071A20]'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            {ord.status === 'pending' && (
+              <span className="rounded-md bg-gold-400 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-navy-950 animate-pulse">
+                NEW
+              </span>
+            )}
+            <span className="font-mono text-xl font-extrabold text-gold-300 tracking-wider">
+              {ord.code}
+            </span>
+          </div>
+          <p className="font-display font-bold text-sm text-ivory-50 mt-0.5">{ord.customerName}</p>
+          <p className="font-mono text-[10px] text-ivory-200/50">{ord.dateLabel}</p>
+        </div>
+
+        <div className="text-right">
+          <div className="font-mono text-2xl font-extrabold text-ivory-50">
+            ₹{formatINR(ord.totalAmount)}
+          </div>
+          <span className="font-mono text-[9px] uppercase text-brandgreen-300 font-bold">
+            COD
+          </span>
+        </div>
+      </div>
+
+      {/* Items + Direct Cloud Download */}
+      <div className="space-y-2 border-t border-white/[0.08] pt-3">
+        {(ord.items || []).map((it) => (
+          <div
+            key={it.id}
+            className="flex items-center justify-between gap-2 rounded-xl bg-navy-950/65 border border-white/[0.06] px-3 py-2"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-ivory-50 truncate">{it.fileName}</p>
+              <p className="font-mono text-[10px] text-tealbrand-400">
+                {it.paperSize} · {it.calc?.modeLabel || it.colorMode} ·{' '}
+                {it.calc?.flatPerCopy ? `${it.copies}×8pc` : `${it.pages}p×${it.copies}`}
+                {it.lamination !== 'none' ? ` + ${it.calc?.lamLabel}` : ''}
+              </p>
+            </div>
+            {it.storagePath && (
+              <button
+                type="button"
+                onClick={() => handleDownload(it.storagePath, it.fileName)}
+                disabled={downloadingPath === it.storagePath}
+                className="shrink-0 rounded-lg bg-tealbrand-500/20 border border-tealbrand-400/40 px-2.5 py-1.5 font-mono text-[10px] font-bold text-tealbrand-400 inline-flex items-center gap-1 active:scale-95"
+              >
+                {downloadingPath === it.storagePath ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Download className="w-3 h-3" />
+                )}
+                File
+              </button>
+            )}
+          </div>
+        ))}
+        {ord.notes && (
+          <p className="text-[11px] text-gold-200/85 bg-gold-500/10 rounded-lg px-2.5 py-1.5">
+            Note: {ord.notes}
+          </p>
+        )}
+      </div>
+
+      {/* Big Partner Action Buttons */}
+      <div className="flex items-center gap-2 pt-1">
+        {ord.customerPhone && (
+          <a
+            href={`tel:${ord.customerPhone}`}
+            aria-label={`Call ${ord.customerName}`}
+            className="h-11 w-11 shrink-0 rounded-xl border border-white/10 bg-navy-950/80 flex items-center justify-center text-gold-300"
+          >
+            <Phone className="w-4 h-4" />
+          </a>
+        )}
+
+        {ord.status === 'pending' && (
+          <button
+            type="button"
+            onClick={() => handleStatusChange(ord.code, 'printed')}
+            className="flex-1 h-11 rounded-xl bg-gradient-to-r from-tealbrand-500 to-brandgreen-500 font-display text-sm font-extrabold text-navy-950 active:scale-[0.98] transition inline-flex items-center justify-center gap-1.5"
+          >
+            <Printer className="w-4 h-4" />
+            Mark Printed &amp; Ready
+          </button>
+        )}
+
+        {ord.status === 'printed' && (
+          <button
+            type="button"
+            onClick={() => handleStatusChange(ord.code, 'delivered')}
+            className="flex-1 h-11 rounded-xl bg-brandgreen-500 font-display text-sm font-extrabold text-navy-950 active:scale-[0.98] transition inline-flex items-center justify-center gap-1.5"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            Collect ₹{formatINR(ord.totalAmount)} · Done
+          </button>
+        )}
+
+        {ord.status === 'delivered' && (
+          <span className="flex-1 h-10 rounded-xl bg-brandgreen-500/15 border border-brandgreen-400/30 font-mono text-xs font-bold text-brandgreen-300 flex items-center justify-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" /> Paid &amp; Delivered
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={() => handleDelete(ord.code)}
+          aria-label={`Delete ${ord.code}`}
+          className="h-11 w-11 shrink-0 rounded-xl border border-white/10 bg-navy-950/80 flex items-center justify-center text-ivory-200/50 hover:text-rose-300"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:border-x sm:border-white/[0.06]">
+      {/* Partner Sticky Header */}
+      <header className="sticky top-0 z-40 border-b border-tealbrand-400/15 bg-[#061A20]/95 backdrop-blur-lg px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-9 w-[92px] overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D] shrink-0">
+            <img
+              src="/images/shop-logo.png"
+              alt="Najam Counter"
+              className="h-full w-full object-cover object-center scale-[1.28]"
+            />
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px] font-bold border ${
+              cloudLive
+                ? 'bg-brandgreen-500/15 border-brandgreen-400/35 text-brandgreen-300'
+                : 'bg-gold-500/15 border-gold-400/35 text-gold-300'
+            }`}
+          >
+            {cloudLive ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
+            {cloudLive ? 'LIVE' : 'LOCAL'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSoundOn((v) => !v)}
+            title="Toggle new order chime"
+            className={`h-9 w-9 rounded-xl border flex items-center justify-center ${
+              soundOn
+                ? 'border-brandgreen-400/35 bg-brandgreen-500/15 text-brandgreen-300'
+                : 'border-white/10 bg-navy-950/70 text-ivory-200/45'
+            }`}
+          >
+            {soundOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setUnlocked(false)}
+            title="Lock Shop Desk"
+            className="h-9 w-9 rounded-xl border border-white/10 bg-navy-950/70 text-ivory-200/75 flex items-center justify-center"
+          >
+            <Lock className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 px-4 pt-4 pb-24 space-y-4">
+        <AnimatePresence mode="wait">
+          {tab === 'new' && (
+            <motion.div
+              key="new"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-3.5"
+            >
+              <h2 className="font-display text-lg font-bold text-ivory-50">
+                Incoming Print Orders ({pendingOrders.length})
+              </h2>
+              {loading && (
+                <p className="text-xs font-mono text-tealbrand-400">Syncing orders…</p>
+              )}
+              {pendingOrders.length === 0 ? (
+                <div className="py-16 text-center rounded-3xl border border-white/[0.06] bg-[#071A20]">
+                  <Inbox className="w-10 h-10 text-ivory-200/20 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-ivory-200/70">No Pending Orders</p>
+                  <p className="text-xs text-ivory-200/45 mt-1">
+                    New customer prints will appear here live!
+                  </p>
+                </div>
+              ) : (
+                pendingOrders.map(renderOrderCard)
+              )}
+            </motion.div>
+          )}
+
+          {tab === 'ready' && (
+            <motion.div
+              key="ready"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-3.5"
+            >
+              <h2 className="font-display text-lg font-bold text-ivory-50">
+                Ready for Pickup ({readyOrders.length})
+              </h2>
+              {readyOrders.length === 0 ? (
+                <div className="py-16 text-center rounded-3xl border border-white/[0.06] bg-[#071A20]">
+                  <PackageCheck className="w-10 h-10 text-ivory-200/20 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-ivory-200/70">All Clear</p>
+                </div>
+              ) : (
+                readyOrders.map(renderOrderCard)
+              )}
+            </motion.div>
+          )}
+
+          {tab === 'done' && (
+            <motion.div
+              key="done"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-3.5"
+            >
+              <h2 className="font-display text-lg font-bold text-ivory-50">
+                Completed Orders ({doneOrders.length})
+              </h2>
+              {doneOrders.length === 0 ? (
+                <div className="py-16 text-center rounded-3xl border border-white/[0.06] bg-[#071A20]">
+                  <CheckCircle2 className="w-10 h-10 text-ivory-200/20 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-ivory-200/70">No Completed Orders Yet</p>
+                </div>
+              ) : (
+                doneOrders.map(renderOrderCard)
+              )}
+            </motion.div>
+          )}
+
+          {tab === 'stats' && (
+            <motion.div
+              key="stats"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-4"
+            >
+              {/* Revenue KPIs */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2 rounded-3xl border border-brandgreen-400/35 bg-gradient-to-br from-brandgreen-500/20 to-[#071C22] p-5">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-brandgreen-300">
+                    Collected (COD)
+                  </p>
+                  <p className="font-mono text-4xl font-extrabold text-ivory-50 mt-1 flex items-center">
+                    <IndianRupee className="w-7 h-7 text-brandgreen-400" />
+                    {formatINR(collectedTotal)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4">
+                  <p className="font-mono text-[10px] uppercase text-gold-300">Pending</p>
+                  <p className="font-mono text-2xl font-bold mt-1">{pendingOrders.length}</p>
+                </div>
+                <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4">
+                  <p className="font-mono text-[10px] uppercase text-tealbrand-400">Ready</p>
+                  <p className="font-mono text-2xl font-bold mt-1">{readyOrders.length}</p>
+                </div>
+              </div>
+
+              {/* Exact Pickup Code Matcher */}
+              <div className="rounded-2xl border border-gold-400/30 bg-[#082027] p-4 space-y-3">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-gold-400">
+                  Match Pickup Code
+                </p>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gold-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchCode}
+                    onChange={(e) => setSearchCode(e.target.value.toUpperCase())}
+                    placeholder="NJM-XXXX"
+                    className="w-full rounded-xl border border-white/10 bg-navy-950/80 pl-10 pr-3 py-3 font-mono text-sm font-bold tracking-wider text-ivory-50 focus:border-gold-400 focus:outline-none"
+                  />
+                </div>
+                {exactMatch && renderOrderCard(exactMatch)}
+              </div>
+
+              {/* Quick Paste Importer */}
+              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-2.5">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-tealbrand-400 flex items-center gap-1.5">
+                  <ClipboardPaste className="w-3.5 h-3.5" /> Paste WhatsApp Bill
+                </p>
+                <textarea
+                  rows={3}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder="Paste WhatsApp bill with PICKUP CODE..."
+                  className="w-full rounded-xl border border-white/10 bg-navy-950/80 p-3 text-xs text-ivory-50 focus:outline-none focus:border-tealbrand-400"
+                />
+                <button
+                  type="button"
+                  onClick={handleImportPaste}
+                  className="w-full rounded-xl bg-tealbrand-600 py-2.5 text-xs font-bold text-ivory-50"
+                >
+                  Match Code
+                </button>
+                {pasteMsg && <p className="text-xs text-brandgreen-300">{pasteMsg}</p>}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Partner 4-Tab Bottom Navigation Bar */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
+        <div className="grid grid-cols-4 gap-1">
+          {[
+            { id: 'new', label: 'New', icon: Inbox, badge: pendingOrders.length, hot: true },
+            { id: 'ready', label: 'Ready', icon: PackageCheck, badge: readyOrders.length },
+            { id: 'done', label: 'Done', icon: CheckCircle2 },
+            { id: 'stats', label: 'Stats', icon: BarChart3 },
+          ].map((nav) => {
+            const Icon = nav.icon;
+            const active = tab === nav.id;
+            return (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => setTab(nav.id)}
+                className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                  active ? 'text-gold-300' : 'text-ivory-200/50'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {nav.badge > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 rounded-full px-1 font-mono text-[9px] font-extrabold flex items-center justify-center text-navy-950 ${
+                        nav.hot ? 'bg-gold-400 animate-pulse' : 'bg-brandgreen-400'
+                      }`}
+                    >
+                      {nav.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-bold mt-1">{nav.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

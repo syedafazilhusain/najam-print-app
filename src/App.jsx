@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -10,12 +10,20 @@ import ShopShowcase from './components/ShopShowcase';
 import LocationContact from './components/LocationContact';
 import Footer from './components/Footer';
 import FloatingActions from './components/FloatingActions';
-import BrandLogo from './components/BrandLogo';
+import CustomerMobileApp from './apps/CustomerMobileApp';
+import CounterMobileApp from './apps/CounterMobileApp';
 
 const APP_MODE = import.meta.env.VITE_APP_MODE || 'both'; // 'customer' | 'counter' | 'both'
 
 export default function App() {
+  const [hash, setHash] = useState(() => window.location.hash);
   const [quantities, setQuantities] = useState({ 'pdf-bw': 10 });
+
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const handleQuickAdd = (id) => {
     setQuantities((prev) => ({
@@ -26,36 +34,32 @@ export default function App() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Dedicated standalone Shop Owner Android App mode (Najam Counter APK)
-  if (APP_MODE === 'counter') {
+  // Dedicated standalone Customer APK (Najam Print) — ONLY printing service, Instamart/Zomato UI!
+  if (APP_MODE === 'customer' || hash === '#app') {
     return (
       <MotionConfig reducedMotion="user">
-        <div className="bg-grain min-h-screen bg-navy-950 text-ivory-50">
-          <header className="sticky top-0 z-50 border-b border-tealbrand-400/15 bg-navy-950/85 backdrop-blur-md">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex items-center justify-between">
-              <BrandLogo showWordmark />
-              <span className="rounded-full border border-brandgreen-400/35 bg-brandgreen-500/15 px-3 py-1 font-mono text-[11px] font-semibold text-brandgreen-300">
-                Shop Counter App
-              </span>
-            </div>
-          </header>
-          <main className="pb-12">
-            <PrintOrderStudio standaloneMode="counter" />
-          </main>
-        </div>
+        <CustomerMobileApp />
       </MotionConfig>
     );
   }
 
+  // Dedicated standalone Owner Partner APK (Najam Counter) — Zomato/Swiggy Partner UI!
+  if (APP_MODE === 'counter' || hash === '#counter-app') {
+    return (
+      <MotionConfig reducedMotion="user">
+        <CounterMobileApp />
+      </MotionConfig>
+    );
+  }
+
+  // Full marketing & showcase website (CSC, Storefront, Google Maps, Rate Card, Calculator, Upload)
   return (
     <MotionConfig reducedMotion="user">
       <div className="bg-grain min-h-screen bg-navy-950 text-ivory-50">
         <Navbar />
         <main>
           <Hero />
-          <PrintOrderStudio
-            standaloneMode={APP_MODE === 'customer' ? 'customer' : undefined}
-          />
+          <PrintOrderStudio />
           <PricingSection onQuickAdd={handleQuickAdd} />
           <CostCalculator quantities={quantities} setQuantities={setQuantities} />
           <CscServices />

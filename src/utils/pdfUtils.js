@@ -1,12 +1,13 @@
-// Client-side PDF page counting, updated shop pricing rules, pickup codes & local order store
+// Shared pricing, PDF page detection, pickup codes & local persistence.
+// STRICTLY contains ONLY verified rates confirmed by the shop owner (no guessed Legal/A5 rates).
 
 export const PAPER_SIZES = [
   {
     id: 'A4',
     label: 'A4',
-    dims: '210 × 297 mm',
+    dims: 'Standard sheet',
     bwRate: 2,
-    bwBulkRate50: 1.5, // Automatic offer when 50+ B&W A4 pages/copies
+    bwBulkRate50: 1.5, // Automatic offer when 50+ A4 B&W pages/copies in order
     colorTextRate: 5,
     colorPhotoRate: 10,
     bwOnly: false,
@@ -15,35 +16,13 @@ export const PAPER_SIZES = [
   {
     id: 'A3',
     label: 'A3',
-    dims: 'B&W Only · Large',
+    dims: 'Large · B&W Only',
     bwRate: 5,
     bwBulkRate50: 5,
     colorTextRate: 5,
     colorPhotoRate: 5,
     bwOnly: true, // Shop rule: A3 is Black & White only at ₹5/page
     verified: true,
-  },
-  {
-    id: 'Legal',
-    label: 'Legal',
-    dims: '216 × 356 mm',
-    bwRate: 3,
-    bwBulkRate50: 2.5,
-    colorTextRate: 7,
-    colorPhotoRate: 12,
-    bwOnly: false,
-    verified: false,
-  },
-  {
-    id: 'A5',
-    label: 'A5',
-    dims: '148 × 210 mm',
-    bwRate: 2,
-    bwBulkRate50: 1.5,
-    colorTextRate: 4,
-    colorPhotoRate: 8,
-    bwOnly: false,
-    verified: false,
   },
   {
     id: 'Passport-4x6',
@@ -54,28 +33,27 @@ export const PAPER_SIZES = [
     colorTextRate: 50,
     colorPhotoRate: 50,
     bwOnly: false,
-    flatPerCopy: true, // Flat ₹50 for 8 passport photos on 4×6 sheet
+    flatPerCopy: true, // Flat ₹50 for 8 passport copies on 4×6 glossy sheet
     colorForced: 'color-photo',
     verified: true,
   },
 ];
 
-// Color modes matching exact updated shop rate chart
 export const COLOR_MODES = [
-  { id: 'bw', label: 'Black & White', short: 'B&W', desc: '₹2/pg (50+ = ₹1.5)' },
-  { id: 'color-text', label: 'Color (Text)', short: 'Color Text', desc: '₹5/pg on A4' },
-  { id: 'color-photo', label: 'Color (Photo)', short: 'Color Photo', desc: '₹10/pg on A4' },
+  { id: 'bw', label: 'Black & White', short: 'B&W', hint: '₹2/pg · 50+ = ₹1.5' },
+  { id: 'color-text', label: 'Color Text', short: 'Color Text', hint: '₹5/pg on A4' },
+  { id: 'color-photo', label: 'Color Photo', short: 'Color Photo', hint: '₹10/pg on A4' },
 ];
 
 export const LAMINATION_OPTIONS = [
   { id: 'none', label: 'No Lamination', price: 0, per: 'none' },
-  { id: 'a4-lam', label: 'Lamination', price: 15, per: 'sheet' }, // Updated ₹15 flat lamination rate
-  { id: 'id-lam', label: 'ID Card Lamination', price: 50, per: 'copy' },
-  { id: 'spiral', label: 'Spiral Binding', price: 0, per: 'quote' },
+  { id: 'a4-lam', label: 'Lamination', price: 15, per: 'sheet' },
+  { id: 'id-lam', label: 'ID Card Lam.', price: 50, per: 'copy' },
 ];
 
-export const STORAGE_KEY = 'najam_print_orders_v2';
-export const SHOP_COUNTER_PIN = '1234'; // Change your shop owner PIN anytime
+export const STORAGE_KEY = 'najam_print_orders_v3';
+export const MY_CODES_KEY = 'najam_my_order_codes_v1';
+export const SHOP_COUNTER_PIN = '1234'; // Change your owner PIN here anytime
 
 export function generatePickupCode() {
   const num = Math.floor(1000 + Math.random() * 9000);
@@ -110,24 +88,26 @@ export async function detectPdfPages(file) {
   }
 }
 
+export function readFileAsDataUrl(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
 export function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 KB';
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-/**
- * Formats INR cleanly without unnecessary trailing .00
- */
 export function formatINR(amount) {
   const n = Number(amount) || 0;
   return Number.isInteger(n) ? `${n}` : n.toFixed(2).replace(/\.00$/, '');
 }
 
-/**
- * Calculates pricing for a single uploaded item.
- * totalBwA4InOrder enables automatic bulk offer (₹1.5/pg when 50+ B&W A4 prints in the order!)
- */
 export function calculateItemPricing(item, totalBwA4InOrder = 0) {
   const sizeObj = PAPER_SIZES.find((s) => s.id === item.paperSize) || PAPER_SIZES[0];
   const lamObj = LAMINATION_OPTIONS.find((l) => l.id === item.lamination) || LAMINATION_OPTIONS[0];
@@ -151,7 +131,7 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
 
   if (sizeObj.flatPerCopy) {
     baseRate = sizeObj.bwRate;
-    unitRate = sizeObj.bwRate; // ₹50 per 8-copy 4×6 passport sheet
+    unitRate = sizeObj.bwRate;
   } else if (effectiveMode === 'color-photo') {
     baseRate = sizeObj.colorPhotoRate;
     unitRate = sizeObj.colorPhotoRate;
@@ -159,14 +139,9 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
     baseRate = sizeObj.colorTextRate;
     unitRate = sizeObj.colorTextRate;
   } else {
-    // B&W pricing with automatic 50+ bulk offer!
     baseRate = sizeObj.bwRate;
-    const qualifyingCount = Math.max(totalImpressions, totalBwA4InOrder);
-    if (sizeObj.id === 'A4' && qualifyingCount >= 50) {
-      unitRate = sizeObj.bwBulkRate50; // Automatic ₹1.5 / page!
-      bulkOfferApplied = true;
-    } else if (sizeObj.bwBulkRate50 < sizeObj.bwRate && totalImpressions >= 50) {
-      unitRate = sizeObj.bwBulkRate50;
+    if (sizeObj.id === 'A4' && Math.max(totalImpressions, totalBwA4InOrder) >= 50) {
+      unitRate = sizeObj.bwBulkRate50; // Automatic ₹1.5 / page on 50+ B&W A4
       bulkOfferApplied = true;
     }
   }
@@ -181,8 +156,7 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
 
   return {
     effectiveMode,
-    modeLabel:
-      COLOR_MODES.find((m) => m.id === effectiveMode)?.short || 'B&W',
+    modeLabel: COLOR_MODES.find((m) => m.id === effectiveMode)?.short || 'B&W',
     baseRate,
     unitRate,
     bulkOfferApplied,
@@ -195,7 +169,7 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
     printCost,
     lamCost,
     lamLabel: lamObj.label,
-    needsQuote: lamObj.per === 'quote',
+    needsQuote: false,
     flatPerCopy: Boolean(sizeObj.flatPerCopy),
     lineTotal: printCost + lamCost,
   };
@@ -220,8 +194,30 @@ export function saveOrders(orders) {
   }
 }
 
+export function loadMyOrderCodes() {
+  try {
+    const raw = localStorage.getItem(MY_CODES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMyOrderCode(code) {
+  try {
+    const prev = loadMyOrderCodes();
+    if (!prev.includes(code)) {
+      localStorage.setItem(MY_CODES_KEY, JSON.stringify([code, ...prev].slice(0, 50)));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function buildOrderWhatsAppMessage(order) {
-  const lines = order.items
+  const lines = (order.items || [])
     .map((item, idx) => {
       const calc = item.calc;
       const sideText = calc.flatPerCopy
@@ -232,7 +228,7 @@ export function buildOrderWhatsAppMessage(order) {
       const offerTag = calc.bulkOfferApplied ? ' [50+ OFFER]' : '';
       const lamText =
         item.lamination !== 'none'
-          ? ` + ${calc.lamLabel}${calc.needsQuote ? ' (Quote)' : ` (Rs. ${formatINR(calc.lamCost)})`}`
+          ? ` + ${calc.lamLabel} (Rs. ${formatINR(calc.lamCost)})`
           : '';
       const countLabel = calc.flatPerCopy
         ? `${calc.copies} sheet(s) x Rs. ${formatINR(calc.unitRate)}`
@@ -245,26 +241,22 @@ export function buildOrderWhatsAppMessage(order) {
     order.totalSavings > 0
       ? `\nBulk Offer Saved: Rs. ${formatINR(order.totalSavings)}`
       : '';
-  const quoteNote = order.hasQuoteItem
-    ? '\nNote: Spiral binding rate will be confirmed at counter.'
-    : '';
   const phoneLine = order.customerPhone ? `\nPhone: ${order.customerPhone}` : '';
   const noteLine = order.notes ? `\nNotes: ${order.notes}` : '';
 
-  return `*NAJAM CYBER CAFE & XEROX*
+  return `*NAJAM PRINT — ORDER BILL*
 *PICKUP CODE: ${order.code}*
 Payment Mode: *PAY AT COUNTER (COD)*
 Date: ${order.dateLabel}
 
 Customer: ${order.customerName || 'Walk-in Customer'}${phoneLine}${noteLine}
 
-*--- PRINT ORDER BILL ---*
+*--- ITEMS ---*
 ${lines}
 ${savingsNote}
-*TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*${quoteNote}
+*TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*
 
-[IMPORTANT] Please attach your PDF/Image file(s) right below this message.
-Show code *${order.code}* at Syed Mansion counter to collect & pay!`;
+Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`;
 }
 
 export function parseWhatsAppOrderText(text) {

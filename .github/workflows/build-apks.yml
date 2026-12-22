@@ -24,6 +24,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Setup Python Pillow for real Android app icons
+        run: python3 -m pip install --quiet pillow
+
       - name: Install dependencies
         run: npm ci
 
@@ -39,6 +42,29 @@ jobs:
           cp capacitor.config.customer.json capacitor.config.json
           rm -rf android
           npx cap add android
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageOps
+          src = Image.open('public/images/shop-logo.png').convert('RGBA')
+          # Create clean square dark-teal padded launcher icon with real logo
+          sizes = {'mipmap-mdpi': 48, 'mipmap-hdpi': 72, 'mipmap-xhdpi': 96, 'mipmap-xxhdpi': 144, 'mipmap-xxxhdpi': 192}
+          for folder, sz in sizes.items():
+              out_dir = f'android/app/src/main/res/{folder}'
+              os.makedirs(out_dir, exist_ok=True)
+              bg = Image.new('RGBA', (sz, sz), (7, 27, 34, 255))
+              resized = src.copy()
+              resized.thumbnail((sz, sz), Image.LANCZOS)
+              x = (sz - resized.width) // 2
+              y = (sz - resized.height) // 2
+              bg.paste(resized, (x, y), resized)
+              bg.convert('RGB').save(f'{out_dir}/ic_launcher.png')
+              bg.convert('RGB').save(f'{out_dir}/ic_launcher_round.png')
+              fg = Image.new('RGBA', (int(sz*1.5), int(sz*1.5)), (7, 27, 34, 255))
+              fg_r = src.copy()
+              fg_r.thumbnail((int(sz*1.25), int(sz*1.25)), Image.LANCZOS)
+              fg.paste(fg_r, ((fg.width - fg_r.width)//2, (fg.height - fg_r.height)//2), fg_r)
+              fg.save(f'{out_dir}/ic_launcher_foreground.png')
+          PY
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../NajamPrint-Customer.apk
@@ -55,6 +81,30 @@ jobs:
           cp capacitor.config.counter.json capacitor.config.json
           rm -rf android
           npx cap add android
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          src = Image.open('public/images/shop-logo.png').convert('RGBA')
+          sizes = {'mipmap-mdpi': 48, 'mipmap-hdpi': 72, 'mipmap-xhdpi': 96, 'mipmap-xxhdpi': 144, 'mipmap-xxxhdpi': 192}
+          for folder, sz in sizes.items():
+              out_dir = f'android/app/src/main/res/{folder}'
+              os.makedirs(out_dir, exist_ok=True)
+              # Subtle emerald accent border for Owner Partner app icon so both are visually distinct!
+              bg = Image.new('RGBA', (sz, sz), (22, 163, 74, 255))
+              inner_sz = max(1, sz - max(4, sz // 12))
+              inner = Image.new('RGBA', (inner_sz, inner_sz), (7, 27, 34, 255))
+              resized = src.copy()
+              resized.thumbnail((inner_sz, inner_sz), Image.LANCZOS)
+              inner.paste(resized, ((inner_sz - resized.width)//2, (inner_sz - resized.height)//2), resized)
+              bg.paste(inner, ((sz - inner_sz)//2, (sz - inner_sz)//2), inner)
+              bg.convert('RGB').save(f'{out_dir}/ic_launcher.png')
+              bg.convert('RGB').save(f'{out_dir}/ic_launcher_round.png')
+              fg = Image.new('RGBA', (int(sz*1.5), int(sz*1.5)), (7, 27, 34, 255))
+              fg_r = src.copy()
+              fg_r.thumbnail((int(sz*1.25), int(sz*1.25)), Image.LANCZOS)
+              fg.paste(fg_r, ((fg.width - fg_r.width)//2, (fg.height - fg_r.height)//2), fg_r)
+              fg.save(f'{out_dir}/ic_launcher_foreground.png')
+          PY
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../NajamCounter-Owner.apk
