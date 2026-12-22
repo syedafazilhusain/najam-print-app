@@ -1,4 +1,4 @@
-import{c}from"./supabase-QHGLvvia.js";/**
+import{c}from"./shop-CQVXScSl.js";/**
  * @license lucide-react v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
