@@ -1,0 +1,50 @@
+import React, { useState } from 'react';
+import { Phone, ReceiptText } from 'lucide-react';
+import { SHOP } from '../data/shopData';
+import { Segmented } from '../ui';
+import { formatDateTime, formatINR } from '../utils/pdfUtils';
+import { describeItem } from './BillModal';
+
+export default function History({ L, orders, onBill, toPrint, Progress }) {
+  const now = orders.filter((o) => o.status === 'pending' || o.status === 'printed');
+  const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
+  const paid = orders.filter((o) => o.status === 'delivered');
+  const [view, setView] = useState(now.length || !past.length ? 'now' : 'past');
+  const list = view === 'now' ? now : past;
+  return (
+    <div className="space-y-3 px-4 py-1">
+      <h1 className="px-1 text-[26px]">{L('Your orders', 'आपके ऑर्डर')}</h1>
+      <div className="num grid grid-cols-2 gap-3 text-letter">
+        <div className="rounded-[26px] bg-c2 p-4"><p className="text-[14px] font-medium">{L('Orders collected', 'ले लिए ऑर्डर')}</p><p className="mt-3 text-[28px] font-semibold leading-none">{paid.length}</p></div>
+        <div className="rounded-[26px] bg-c5 p-4"><p className="text-[14px] font-medium">{L('Total paid', 'कुल दिए')}</p><p className="mt-3 text-[28px] font-semibold leading-none">₹{formatINR(paid.reduce((s, o) => s + o.totalAmount, 0))}</p></div>
+      </div>
+      <Segmented label={L('Which orders', 'कौन से ऑर्डर')} value={view} onChange={setView}
+        options={[{ id: 'now', label: `${L('Current', 'अभी के')} (${now.length})` }, { id: 'past', label: `${L('History', 'पुराने')} (${past.length})` }]} />
+      {list.length === 0 && (
+        <div className="panel p-6 text-center">
+          <img src="./art/bw.webp" alt="" className="mx-auto mb-3 h-32" />
+          <p className="mb-4">{view === 'now' ? L('Nothing is being printed right now.', 'अभी कुछ प्रिंट नहीं हो रहा।') : L('Collected orders will show here.', 'लिए हुए ऑर्डर यहाँ दिखेंगे।')}</p>
+          <button type="button" className="btn-main" onClick={toPrint}>{L('Send a file', 'फ़ाइल भेजें')}</button>
+        </div>
+      )}
+      {list.map((o) => (
+        <article key={o.id} className="panel p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="num text-[21px] font-semibold">{o.code}</p><p className="text-[15px] text-soft">{formatDateTime(o.createdAt)}</p></div>
+            <p className="num text-[21px] font-semibold">₹{formatINR(o.totalAmount)}</p>
+          </div>
+          {o.status === 'delivered'
+            ? <p className="mt-2 text-[15px] font-semibold text-ok">{L('Collected', 'ले लिया')}, {formatDateTime(o.deliveredAt)}</p>
+            : <Progress status={o.status} L={L} />}
+          <ul className="mt-3 space-y-1 text-[15px] text-soft">
+            {o.items.map((it) => <li key={it.id}><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="btn-line flex-1" onClick={() => onBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
+            <a className="btn-line flex-1" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}

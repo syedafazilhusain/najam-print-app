@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Bell, BellOff, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { BarChart3, Bell, BellOff, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
+import Customers from '../components/Customers';
 import Reports from '../components/Reports';
 import ShopSettings from '../components/ShopSettings';
 import { useTheme } from '../lib/prefs';
@@ -213,6 +214,7 @@ function Desk({ theme, setTheme, onLogout }) {
             </div>
           </>
         ))}
+        {tab === 'customers' && <Customers orders={orders} onBill={setBill} />}
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
@@ -236,7 +238,7 @@ function Desk({ theme, setTheme, onLogout }) {
     </div>
   );
 }
-const TABS = [['orders', 'Orders', Inbox], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
+const TABS = [['orders', 'Orders', Inbox], ['customers', 'Customers', UsersRound], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
 
 function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));

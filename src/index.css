@@ -49,6 +49,8 @@
   mask: radial-gradient(circle 13px at 0 var(--cut, 62%), #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% var(--cut, 62%), #0000 98%, #000) right / 51% 100% no-repeat;
 }
 
+.dark .shadow-soft, .dark .panel { box-shadow: none; }
+
 @keyframes pop { from { transform: scale(.7) rotate(-8deg); opacity: 0; } 70% { transform: scale(1.06); } }
 .pop { animation: pop .45s cubic-bezier(.2, .9, .3, 1); }
 .safe-t { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }

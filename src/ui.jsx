@@ -23,13 +23,14 @@ export const roundBtn = 'flex h-12 min-w-[48px] shrink-0 items-center justify-ce
 
 /* Floating dark dock */
 export function Dock({ tabs, active, onChange, className = '' }) {
+  const many = tabs.length > 3; // icon above the name when four have to fit
   return (
     <nav className={`mx-4 mb-3 flex gap-1 rounded-full bg-letter p-1.5 text-white shadow-nav ring-1 ring-white/10 ${className}`}>
       {tabs.map(([id, Icon, name, badge]) => (
         <button key={id} type="button" aria-current={active === id ? 'page' : undefined} onClick={() => onChange(id)}
-          className={`relative flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition-colors ${active === id ? 'bg-white text-letter' : 'text-white/80'}`}>
+          className={`relative flex min-h-[52px] flex-1 items-center justify-center rounded-full font-medium transition-colors ${many ? 'flex-col gap-0.5 text-[12px]' : 'gap-2 text-[15px]'} ${active === id ? 'bg-white text-letter' : 'text-white/80'}`}>
           <Icon size={20} strokeWidth={2} />{name}
-          {badge > 0 && <span className="num absolute left-[calc(50%-26px)] top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-c1 px-1 text-[12px] font-semibold text-letter">{badge}</span>}
+          {badge > 0 && <span className={`num absolute ${many ? 'left-[calc(50%+4px)] top-0.5' : 'left-[calc(50%-26px)] top-1'} flex h-5 min-w-[20px] items-center justify-center rounded-full bg-c1 px-1 text-[12px] font-semibold text-letter`}>{badge}</span>}
         </button>
       ))}
     </nav>

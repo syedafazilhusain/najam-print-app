@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Languages, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2 } from 'lucide-react';
-import BillModal, { describeItem } from '../components/BillModal';
+import { FileUp, Languages, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import BillModal from '../components/BillModal';
+import History from '../components/History';
+import Login, { loadMe } from '../components/Login';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { useLang, useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
@@ -12,8 +14,6 @@ import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generateP
 
 const MAX_MB = 25;
 const ALLOWED = /\.(pdf|jpe?g|png|webp)$/i;
-const HIDDEN_KEY = 'najam_hidden_orders';
-const loadHidden = () => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []; } catch { return []; } };
 
 function greeting(L) {
   const h = new Date().getHours();
@@ -26,7 +26,8 @@ export default function CustomerMobileApp() {
   const [tab, setTab] = useState('print');
   const [settings, setSettings] = useState(() => mergeSettings(null));
   const [orders, setOrders] = useState(loadSavedOrders);
-  const [hidden, setHidden] = useState(loadHidden);
+  const [me, setMe] = useState(loadMe);
+  const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
   const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
   const [reading, setReading] = useState(false);
@@ -35,7 +36,6 @@ export default function CustomerMobileApp() {
   const [placed, setPlaced] = useState(null);
   const [bill, setBill] = useState(null);
   const [toast, setToast] = useState('');
-  const me = useMemo(() => { try { return (JSON.parse(localStorage.getItem('najam_me')) || {}).name; } catch { return ''; } }, [placed]);
   const picker = useRef(null);
   const preset = useRef(null);
   const known = useRef(orders);
@@ -44,7 +44,6 @@ export default function CustomerMobileApp() {
   const say = (msg, ms = 5000) => { setToast(msg); setTimeout(() => setToast((t) => (t === msg ? '' : t)), ms); };
 
   useEffect(() => saveOrders(orders), [orders]);
-  useEffect(() => { try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden)); } catch { /* full */ } }, [hidden]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, placed]);
 
   useEffect(() => {
@@ -124,8 +123,7 @@ export default function CustomerMobileApp() {
     return { items: priced, a4bw: bulk, totals: { totalAmount: sum('lineTotal'), totalSavings: sum('bulkSavings'), totalImpressions: sum('totalImpressions'), totalSheets: sum('totalSheets') } };
   }, [files, settings]);
 
-  const mine = orders.filter((o) => !hidden.includes(o.id));
-  const active = mine.filter((o) => o.status === 'pending' || o.status === 'printed');
+  const active = orders.filter((o) => o.status === 'pending' || o.status === 'printed');
   const open = shopIsOpen(settings);
 
   const onPlaced = (order) => {
@@ -143,7 +141,7 @@ export default function CustomerMobileApp() {
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
-        <TopBar over={greeting(L)} name={me || 'Najam Cyber Cafe'}>
+        <TopBar over={greeting(L)} name={me?.name || 'Najam Cyber Cafe'}>
           <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className={`${roundBtn} gap-1.5`} aria-label={lang === 'en' ? 'हिंदी में बदलें' : 'Change to English'}>
             <Languages size={19} />{lang === 'en' ? 'हिं' : 'EN'}
           </button>
@@ -168,39 +166,9 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && (
-          <div className="space-y-3 px-4 py-1">
-            <h1 className="px-1 text-[26px]">{L('Your orders', 'आपके ऑर्डर')}</h1>
-            {mine.length === 0 && (
-              <div className="panel p-6 text-center">
-                <img src="./art/bw.webp" alt="" className="mx-auto mb-3 h-32" />
-                <p className="mb-4">{L('No orders yet. Send a file and its pickup code will show here.', 'अभी कोई ऑर्डर नहीं। फ़ाइल भेजिए, उसका पिकअप कोड यहाँ दिखेगा।')}</p>
-                <button type="button" className="btn-main" onClick={() => setTab('print')}>{L('Send a file', 'फ़ाइल भेजें')}</button>
-              </div>
-            )}
-            {mine.map((o) => (
-              <article key={o.id} className="panel p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div><p className="num text-[21px] font-semibold">{o.code}</p><p className="text-[15px] text-soft">{formatDateTime(o.createdAt)}</p></div>
-                  <p className="num text-[21px] font-semibold">₹{formatINR(o.totalAmount)}</p>
-                </div>
-                <Progress status={o.status} L={L} />
-                <ul className="mt-3 space-y-1 text-[15px] text-soft">
-                  {o.items.map((it) => <li key={it.id}><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
-                </ul>
-                <div className="mt-3 flex gap-2">
-                  <button type="button" className="btn-line flex-1" onClick={() => setBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
-                  <a className="btn-line flex-1" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>
-                  {(o.status === 'delivered' || o.status === 'cancelled') && (
-                    <button type="button" className="btn-line px-3.5" aria-label={L('Remove from this list', 'सूची से हटाएँ')} onClick={() => setHidden((h) => [...h, o.id])}><Trash2 size={18} /></button>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+        {tab === 'orders' && <History L={L} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
 
-        {tab === 'shop' && <Shop L={L} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
+        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg">
@@ -212,7 +180,7 @@ export default function CustomerMobileApp() {
             <div className="flex items-center justify-between gap-4">
               <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
                 <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
-              <button type="button" disabled={reading} onClick={() => setCheckout(true)} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
+              <button type="button" disabled={reading} onClick={() => (me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
             </div>
           </div>
         )}
@@ -221,7 +189,11 @@ export default function CustomerMobileApp() {
         </div>
       </div>
 
-      {checkout && <Checkout L={L} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {login && (
+        <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
+          onSaved={(m) => { setMe(m); setSignedIn(true); if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
+      )}
+      {checkout && me && <Checkout L={L} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
     </div>
   );
@@ -376,11 +348,8 @@ function slots(day) {
   return Array.from({ length: Math.max(0, 24 - from) }, (_, i) => `${from + i}:00`);
 }
 
-function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
+function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
   const days = useMemo(getPickupDateOptions, []);
-  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem('najam_me')) || {}; } catch { return {}; } }, []);
-  const [name, setName] = useState(saved.name || '');
-  const [phone, setPhone] = useState(saved.phone || '');
   const [when, setWhen] = useState('soon');
   const [day, setDay] = useState(0);
   const [time, setTime] = useState('');
@@ -392,15 +361,11 @@ function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
   const locked = items.some((i) => i.problem === 'locked');
 
   const place = async () => {
-    const digits = phone.replace(/\D/g, '').slice(-10);
     const e = {};
-    if (!name.trim()) e.name = L('Write your name so the shop can call it out.', 'अपना नाम लिखिए।');
-    if (phone && digits.length !== 10) e.phone = L('Phone number should have 10 digits.', 'फ़ोन नंबर 10 अंकों का होना चाहिए।');
     if (locked && !note.trim()) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
     setErrs(e);
     if (Object.keys(e).length || step) return;
     setFail('');
-    try { localStorage.setItem('najam_me', JSON.stringify({ name: name.trim(), phone: digits })); } catch { /* full */ }
     try {
       setStep(L('Connecting', 'कनेक्ट हो रहा है'));
       const uid = await ensureCustomer();
@@ -415,7 +380,7 @@ function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
       }
       setStep(L('Placing order', 'ऑर्डर हो रहा है'));
       const pickup = when === 'later' ? `[Pickup: ${days[day].fullLabel} at ${formatTime12h(time)}] ` : '';
-      const order = { customerName: name.trim(), customerPhone: digits, notes: (pickup + note.trim()).trim(), items: sent, ...totals };
+      const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, ...totals };
       for (let tries = 0; ; tries += 1) {
         try { onPlaced(await createOrder(uid, { ...order, code })); return; } catch (err) {
           if (err.code !== '23505' || tries > 4) throw err;
@@ -429,7 +394,7 @@ function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
   };
 
   return (
-    <Modal title={L('Your details', 'आपकी जानकारी')} onClose={() => !step && onClose()} footer={
+    <Modal title={L('Place your order', 'ऑर्डर करें')} onClose={() => !step && onClose()} footer={
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
         <button type="button" onClick={place} disabled={Boolean(step)} className="btn-main min-h-[58px] w-full text-[17px]">
@@ -437,8 +402,10 @@ function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
         </button>
       </>}>
       <div className="space-y-4">
-        <Labelled label={L('Name', 'नाम')} error={errs.name}><input className="field" autoComplete="name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setErrs((x) => ({ ...x, name: '' })); }} /></Labelled>
-        <Labelled label={L('Phone', 'फ़ोन')} hint={L('optional, if the shop needs to call', 'ज़रूरी नहीं')} error={errs.phone}><input className="field num" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => { setPhone(e.target.value); setErrs((x) => ({ ...x, phone: '' })); }} /></Labelled>
+        <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3 pl-4">
+          <div className="min-w-0 flex-1"><p className="truncate font-semibold">{me.name}</p><p className="num text-[15px] text-soft">{me.phone}</p></div>
+          <button type="button" className="min-h-[44px] px-3 font-semibold underline underline-offset-4" onClick={() => !step && onEdit()}>{L('Change', 'बदलें')}</button>
+        </div>
         <div>
           <p className="mb-1.5 text-[15px] font-semibold">{L('When will you come?', 'कब आएँगे?')}</p>
           <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
@@ -504,7 +471,7 @@ function Progress({ status, L }) {
   );
 }
 
-function Shop({ L, settings, open, theme, setTheme, lang, setLang }) {
+function Shop({ L, me, count, onLogin, settings, open, theme, setTheme, lang, setLang }) {
   const [install, setInstall] = useState(window.__najamInstall || null);
   useEffect(() => {
     const on = () => setInstall(window.__najamInstall);
@@ -520,6 +487,12 @@ function Shop({ L, settings, open, theme, setTheme, lang, setLang }) {
         <img src="./art/shop.webp" alt="" className="absolute -bottom-3 -right-4 w-[190px]" />
       </div>
       <div className="space-y-3 px-4 py-1">
+        <button type="button" onClick={onLogin} className="panel flex w-full items-center gap-3.5 p-3.5 text-left">
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-c1 text-[21px] font-semibold text-letter">{me ? me.name[0].toUpperCase() : <UserRound size={24} />}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{me ? me.name : L('Log in with your mobile', 'मोबाइल नंबर से लॉगिन करें')}</span>
+            <span className="num text-[14px] text-soft">{me ? `${me.phone}, ${count} ${L(count === 1 ? 'order' : 'orders', 'ऑर्डर')}` : L('So you never type it again', 'ताकि बार-बार न लिखना पड़े')}</span></span>
+          <span className="pr-1 font-semibold underline underline-offset-4">{me ? L('Edit', 'बदलें') : L('Log in', 'लॉगिन')}</span>
+        </button>
         <section className="panel p-4">
           <p>{SHOP.addressFull}</p>
           <p className="num mt-1.5 text-soft">{L('Every day, 10:00 AM to 11:30 PM', 'रोज़, सुबह 10:00 से रात 11:30')}</p>

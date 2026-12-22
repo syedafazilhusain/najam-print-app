@@ -75,6 +75,15 @@ create table if not exists public.shop_settings (
 -- The old PIN was readable by everyone. Login replaces it.
 alter table public.shop_settings drop column if exists owner_pin;
 
+-- ---------- customers: name and mobile, asked once ----------
+create table if not exists public.customers (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 60),
+  phone text not null check (phone ~ '^[6-9][0-9]{9}$'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- ---------- what a customer may write ----------
 create or replace function public.guard_print_order() returns trigger
 language plpgsql security definer set search_path = ''
@@ -116,7 +125,7 @@ create trigger guard_print_order before insert or update on public.print_orders
 -- ---------- remove every old (open) policy, then add tight ones ----------
 do $$ declare p record; begin
   for p in select policyname, tablename from pg_policies
-           where schemaname = 'public' and tablename in ('print_orders','shop_settings','shop_owners')
+           where schemaname = 'public' and tablename in ('print_orders','shop_settings','shop_owners','customers')
   loop execute format('drop policy %I on public.%I', p.policyname, p.tablename); end loop;
 
   for p in select policyname from pg_policies
@@ -147,6 +156,17 @@ create policy "owner adds settings" on public.shop_settings for insert to authen
 create policy "owner edits settings" on public.shop_settings for update to authenticated
   using ((select public.is_owner())) with check ((select public.is_owner()));
 
+alter table public.customers enable row level security;
+revoke all on public.customers from anon, authenticated;
+grant select on public.customers to authenticated;
+grant insert (user_id, name, phone), update (user_id, name, phone) on public.customers to authenticated;
+create policy "see own details, owner sees all" on public.customers for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_owner()));
+create policy "save own details" on public.customers for insert to authenticated
+  with check (user_id = (select auth.uid()));
+create policy "change own details" on public.customers for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
 -- ---------- customer files: private bucket ----------
 insert into storage.buckets (id, name, public) values ('print-files', 'print-files', false)
   on conflict (id) do nothing;
@@ -165,7 +185,7 @@ create policy "print-files: owner deletes" on storage.objects for delete to auth
 
 -- ---------- live updates ----------
 do $$ declare t text; begin
-  foreach t in array array['print_orders','shop_settings'] loop
+  foreach t in array array['print_orders','shop_settings','customers'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

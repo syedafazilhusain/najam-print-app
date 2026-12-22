@@ -55,6 +55,25 @@ export async function ownerLogin(email, password) {
 export const ownerLogout = () => db('owner').auth.signOut({ scope: 'local' });
 export const ownerChangePassword = (password) => db('owner').auth.updateUser({ password });
 
+/* ---------- customer details ---------- */
+
+export async function saveCustomer({ name, phone }) {
+  const uid = await ensureCustomer();
+  const { error } = await db('customer').from('customers').upsert({ user_id: uid, name, phone }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+export async function fetchCustomers() {
+  const PAGE = 1000;
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db('owner').from('customers').select('user_id,name,phone,created_at').order('created_at', { ascending: false }).order('user_id').range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...data.map((c) => ({ userId: c.user_id, name: c.name, phone: c.phone, createdAt: c.created_at })));
+    if (data.length < PAGE) return all;
+  }
+}
+
 /* ---------- files ---------- */
 
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
@@ -95,6 +114,7 @@ export async function removeOrderFiles(order) {
 export function mapRowToOrder(row) {
   return {
     id: row.id,
+    userId: row.user_id || null,
     code: row.code,
     customerName: row.customer_name || 'Customer',
     customerPhone: row.customer_phone || '',
