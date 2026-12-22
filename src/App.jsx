@@ -39,8 +39,8 @@ export default function App() {
   return (
     <Oops>
       {update && (
-        <div role="status" className="safe-t sticky top-0 z-40 bg-violet text-white">
-          <div className="flex items-center justify-between gap-3 px-4 py-2">
+        <div role="status" className="safe-t fixed inset-x-0 top-0 z-[41] bg-violet text-white">
+          <div className="flex h-[58px] items-center justify-between gap-3 px-4 py-2">
             <span className="text-[15px] font-medium leading-tight">{update === 'apk' ? 'New app version is out' : 'App update available'}</span>
             <button type="button" className="btn min-h-[42px] bg-white px-4 text-[15px] text-letter" onClick={() => {
               if (update === 'apk') window.location.assign(`./app/${screen === 'counter' ? 'NajamCounter' : 'NajamPrint'}.apk`);
@@ -49,7 +49,12 @@ export default function App() {
           </div>
         </div>
       )}
-      <Suspense fallback={<div className="min-h-[100dvh] bg-page" />}><Screen /></Suspense>
+      {/* The update bar counts as part of the phone's own top bar, so every screen starts right below it. */}
+      <div style={{ '--sat': 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))' }}>
+        <div style={update ? { '--safe-area-inset-top': 'calc(var(--sat) + 58px)' } : undefined}>
+          <Suspense fallback={<div className="min-h-[100dvh] bg-page" />}><Screen /></Suspense>
+        </div>
+      </div>
     </Oops>
   );
 }

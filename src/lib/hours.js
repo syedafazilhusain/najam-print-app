@@ -4,12 +4,14 @@ const DAY = 1440 * MIN;
 const IST = 330 * MIN;
 
 // days: weekday (0 = Sunday) -> 'closed' or [opens, closes]. off: holidays, both dates included.
+// orders: true lets customers order while closed; those orders wait for the opening.
 // until: when a "close now" or "open now" press ends by itself; null = till the owner changes it.
-export const HOURS = { open: '10:00', close: '23:30', days: {}, off: [], until: null };
+export const HOURS = { open: '10:00', close: '23:30', days: {}, off: [], until: null, orders: false };
 
 const mins = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 const dayNo = (at) => Math.floor((at + IST) / DAY);
 export const dateKey = (at) => new Date(at + IST).toISOString().slice(0, 10);
+export const isNight = (at) => { const h = new Date(at + IST).getUTCHours(); return h >= 20 || h < 7; };
 const weekday = (n) => new Date(n * DAY).getUTCDay();
 const holiday = (h, n) => { const k = new Date(n * DAY).toISOString().slice(0, 10); return h.off.find((o) => o.from <= k && k <= o.to); };
 
@@ -97,6 +99,11 @@ export function waitLine(L, st, now) {
   if (!st.opens) return L('Your order goes to the shop as soon as we open.', 'दुकान खुलते ही ऑर्डर पहुँच जाएगा।', 'دکان کھلتے ہی آرڈر پہنچ جائے گا۔');
   const w = whenWords(L, st.opens, now);
   return L(`Your order goes to the shop when we open, ${w}.`, `दुकान खुलते ही, ${w} ऑर्डर पहुँच जाएगा।`, `دکان کھلتے ہی، ${w} آرڈر پہنچ جائے گا۔`);
+}
+export function noOrderLine(L, st, now) {
+  if (!st.opens) return L('You can order as soon as we open.', 'दुकान खुलते ही ऑर्डर कर सकेंगे।', 'دکان کھلتے ہی آرڈر کر سکیں گے۔');
+  const w = whenWords(L, st.opens, now);
+  return L(`You can order when we open, ${w}.`, `दुकान खुलने पर ऑर्डर करें, ${w}।`, `دکان کھلنے پر آرڈر کریں، ${w}۔`);
 }
 export function openLine(L, st) {
   if (!st.closes) return L('Open now', 'अभी खुली है', 'ابھی کھلی ہے');

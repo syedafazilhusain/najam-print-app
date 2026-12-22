@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DoorClosed, DoorOpen, Loader2, Plus, Trash2 } from 'lucide-react';
 import { closesToday, clockAt, dateKey, nextDay, openLine, opensLine, shopState } from '../lib/hours';
 import { saveHours } from '../lib/supabase';
-import { Labelled, Modal } from '../ui';
+import { Labelled, Modal, Segmented } from '../ui';
 
 const en = (t) => t;
 const DAYS = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']];
@@ -53,7 +53,7 @@ export function ShopSwitch({ settings, onSaved }) {
             ))}
           </div>
           {fail && <p role="alert" className="mt-3 text-[15px] text-bad">{fail}</p>}
-          <p className="mt-4 pb-2 text-[15px] text-soft">Customers see this at once. They can still order. The orders wait, and this phone rings for them when you open.</p>
+          <p className="mt-4 pb-2 text-[15px] text-soft">Customers see this at once. {h.orders ? 'They can still order. The orders wait, and this phone rings for them when you open.' : 'They cannot order while the shop is closed.'}</p>
         </Modal>
       )}
     </>
@@ -122,6 +122,10 @@ export default function ShopHours({ settings, onSaved }) {
           </div>
         ))}
         {draft.off.length < 20 && <button type="button" onClick={() => { const t = dateKey(Date.now() + 86400000); set({ off: [...draft.off, { from: t, to: t, note: '' }] }); }} className="btn-line mt-3"><Plus size={18} />Add a holiday</button>}
+      </div>
+      <div>
+        <p className="mb-1.5 text-[15px] font-semibold">Orders while closed</p>
+        <Segmented label="Orders while closed" value={Boolean(draft.orders)} onChange={(orders) => set({ orders })} options={[{ id: false, label: 'Do not take', sub: 'order after opening' }, { id: true, label: 'Take and hold', sub: 'rings at opening' }]} />
       </div>
       {(dirty || msg) && (
         <div className="flex items-center gap-3">

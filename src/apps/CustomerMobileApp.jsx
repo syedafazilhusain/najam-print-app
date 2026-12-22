@@ -16,7 +16,8 @@ import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, sizeName, withSale } from '../lib/shop';
-import { clockAt, hoursLines, openLine, opensLine, pickupHours, shopState, waitLine } from '../lib/hours';
+import { clockAt, hoursLines, openLine, opensLine, pickupHours, noOrderLine, shopState, waitLine } from '../lib/hours';
+import { useLine } from '../lib/lines';
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import Account from '../components/Account';
@@ -61,7 +62,8 @@ export default function CustomerMobileApp() {
   const [now, setNow] = useState(Date.now);
   const settings = useMemo(() => withSale(saved, offers, now), [saved, offers, now]); // an offer starts and ends by itself
   const [hasTimes, setHasTimes] = useState(false); // the shop's own timing has arrived
-  const [seenShut, setSeenShut] = useState(() => { try { return sessionStorage.getItem('najam_shut') || ''; } catch { return ''; } });
+  const [seenShut, setSeenShut] = useState('');
+  const [askedShut, setAskedShut] = useState(false); // someone tried to order while the shop is closed
   const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
   const [reading, setReading] = useState(false);
@@ -135,7 +137,10 @@ export default function CustomerMobileApp() {
   const sizes = settings.paperSizes.filter((s) => s.active !== false);
   const addOns = settings.addOns.filter((a) => a.active !== false || a.id === 'none');
 
-  const pick = (p = null) => { preset.current = p; picker.current?.click(); };
+  const pick = (p = null) => {
+    if (hasTimes && !shopState(settings).open && !settings.hours.orders) { setAskedShut(true); return; }
+    preset.current = p; picker.current?.click();
+  };
 
   const addFiles = async (list) => {
     const all = Array.from(list || []);
@@ -193,9 +198,11 @@ export default function CustomerMobileApp() {
   useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L, '%s'), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
   const st = shopState(settings, now);
   const open = st.open;
-  // The closed screen comes once for each time the shop closes, and never over files someone is working on.
+  const canOrder = open || settings.hours.orders; // the owner decides if orders come in while closed
+  const holds = !open && canOrder;
+  // The closed screen comes each time the app is opened while the shop is closed, and when someone tries to order.
   const shutKey = open ? '' : `${st.kind} ${st.opens}`;
-  const seen = () => { setSeenShut(shutKey); try { sessionStorage.setItem('najam_shut', shutKey); } catch { /* private window */ } };
+  const seen = () => { setSeenShut(shutKey); setAskedShut(false); };
 
   const onPlaced = (order) => {
     setOrders((l) => [order, ...l.filter((o) => o.id !== order.id)]);
@@ -214,7 +221,7 @@ export default function CustomerMobileApp() {
   }, [login, theme]);
 
   const start = tab === 'print' && !placed && files.length === 0;
-  const shut = hasTimes && !open && seenShut !== shutKey && start && !login && !reading;
+  const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
@@ -229,9 +236,9 @@ export default function CustomerMobileApp() {
 
       <main className={`flex-1 pb-52 ${start ? "" : "pt-4"}`}>
         {tab === 'print' && (placed ? (
-          <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} onBill={setBill} onNew={() => setPlaced(null)} />
+          <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} holds={holds} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && !open && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
+          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -245,7 +252,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && !open && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
+        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && holds && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
@@ -256,10 +263,11 @@ export default function CustomerMobileApp() {
             {a4bw > 0 && a4bw < settings.bulkThreshold && settings.bulkRate < (sizes.find((s) => s.id === 'A4')?.bwRate || 0) && settings.bulkThreshold - a4bw <= 25 && (
               <p className="num mb-1.5 text-[15px]">{L(`${settings.bulkThreshold - a4bw} more A4 pages and every page is ₹${formatINR(settings.bulkRate)}.`, `${settings.bulkThreshold - a4bw} पेज और, फिर हर पेज ₹${formatINR(settings.bulkRate)}।`, `${settings.bulkThreshold - a4bw} صفحے اور، پھر ہر صفحہ ₹${formatINR(settings.bulkRate)}۔`)}</p>
             )}
+            {!canOrder && <p className="num mb-2 border-b border-letter/15 pb-2 text-[15px] font-semibold">{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {noOrderLine(L, st, now)}</p>}
             <div className="flex items-center justify-between gap-4">
               <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
                 <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`, `₹${formatINR(totals.totalSavings)} کی بچت`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
-              <button type="button" disabled={reading || files.some(badRange)} onClick={() => (me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
+              <button type="button" disabled={reading || files.some(badRange)} onClick={() => (!canOrder ? setAskedShut(true) : me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white disabled:opacity-45">{canOrder ? L('Continue', 'आगे बढ़ें') : L('Closed', 'बंद है', 'بند ہے')}</button>
             </div>
           </div>
         )}
@@ -278,7 +286,7 @@ export default function CustomerMobileApp() {
       )}
       {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} st={st} settings={settings} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
-      {shut && <ClosedScreen L={L} st={st} now={now} onSend={() => { seen(); pick(); }} onClose={seen} />}
+      {shut && <ClosedScreen L={L} st={st} now={now} canOrder={canOrder} onSend={() => { seen(); pick(); }} onClose={seen} />}
     </div>
   );
 }
@@ -411,6 +419,8 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
 
 function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, st, settings, patch, onClose, onPlaced }) {
   const now = Date.now();
+  const holds = !st.open && settings.hours.orders;
+  const refused = !st.open && !holds; // the shop closed while this was being filled in
   const slots = (d) => pickupHours(settings, d); // whole hours while the shop is open; past ones are left out
   const days = useMemo(getPickupDateOptions, []);
   const [when, setWhen] = useState('soon');
@@ -483,6 +493,7 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
       }
     } catch (err) {
       setStep('');
+      if (/SHOP_CLOSED/.test(err.message)) { setFail(L('The shop has just closed, so the order was not placed.', 'दुकान अभी बंद हो गई, इसलिए ऑर्डर नहीं हुआ।', 'دکان ابھی بند ہو گئی، اس لیے آرڈر نہیں ہوا۔')); return; }
       setFail(`${L('Order was not placed. Check your internet and press the button again, or send the file on WhatsApp.', 'ऑर्डर नहीं हुआ। इंटरनेट देखकर बटन फिर दबाइए, या फ़ाइल WhatsApp पर भेजिए।')} (${err.message || err})`);
     }
   };
@@ -491,15 +502,15 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
     <Modal title={L('Place your order', 'ऑर्डर करें')} onClose={() => !step && onClose()} footer={
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
-        <button type="button" onClick={place} disabled={Boolean(step) || recording || far} className="btn-main min-h-[58px] w-full text-[17px]">
-          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : !st.open ? L(`Send when shop opens, ₹${formatINR(total)}`, `दुकान खुलने पर भेजें, ₹${formatINR(total)}`, `دکان کھلنے پر بھیجیں، ₹${formatINR(total)}`) : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
+        <button type="button" onClick={place} disabled={Boolean(step) || recording || far || refused} className="btn-main min-h-[58px] w-full text-[17px]">
+          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : refused ? L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے') : holds ? L(`Send when shop opens, ₹${formatINR(total)}`, `दुकान खुलने पर भेजें, ₹${formatINR(total)}`, `دکان کھلنے پر بھیجیں، ₹${formatINR(total)}`) : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
         </button>
       </>}>
       <div className="space-y-4">
         {!st.open && (
           <div className="flex items-start gap-3 rounded-[22px] bg-night p-4 text-white">
             <Clock3 size={24} className="mt-0.5 shrink-0 text-sun" />
-            <p className="num text-[15px]"><b className="block text-[17px] font-semibold">{L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے')}</b>{waitLine(L, st, now)}</p>
+            <p className="num text-[15px]"><b className="block text-[17px] font-semibold">{L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے')}</b>{refused ? noOrderLine(L, st, now) : waitLine(L, st, now)}</p>
           </div>
         )}
         <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3 ps-4">
@@ -573,13 +584,15 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
   );
 }
 
-function Placed({ upi, order, L, st, now, onBill, onNew }) {
+function Placed({ upi, order, L, st, now, holds, onBill, onNew }) {
+  const line = useLine(L, order.status === 'cancelled' ? '' : order.status);
   const ready = order.status === 'printed';
   const home = Boolean(order.delivery);
   return (
     <section className="mx-4 rounded-[34px] bg-board px-5 pb-6 pt-4 text-center text-letter">
       <img src="./art/done.webp" alt="" className="pop mx-auto h-[132px]" />
-      <h1 className="mt-1 text-[27px]">{order.status === 'delivered' ? (home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')) : order.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : !st.open ? L('Your order is saved', 'ऑर्डर सेव हो गया', 'آرڈر محفوظ ہو گیا') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      <h1 className="mt-1 text-[27px]">{order.status === 'delivered' ? (home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')) : order.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : holds ? L('Your order is saved', 'ऑर्डर सेव हो गया', 'آرڈر محفوظ ہو گیا') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      {line && !holds && <p dir="auto" className="mt-1 text-balance text-[17px] font-semibold text-brand">{line}</p>}
       <p className="mt-1 text-[15px]">{home ? L('We will bring it home. Tell us this code at the door.', 'हम घर ले आएँगे। दरवाज़े पर यह कोड बताइए।') : L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
       <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
         <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
@@ -588,7 +601,7 @@ function Placed({ upi, order, L, st, now, onBill, onNew }) {
       </div>
       <PriceNews order={order} L={L} />
       <PayUpi upi={upi} order={order} L={L} />
-      {!st.open && !['delivered', 'cancelled'].includes(order.status) && <p className="num mt-4 text-[15px] font-medium">{order.status === 'pending' ? waitLine(L, st, now) : <>{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {opensLine(L, st, now)}</>}</p>}
+      {!st.open && !['delivered', 'cancelled'].includes(order.status) && <p className="num mt-4 text-[15px] font-medium">{holds && order.status === 'pending' ? waitLine(L, st, now) : <>{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {opensLine(L, st, now)}</>}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
         <button type="button" className="btn bg-white/55" onClick={onNew}>{L('New order', 'नया ऑर्डर')}</button>

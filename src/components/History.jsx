@@ -1,3 +1,4 @@
+import { useLine } from '../lib/lines';
 import React, { useState } from 'react';
 import { Loader2, Phone, ReceiptText, Star, Trash2 } from 'lucide-react';
 import { SHOP } from '../data/shopData';
@@ -9,6 +10,7 @@ import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
 export default function History({ L, uid, upi, waiting, orders, onHidden, onBill, toPrint, Progress, PriceNews }) {
+  const line = useLine(L, 'empty');
   const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
@@ -42,6 +44,7 @@ export default function History({ L, uid, upi, waiting, orders, onHidden, onBill
       {list.length === 0 && (
         <div className="panel p-6 text-center">
           <img src="./art/bw.webp" alt="" className="mx-auto mb-3 h-32" />
+          {view === 'now' && <p dir="auto" className="mb-1 text-balance text-[18px] font-semibold text-violet">{line}</p>}
           <p className="mb-4">{view === 'now' ? L('Nothing is being printed right now.', 'अभी कुछ प्रिंट नहीं हो रहा।') : L('Collected orders will show here.', 'लिए हुए ऑर्डर यहाँ दिखेंगे।')}</p>
           <button type="button" className="btn-main" onClick={toPrint}>{L('Send a file', 'फ़ाइल भेजें')}</button>
         </div>

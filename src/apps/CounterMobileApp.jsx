@@ -83,7 +83,7 @@ function Login({ onIn }) {
 }
 
 const COLUMNS = [
-  { id: 'pending', name: 'New', bg: 'bg-c1', art: 'printer', empty: 'No new orders. They show up here by themselves, with a sound.' },
+  { id: 'pending', name: 'New', bg: 'bg-c1', art: 'printer', empty: 'Abhi shanti hai, chai pi lo! New orders show up here by themselves, with a sound.' },
   { id: 'accepted', name: 'To print', bg: 'bg-c3', art: 'bw', empty: 'Approved orders wait here till you print them.' },
   { id: 'printed', name: 'Ready', bg: 'bg-c2', art: 'color', empty: 'Nothing waiting for pickup or delivery.' },
   { id: 'delivered', name: 'Done today', bg: 'bg-c5', art: 'done', empty: 'No pickups yet today.' },

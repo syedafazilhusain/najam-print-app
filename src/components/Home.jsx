@@ -54,7 +54,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
             <div className="relative min-h-[176px] pe-[150px]">
               <h1 className="pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
               <p className="mt-2 text-[15px] text-white/85">{st.open ? openLine(L, st) : <><b className="block font-semibold text-white">{closedTitle(L, st)}</b><span className="text-sun">{opensLine(L, st, now)}</span></>}</p>
-              {st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" /> : <ClosedArt kind={st.kind} className="absolute -end-2 -top-1 w-[158px]" />}
+              {st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" /> : <ClosedArt st={st} now={now} className="absolute -end-2 -top-1 w-[158px]" />}
             </div>
             <button type="button" onClick={() => pick()} disabled={reading} className="btn relative min-h-[60px] w-full bg-sun text-[18px] text-letter">
               {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
