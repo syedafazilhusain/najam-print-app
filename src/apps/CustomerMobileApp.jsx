@@ -8,6 +8,7 @@ import {
   Clock,
   Cloud,
   Copy,
+  Eye,
   FileImage,
   FileText,
   Home,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import BillModal from '../components/BillModal';
+import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import {
   COLOR_MODES,
@@ -148,6 +150,7 @@ export default function CustomerMobileApp() {
   const [submitError, setSubmitError] = useState('');
   const [copiedCode, setCopiedCode] = useState(null);
   const [billOrder, setBillOrder] = useState(null);
+  const [previewFile, setPreviewFile] = useState(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   // Detect soft keyboard focus so sticky bottom bar never clips over keyboard
@@ -683,14 +686,27 @@ export default function CustomerMobileApp() {
                       key={item.id}
                       className="rounded-2xl border border-white/[0.09] bg-[#082027] p-4 space-y-3.5"
                     >
-                      {/* Top row */}
+                      {/* Top row (tap thumbnail/file to preview full-screen!) */}
                       <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewFile({
+                              ...item,
+                              previewUrl:
+                                item.previewUrl ||
+                                (item.rawFile && item.fileType === 'pdf'
+                                  ? URL.createObjectURL(item.rawFile)
+                                  : null),
+                            })
+                          }
+                          className="flex items-center gap-3 min-w-0 text-left group"
+                        >
                           {item.previewUrl ? (
                             <img
                               src={item.previewUrl}
                               alt={item.fileName}
-                              className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0"
+                              className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0 group-hover:border-gold-400"
                             />
                           ) : (
                             <div className="h-12 w-12 rounded-xl bg-gold-500/15 border border-gold-400/30 text-gold-300 flex items-center justify-center shrink-0">
@@ -698,19 +714,20 @@ export default function CustomerMobileApp() {
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-ivory-50 truncate">
+                            <p className="text-sm font-bold text-ivory-50 truncate group-hover:text-gold-200">
                               {item.fileName}
                             </p>
-                            <p className="font-mono text-[10px] text-ivory-200/55">
-                              File {idx + 1} · {formatBytes(item.fileSize)}
+                            <p className="font-mono text-[10px] text-ivory-200/55 flex items-center gap-1 flex-wrap">
+                              <Eye className="w-3 h-3 text-tealbrand-400 inline" />
+                              <span>Tap to preview · {formatBytes(item.fileSize)}</span>
                               {item.calc.bulkOfferApplied && (
-                                <span className="text-brandgreen-300 font-bold ml-1.5">
+                                <span className="text-brandgreen-300 font-bold">
                                   · ₹1.5 Offer
                                 </span>
                               )}
                             </p>
                           </div>
-                        </div>
+                        </button>
 
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="font-mono text-base font-extrabold text-gold-300">
@@ -1026,10 +1043,17 @@ export default function CustomerMobileApp() {
                       {/* Items & Total */}
                       <div className="space-y-1 text-xs text-ivory-200/75">
                         {(ord.items || []).map((it) => (
-                          <div key={it.id} className="flex justify-between gap-2">
-                            <span className="truncate">
-                              • {it.fileName} ({it.paperSize} · {it.calc?.modeLabel || it.colorMode})
-                            </span>
+                          <div key={it.id} className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewFile(it)}
+                              className="truncate text-left inline-flex items-center gap-1 hover:text-gold-200"
+                            >
+                              {it.storagePath && <Eye className="w-3 h-3 text-tealbrand-400 shrink-0" />}
+                              <span className="truncate">
+                                {it.fileName} ({it.paperSize} · {it.calc?.modeLabel || it.colorMode})
+                              </span>
+                            </button>
                             <span className="font-mono text-gold-200 shrink-0">
                               ₹{formatINR(it.calc?.lineTotal ?? 0)}
                             </span>
@@ -1320,6 +1344,15 @@ export default function CustomerMobileApp() {
 
       {/* Official Printable Bill Modal */}
       {billOrder && <BillModal order={billOrder} onClose={() => setBillOrder(null)} />}
+
+      {/* Customer Full-Screen Image / PDF Preview Modal */}
+      {previewFile && (
+        <FilePreviewEditorModal
+          file={previewFile}
+          ownerMode={false}
+          onClose={() => setPreviewFile(null)}
+        />
+      )}
 
       {/* Native 4-Tab Bottom Navigation Bar (hidden while keyboard open!) */}
       {!keyboardOpen && (

@@ -10,6 +10,7 @@ import {
   CloudOff,
   Delete,
   Download,
+  Eye,
   Inbox,
   Loader2,
   Lock,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import SalesReportPanel from '../components/SalesReportPanel';
+import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import {
   SHOP_COUNTER_PIN,
   formatINR,
@@ -79,6 +81,7 @@ export default function CounterMobileApp() {
   const [refreshMsg, setRefreshMsg] = useState('');
   const [downloadingPath, setDownloadingPath] = useState(null);
   const [billOrder, setBillOrder] = useState(null);
+  const [previewFile, setPreviewFile] = useState(null);
 
   // Search & WhatsApp paste inside Stats tab
   const [searchCode, setSearchCode] = useState('');
@@ -346,19 +349,29 @@ export default function CounterMobileApp() {
               </p>
             </div>
             {it.storagePath && (
-              <button
-                type="button"
-                onClick={() => handleDownload(it.storagePath, it.fileName)}
-                disabled={downloadingPath === it.storagePath}
-                className="shrink-0 rounded-lg bg-tealbrand-500/20 border border-tealbrand-400/40 px-2.5 py-1.5 font-mono text-[10px] font-bold text-tealbrand-400 inline-flex items-center gap-1 active:scale-95"
-              >
-                {downloadingPath === it.storagePath ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Download className="w-3 h-3" />
-                )}
-                File
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPreviewFile(it)}
+                  className="rounded-lg bg-gold-500/15 border border-gold-400/35 px-2.5 py-1.5 font-mono text-[10px] font-bold text-gold-200 inline-flex items-center gap-1 active:scale-95"
+                >
+                  <Eye className="w-3 h-3" />
+                  Edit / Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(it.storagePath, it.fileName)}
+                  disabled={downloadingPath === it.storagePath}
+                  aria-label={`Download ${it.fileName}`}
+                  className="rounded-lg bg-tealbrand-500/20 border border-tealbrand-400/40 px-2 py-1.5 font-mono text-[10px] font-bold text-tealbrand-400 inline-flex items-center gap-1 active:scale-95"
+                >
+                  {downloadingPath === it.storagePath ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Download className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
             )}
           </div>
         ))}
@@ -656,6 +669,15 @@ export default function CounterMobileApp() {
 
       {/* Printable Invoice / Bill Modal */}
       {billOrder && <BillModal order={billOrder} onClose={() => setBillOrder(null)} />}
+
+      {/* Owner File Preview, Crop/Rotate/B&W Editor & Direct Print Modal */}
+      {previewFile && (
+        <FilePreviewEditorModal
+          file={previewFile}
+          ownerMode
+          onClose={() => setPreviewFile(null)}
+        />
+      )}
 
       {/* Mobile Partner 4-Tab Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 mx-auto w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 safe-pb">
