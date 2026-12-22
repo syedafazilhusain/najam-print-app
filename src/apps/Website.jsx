@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
-import { mergeSettings, rateRows, shopIsOpen } from '../lib/shop';
+import { mergeSettings, rateRows, shopIsOpen, withSale } from '../lib/shop';
 import { fetchOffers, fetchSettings } from '../lib/supabase';
 import { TopBar, lookOf } from '../ui';
 import { formatINR } from '../utils/pdfUtils';
@@ -9,10 +9,12 @@ import { formatINR } from '../utils/pdfUtils';
 const APP = './?mode=customer#app';
 
 export default function Website() {
-  const [settings, setSettings] = useState(() => mergeSettings(null));
+  const [saved, setSettings] = useState(() => mergeSettings(null));
   useEffect(() => { fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {}); }, []);
-  const [offer, setOffer] = useState(null);
-  useEffect(() => { fetchOffers('customer').then((l) => setOffer(l[0])).catch(() => {}); }, []);
+  const [offers, setOffers] = useState([]);
+  useEffect(() => { fetchOffers('customer').then(setOffers).catch(() => {}); }, []);
+  const settings = withSale(saved, offers);
+  const offer = settings.sale || offers[0];
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   const open = shopIsOpen(settings);
   const row = 'num flex items-baseline justify-between gap-4 border-b border-line py-3';
@@ -23,7 +25,7 @@ export default function Website() {
       </TopBar></div></header>
 
       <section className="px-4 md:px-5">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[40px] bg-board px-6 pt-9 text-letter md:min-h-[520px] md:px-14 md:pt-20">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[40px] bg-board px-6 pt-9 text-letter md:min-h-[520px] md:px-14 md:pb-12 md:pt-20">
           <h1 className="relative z-10 max-w-[8.5em] text-[42px] leading-[1.05] md:text-[64px]">Send it. We print it.</h1>
           <p className="relative z-10 mt-4 max-w-[34ch] text-[17px] md:text-[19px]">Upload a PDF, Word file or photo from your phone, see the price, and collect it with a code at our counter.</p>
           <div className="relative z-10 mt-7 flex flex-wrap gap-3">
@@ -33,7 +35,7 @@ export default function Website() {
           </div>
           <p className="relative z-10 mt-5 text-[15px] font-medium">{open ? 'Open now, till 11:30 PM.' : 'Closed now. Opens at 10:00 AM.'}</p>
           {settings.delivery.on && <p className="num relative z-10 mt-2 text-[15px] font-medium">Home delivery in Amravati from ₹{formatINR(settings.delivery.stepRate)}{settings.delivery.freeAbove > 0 && `, free from ₹${formatINR(settings.delivery.freeAbove)}`}.</p>}
-          {offer && <p className="relative z-10 mt-3 max-w-[34ch] rounded-[20px] bg-mango px-4 py-2 text-[15px]" dir="auto"><b className="font-semibold">{offer.title}</b>{offer.body && <><br />{offer.body}</>}</p>}
+          {offer && <p className="relative z-10 mt-3 max-w-[34ch] rounded-[20px] bg-mango px-4 py-2 text-[15px]" dir="auto"><b className="font-semibold">{offer.title}</b>{offer.bwRate != null && <><br /><span className="num font-semibold">A4 black &amp; white ₹{formatINR(offer.bwRate)} per page</span></>}{offer.body && <><br />{offer.body}</>}</p>}
           {settings.announcement && <p className="relative z-10 mt-3 inline-block rounded-full bg-mango px-4 py-1.5 text-[15px] font-semibold">{settings.announcement}</p>}
           <img src="./art/printer.webp" alt="" className="relative ml-auto mt-2 w-[300px] md:absolute md:-bottom-4 md:right-6 md:mt-0 md:w-[500px]" />
         </div>
@@ -48,17 +50,17 @@ export default function Website() {
               return (
                 <a key={r.key} href={APP} className={`relative h-[208px] overflow-hidden rounded-[28px] p-4 text-letter md:h-[260px] md:rounded-[34px] md:p-6 ${bg}`}>
                   <span className="block max-w-[9em] text-[17px] font-semibold leading-tight md:text-[21px]">{r.name}</span>
-                  <span className="num mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium md:text-[16px]"><b className="font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
+                  <span className="num mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium md:text-[16px]">{r.was != null && <s className="mr-1 opacity-60">₹{formatINR(r.was)}</s>}<b className="font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
                   {r.rate2 != null && <span className="num ml-1 mt-1 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium md:text-[16px]"><b className="font-semibold">₹{formatINR(r.rate2)}</b> {r.unit2}</span>}
                   {r.hint && <span className="mt-1.5 block text-[14px] leading-tight">{r.hint}</span>}
                   <img src={`./art/${art}.webp`} alt="" loading="lazy" className="absolute -bottom-3 -right-2 w-[122px] md:w-[178px]" />
                 </a>
               );
             })}
-            <div className="flex h-[208px] flex-col justify-between rounded-[28px] bg-letter p-4 text-white md:h-[260px] md:rounded-[34px] md:p-6">
+            {!settings.sale && <div className="flex h-[208px] flex-col justify-between rounded-[28px] bg-letter p-4 text-white md:h-[260px] md:rounded-[34px] md:p-6">
               <span className="text-[16px] leading-tight md:text-[20px]">{settings.bulkThreshold}+ pages of A4 black &amp; white</span>
               <span className="num"><b className="text-[34px] font-semibold leading-none text-c1 md:text-[48px]">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px]">per page</span></span>
-            </div>
+            </div>}
           </div>
           <div className="num mt-8 grid gap-x-14 md:grid-cols-2">
             {[['Xerox at the counter', 1, 'page'], ['Scanning', 10, 'page'], ...extras.map((a) => [a.label, a.price, a.per])].map(([n, v, u]) => <p key={n} className={row}><span>{n}</span><span className="shrink-0"><b className="text-[21px] font-semibold">₹{formatINR(v)}</b> <span className="text-soft">per {u}</span></span></p>)}

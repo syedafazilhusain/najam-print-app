@@ -33,7 +33,7 @@ export default {
   'Check the page count below. If it is different when the shop opens the file, they will correct the price and you will see it.': 'نیچے صفحوں کی گنتی دیکھ لیں۔ دکان میں کھولنے پر الگ نکلی تو وہ ریٹ ٹھیک کریں گے اور آپ کو دکھے گا۔',
   'Opens your UPI app. Show the payment to the shop.': 'آپ کی UPI ایپ کھلے گی۔ پیمنٹ دکان کو دکھائیں۔', 'Happy with your print?': 'پرنٹ پسند آیا؟', 'Write a Google review for the shop.': 'دکان کے لیے Google پر ریویو لکھیں۔',
   'Forms and certificates': 'فارم اور سرٹیفکیٹ', 'Tap one to see which papers to bring.': 'کون سے کاغذ لانے ہیں، دیکھنے کے لیے دبائیں۔', 'Ask on WhatsApp': 'WhatsApp پر پوچھیں', 'Choose a file or photo': 'فائل یا فوٹو چنیں',
-  'Home delivery': 'ہوم ڈیلیوری', 'How do you want it?': 'کیسے لیں گے؟', 'I will collect': 'خود لے جاؤں گا', 'no charge': 'کوئی چارج نہیں', 'free': 'مفت', 'Free': 'مفت',
+  'per A4 black & white page': 'ہر A4 بلیک اینڈ وائٹ صفحہ', 'Home delivery': 'ہوم ڈیلیوری', 'How do you want it?': 'کیسے لیں گے؟', 'I will collect': 'خود لے جاؤں گا', 'no charge': 'کوئی چارج نہیں', 'free': 'مفت', 'Free': 'مفت',
   'Use my location': 'میری لوکیشن لیں', 'Map. Move it until the pin is on your house.': 'نقشہ۔ اسے کھسکائیں تاکہ پن آپ کے گھر پر آ جائے۔', 'Move the map until the pin is on your house.': 'نقشہ کھسکا کر پن اپنے گھر پر لائیں۔',
   'Your location was not found. Move the map until the pin is on your house.': 'لوکیشن نہیں ملی۔ نقشہ کھسکا کر پن اپنے گھر پر لائیں۔', 'Put the pin on your house first.': 'پہلے پن اپنے گھر پر لائیں۔',
   'Write your house number, street and a landmark.': 'گھر نمبر، گلی اور پاس کی کوئی پہچان لکھیں۔', 'Full address': 'پورا پتہ', 'House number, street, landmark': 'گھر نمبر، گلی، پاس کی پہچان',

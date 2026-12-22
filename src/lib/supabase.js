@@ -77,18 +77,21 @@ export async function removeDevice(id) {
 
 /* ---------- offers ---------- */
 
-const mapOffer = (o) => ({ id: o.id, title: o.title, body: o.body, endsAt: o.ends_at });
+const mapOffer = (o) => ({ id: o.id, title: o.title, body: o.body, startsAt: o.starts_at, endsAt: o.ends_at, bwRate: o.bw_rate == null ? null : Number(o.bw_rate) });
 export async function fetchOffers(role, all = false) {
-  let q = db(role).from('offers').select('id,title,body,ends_at').order('id', { ascending: false }).limit(20);
+  let q = db(role).from('offers').select('id,title,body,starts_at,ends_at,bw_rate').order('id', { ascending: false }).limit(20);
   if (!all) q = q.gt('ends_at', new Date().toISOString());
   const { data, error } = await q;
   if (error) throw error;
   return data.map(mapOffer);
 }
-export async function sendOffer({ title, body, days }) {
-  const { error } = await db('owner').from('offers').insert({ title, body, ends_at: new Date(Date.now() + days * 86400000).toISOString() });
+export async function sendOffer({ title, body, days, start, bwRate }) {
+  const from = start || new Date();
+  const { error } = await db('owner').from('offers').insert({ title, body, starts_at: from.toISOString(), ends_at: endOf(from, days, Boolean(start)).toISOString(), bw_rate: bwRate || null });
   if (error) throw error;
 }
+// An offer for a date runs till midnight of its last day; one sent now runs full days.
+export const endOf = (from, days, dated) => (dated ? new Date(from.getFullYear(), from.getMonth(), from.getDate() + days) : new Date(from.getTime() + days * 86400000));
 export async function removeOffer(id) {
   const { error } = await db('owner').from('offers').delete().eq('id', id);
   if (error) throw error;

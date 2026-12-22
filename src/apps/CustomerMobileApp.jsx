@@ -15,7 +15,7 @@ import { countRange, officePages } from '../lib/files';
 import { goodUpi, upiLink } from '../lib/upi';
 import OtherServices from '../components/OtherServices';
 import { readJson } from '../lib/hash';
-import { mergeSettings, rateRows, shopIsOpen, sizeName } from '../lib/shop';
+import { mergeSettings, rateRows, shopIsOpen, sizeName, withSale } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf } from '../ui';
 import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
@@ -46,12 +46,14 @@ export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
   const [theme, setTheme] = useTheme();
   const [tab, setTab] = useState('print');
-  const [settings, setSettings] = useState(() => mergeSettings(null));
+  const [saved, setSettings] = useState(() => mergeSettings(null));
   const [orders, setOrders] = useState(loadSavedOrders);
   const [me, setMe] = useState(loadMe);
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
+  const [now, setNow] = useState(Date.now);
+  const settings = useMemo(() => withSale(saved, offers, now), [saved, offers, now]); // an offer starts and ends by itself
   const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
   const [reading, setReading] = useState(false);
@@ -87,7 +89,11 @@ export default function CustomerMobileApp() {
       if (s.announcement && s.announcement !== old.announcement) { playChime('ready'); say(s.announcement); }
       return mergeSettings(s);
     }));
-    return () => { offOffers(); offSettings(); };
+    const again = () => { setNow(Date.now()); news().catch(() => {}); };
+    const wake = () => document.visibilityState === 'visible' && again();
+    document.addEventListener('visibilitychange', wake);
+    const timer = setInterval(wake, 60000);
+    return () => { offOffers(); offSettings(); document.removeEventListener('visibilitychange', wake); clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -251,6 +257,7 @@ export default function CustomerMobileApp() {
 function Start({ L, offers, settings, open, active, reading, rejected, pick, toOrders }) {
   const next = active.find((o) => o.status === 'printed') || active[0];
   const rows = rateRows(settings, L);
+  const was = settings.paperSizes.find((s) => s.id === 'A4')?.bwWas;
   const cols = [rows.filter((_, i) => i % 2 === 0), rows.filter((_, i) => i % 2 === 1)];
   return (
     <div className="space-y-5 px-4 pt-1">
@@ -264,7 +271,16 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
         </button>
       </section>
 
-      {offers.slice(0, 2).map((o) => (
+      {settings.sale && (
+        <button type="button" onClick={() => pick({ paperSize: 'A4', colorMode: 'bw' })} disabled={reading} className="relative block w-full overflow-hidden rounded-[32px] bg-letter p-5 text-start text-white">
+          <img src="./art/party.webp" alt="" className="absolute -bottom-3 -end-3 w-[150px]" />
+          <span className="relative block max-w-[62%] break-words text-[19px] font-semibold leading-snug" dir="auto">{settings.sale.title}</span>
+          <span className="num relative mt-3 flex items-end gap-2.5"><b className="text-[58px] font-semibold leading-none text-c1">₹{formatINR(settings.sale.bwRate)}</b>{was > settings.sale.bwRate && <s className="text-[24px] text-white/70">₹{formatINR(was)}</s>}</span>
+          <span className="relative mt-1.5 block max-w-[60%] text-[15px]">{L('per A4 black & white page', 'हर A4 ब्लैक एंड व्हाइट पेज')}</span>
+          {settings.sale.body && <span className="relative mt-1.5 block max-w-[60%] break-words text-[14px] text-white/80" dir="auto">{settings.sale.body}</span>}
+        </button>
+      )}
+      {offers.filter((o) => o.id !== settings.sale?.id && new Date(o.endsAt) > Date.now()).slice(0, 2).map((o) => (
         <div key={o.id} className="flex items-center gap-3.5 rounded-[26px] bg-c3 p-4 text-letter">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/65"><Megaphone size={22} /></span>
           <div className="min-w-0"><p className="break-words text-[17px] font-semibold leading-snug" dir="auto">{o.title}</p>{o.body && <p className="mt-0.5 break-words text-[15px]" dir="auto">{o.body}</p>}</div>
@@ -297,14 +313,14 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
                   <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading}
                     className={`relative block w-full overflow-hidden rounded-[28px] p-4 text-start text-letter transition active:scale-[.98] ${bg} ${(c + i) % 2 === 0 ? 'h-[222px]' : r.hint || r.rate2 != null ? 'h-[206px]' : 'h-[178px]'}`}>
                     <span className="absolute inset-x-4 top-4 z-10"><span className="block text-[17px] font-semibold leading-tight">{r.name}</span>
-                      <span className="num mt-2 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
+                      <span className="num mt-2 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium">{r.was != null && <s className="me-1 opacity-60">₹{formatINR(r.was)}</s>}<b className="text-[15px] font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
                       {r.rate2 != null && <br />}{r.rate2 != null && <span className="num mt-1 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate2)}</b> {r.unit2}</span>}
                       {r.hint && <span className="mt-1.5 block text-[13px] leading-tight">{r.hint}</span>}</span>
                     <img src={`./art/${art}.webp`} alt="" loading="lazy" className={`absolute -bottom-3 -end-2 ${(c + i) % 2 === 0 ? 'w-[128px]' : 'w-[92px]'}`} />
                   </button>
                 );
               })}
-              {c === cols.length - 1 && (
+              {c === cols.length - 1 && !settings.sale && (
                 <div className={`flex flex-col justify-between rounded-[28px] bg-letter p-4 text-white ${rows.length % 2 ? 'h-[178px]' : 'min-h-[130px]'}`}>
                   <p className="num text-[15px] leading-snug text-white/85">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`, `A4 بلیک اینڈ وائٹ کے ${settings.bulkThreshold} سے زیادہ صفحے`)}</p>
                   <p className="num"><b className="text-[30px] font-semibold leading-none text-c1">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px] text-white/85">{L('per page', 'प्रति पेज')}</span></p>

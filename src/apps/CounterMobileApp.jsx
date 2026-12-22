@@ -19,7 +19,7 @@ import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
-import { changePrice, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress } from '../lib/supabase';
+import { changePrice, fetchOffers, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
@@ -99,6 +99,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [toast, setToast] = useState('');
   const [undo, setUndo] = useState(null);
   const [bill, setBill] = useState(null);
+  const [offers, setOffers] = useState([]);
   const [upi, setUpi] = useState(null);
   const [price, setPrice] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -115,6 +116,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const load = async () => {
     setLoading(true);
     fetchRestoreAsks().then(setAsks).catch(() => {});
+    fetchOffers('owner', true).then(setOffers).catch(() => {});
     try {
       const list = await fetchOrders('owner');
       const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
@@ -191,7 +193,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const asking = lists.pending.filter((o) => !later.includes(o.id));
   const query = q.trim().toLowerCase();
   const found = query ? orders.filter((o) => `${o.code} ${o.customerName} ${o.customerPhone}`.toLowerCase().includes(query)).slice(0, 30) : null;
-  const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} settings={settings} onUpi={setUpi} onPrice={setPrice} onBill={setBill} onPreview={setPreview} onDownload={download} />;
+  const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} settings={settings} offers={offers} onUpi={setUpi} onPrice={setPrice} onBill={setBill} onPreview={setPreview} onDownload={download} />;
   const icon = 'flex h-11 w-11 items-center justify-center rounded-full bg-tint';
 
   return (
@@ -252,7 +254,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
               {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
             </div>
             <div className="mx-auto mb-4 max-w-3xl space-y-4">
-              <Offers />
+              <Offers onChange={setOffers} />
               <ShopPhones />
               <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
                 <button type="button" className="btn-line w-full" onClick={newPin}>Change the 4-digit PIN</button>
@@ -274,10 +276,10 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg bg-gradient-to-t from-page from-55% to-transparent pt-3 lg:hidden">
         <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
       </div>
-      {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} should={priceLooksWrong(asking[0], settings) ? priceByRates(asking[0], settings) : null} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
+      {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} should={priceLooksWrong(asking[0], settings, offers) ? priceByRates(asking[0], settings, offers) : null} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
       {upi && <UpiModal order={upi} upi={settings.upi} onClose={() => setUpi(null)} onPaid={() => { move(upi, 'delivered'); setUpi(null); }} />}
-      {price && <PriceModal order={price} suggested={priceLooksWrong(price, settings) ? priceByRates(price, settings) : null} onClose={() => setPrice(null)} onSave={async (n, note) => { put(await changePrice(price, n, note)); setPrice(null); }} />}
+      {price && <PriceModal order={price} suggested={priceLooksWrong(price, settings, offers) ? priceByRates(price, settings, offers) : null} onClose={() => setPrice(null)} onSave={async (n, note) => { put(await changePrice(price, n, note)); setPrice(null); }} />}
       {preview && <FilePreviewEditorModal file={preview} ownerMode onClose={() => setPreview(null)} />}
     </div>
   );
@@ -294,7 +296,7 @@ function ago(iso) {
   return m < 1440 ? `${Math.floor(m / 60)} hr ago` : formatDateTime(iso);
 }
 
-function Ticket({ order: o, settings, onUpi, onPrice, warn, move, onBill, onPreview, onDownload }) {
+function Ticket({ order: o, settings, offers, onUpi, onPrice, warn, move, onBill, onPreview, onDownload }) {
   const [sure, setSure] = useState(false);
   const { pickup, note } = split(o.notes);
   const used = getCodeExpiryStatus(o).used;
@@ -315,7 +317,7 @@ function Ticket({ order: o, settings, onUpi, onPrice, warn, move, onBill, onPrev
       {o.delivery && !used && o.status !== 'cancelled' && <div className="mx-3 mt-2"><DeliveryBox d={o.delivery} /></div>}
       {note && <p className="mx-3 mt-2 break-words rounded-2xl bg-c4/50 px-3 py-2" dir="auto">{note}</p>}
       {o.voicePath && <div className="mx-3 mt-2"><VoicePlayer path={o.voicePath} label="Voice note from the customer" getUrl={() => getSignedDownloadUrl('owner', o.voicePath)} /></div>}
-      {priceLooksWrong(o, settings) && <p className="num mx-3 mt-2 rounded-2xl bg-c1 px-3 py-2 font-semibold text-letter">By your rates this should be ₹{formatINR(priceByRates(o, settings))}.</p>}
+      {priceLooksWrong(o, settings, offers) && <p className="num mx-3 mt-2 rounded-2xl bg-c1 px-3 py-2 font-semibold text-letter">By your rates this should be ₹{formatINR(priceByRates(o, settings, offers))}.</p>}
       {o.priceWas != null && <p className="num mx-3 mt-2 px-1 text-[15px] text-soft">Price changed from ₹{formatINR(o.priceWas)}{o.priceNote && `: ${o.priceNote}`}</p>}
       {['pending', 'accepted', 'printed', 'out'].includes(o.status) && <button type="button" className="mx-3 mt-1 min-h-[44px] px-1 text-[15px] font-semibold underline underline-offset-4" onClick={() => onPrice(o)}>Change price</button>}
       <ul className="mt-1 border-t border-line">

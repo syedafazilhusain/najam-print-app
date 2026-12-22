@@ -20,6 +20,24 @@ export const mergeSettings = (s) => ({
   addOns: s?.addOns?.length ? s.addOns : DEFAULT_SHOP_SETTINGS.addOns,
 });
 
+// The special rate that runs at a given moment, or null.
+export function saleAt(offers, at = Date.now()) {
+  const t = new Date(at).getTime();
+  return offers.filter((o) => o.bwRate != null && new Date(o.startsAt) <= t && t < new Date(o.endsAt)).sort((a, b) => a.bwRate - b.bwRate)[0] || null;
+}
+
+// Rates with a running offer applied. The saved rates never change, so nothing has to be put back afterwards.
+export function withSale(settings, offers, at) {
+  const sale = saleAt(offers, at);
+  if (!sale) return settings;
+  return {
+    ...settings,
+    sale,
+    bulkRate: Math.min(settings.bulkRate, sale.bwRate),
+    paperSizes: settings.paperSizes.map((s) => (s.id === 'A4' && sale.bwRate < s.bwRate ? { ...s, bwRate: sale.bwRate, bwWas: s.bwRate } : s)),
+  };
+}
+
 // Names the shop has not changed are shown in the customer's language.
 const NAMES = {
   'ID card with lamination': ['आईडी कार्ड, लैमिनेशन के साथ', 'آئی ڈی کارڈ، لیمینیشن کے ساتھ'],
@@ -43,7 +61,7 @@ export function rateRows(settings, L = (en) => en) {
     else if (s.colorForced) add('color-photo', sizeName(s, L), s.colorPhotoRate, L('per sheet', 'प्रति शीट'));
     else if (s.oneColour) add('', s.id === 'A5' ? L('A5 page', 'A5 पेज') : sizeName(s, L), s.bwRate, L('B & W', 'ब्लैक-व्हाइट'), { rate2: s.colorPhotoRate, unit2: L('colour', 'कलर') });
     else {
-      add('bw', L(`${s.label} black & white`, `${s.label} ब्लैक एंड व्हाइट`, `${s.label} بلیک اینڈ وائٹ`), s.bwRate, page);
+      add('bw', L(`${s.label} black & white`, `${s.label} ब्लैक एंड व्हाइट`, `${s.label} بلیک اینڈ وائٹ`), s.bwRate, page, { was: s.bwWas });
       if (!s.bwOnly) {
         add('color-text', L(`${s.label} colour, text`, `${s.label} कलर, टेक्स्ट`, `${s.label} کلر، ٹیکسٹ`), s.colorTextRate, page);
         add('color-photo', L(`${s.label} colour, photo`, `${s.label} कलर, फ़ोटो`, `${s.label} کلر، فوٹو`), s.colorPhotoRate, page);

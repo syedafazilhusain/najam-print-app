@@ -14,7 +14,7 @@ Supabase dashboard me:
 
 1. **Authentication > Sign In / Providers**: "Allow anonymous sign-ins" ON karo aur Save karo.
 2. **Authentication > Users > Add user**: dukaan ka email aur strong password daalo, "Auto Confirm User" tick karo.
-3. **SQL Editor > New query**: `supabase/setup.sql` poora paste karo, `OWNER-EMAIL-HERE` ki jagah wahi email likho, Run karo. Phir isi tarah `supabase/2-login-devices-offers.sql` aur `supabase/3-delivery.sql`, `supabase/4-upi-price-files.sql` bhi Run karo.
+3. **SQL Editor > New query**: `supabase/setup.sql` poora paste karo, `OWNER-EMAIL-HERE` ki jagah wahi email likho, Run karo. Phir isi tarah `supabase/2-login-devices-offers.sql` aur `supabase/3-delivery.sql`, `supabase/4-upi-price-files.sql`, `supabase/5-scheduled-offers.sql` bhi Run karo.
 4. Ab code push karo. GitHub Actions website live kar dega. Dono APK `public/app/` me pehle se hain.
 
 Step 1 se 3 pehle, push baad me. Ulta kiya to customer order nahi bhej payenge.
