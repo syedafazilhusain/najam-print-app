@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, Share, SquarePlus } from 'lucide-react';
 import { isApp } from '../lib/native';
 import { Modal } from '../ui';
 
 const ua = navigator.userAgent;
 const iPhone = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const safari = iPhone && /Version\/[\d.]+.*Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
 const android = /Android/.test(ua);
 const inside = /Instagram|FBAN|FBAV|FB_IAB|; wv\)/.test(ua); // a page opened inside Instagram or Facebook cannot be installed
 const chrome = `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
@@ -42,9 +43,10 @@ export default function InstallApp({ L = (en) => en, className = 'btn-main w-ful
         <Modal title={L('Install app', 'ऐप इंस्टॉल करें')} onClose={() => setHelp(false)}>
           <ol className="list-decimal space-y-2 pb-3 ps-5 text-[17px]">
             {iPhone ? <>
-              <li>{L('Open this page in Safari.', 'यह पेज Safari में खोलें।')}</li>
-              <li>{L('Tap the Share button at the bottom.', 'नीचे Share बटन दबाएँ।')}</li>
-              <li>{L('Choose "Add to Home Screen", then Add.', '"Add to Home Screen" चुनें, फिर Add दबाएँ।')}</li>
+              {inside && <li>{L('Tap the three dots at the top, then "Open in Safari" or "Open in external browser".', 'ऊपर तीन डॉट दबाएँ, फिर "Open in Safari" या "Open in external browser" चुनें।')}</li>}
+              {!inside && !safari && <li>{L('Open this page in Safari.', 'यह पेज Safari में खोलें।')}</li>}
+              <li>{L('Tap the Share button.', 'Share बटन दबाएँ।')} <Share size={20} className="inline align-[-3px]" /><span className="block text-[15px] text-soft">{L('Not there? Tap the three dots at the bottom, then Share.', 'नहीं दिख रहा? नीचे तीन डॉट दबाएँ, फिर Share।')}</span></li>
+              <li>{L('Choose "Add to Home Screen", then Add.', '"Add to Home Screen" चुनें, फिर Add दबाएँ।')} <SquarePlus size={20} className="inline align-[-3px]" /></li>
             </> : <>
               <li>{L('Open this page in Chrome.', 'यह पेज Chrome में खोलें।')}</li>
               <li>{L('Tap the three dots at the top.', 'ऊपर तीन डॉट दबाएँ।')}</li>

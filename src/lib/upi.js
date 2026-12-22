@@ -8,8 +8,9 @@ const details = (id, order) => `pa=${encodeURIComponent(id)}&pn=${encodeURICompo
 export const upiLink = (id, order) => `upi://pay?${details(id, order)}`;
 
 // The same payment, straight in one app.
+const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export const UPI_APPS = [
-  { id: 'gpay', name: 'Google Pay', link: (id, o) => `tez://upi/pay?${details(id, o)}` },
+  { id: 'gpay', name: 'Google Pay', link: (id, o) => `${iPhone ? 'gpay' : 'tez'}://upi/pay?${details(id, o)}` },
   { id: 'phonepe', name: 'PhonePe', link: (id, o) => `phonepe://pay?${details(id, o)}` },
   { id: 'paytm', name: 'Paytm', link: (id, o) => `paytmmp://pay?${details(id, o)}` },
 ];

@@ -95,4 +95,7 @@ export default {
   'All collected and cancelled orders will go from your list. Current orders stay.': 'لیے ہوئے اور منسوخ آرڈر آپ کی فہرست سے ہٹ جائیں گے۔ ابھی کے آرڈر رہیں گے۔',
   'This order and its bill will go from your list.': 'یہ آرڈر اور اس کا بل آپ کی فہرست سے ہٹ جائے گا۔',
   'It cannot be brought back. The shop keeps its own record.': 'یہ واپس نہیں آئے گا۔ دکان کے پاس اپنا ریکارڈ رہے گا۔',
+  'Tap the Share button.': 'Share بٹن دبائیں۔',
+  'Not there? Tap the three dots at the bottom, then Share.': 'نہیں دکھ رہا؟ نیچے تین نقطے دبائیں، پھر Share۔',
+  'Tap the three dots at the top, then "Open in Safari" or "Open in external browser".': 'اوپر تین نقطے دبائیں، پھر "Open in Safari" یا "Open in external browser" چنیں۔',
 };
