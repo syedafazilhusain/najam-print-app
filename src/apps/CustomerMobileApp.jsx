@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import { FileUp, Loader2, Lock, MapPin, Megaphone, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -9,9 +9,9 @@ import LangPicker, { LANGS } from '../components/LangPicker';
 import { VoiceRecorder } from '../components/Voice';
 import { useLang, useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
-import { canWatch, startAlerts } from '../lib/alerts';
+import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { mergeSettings, rateRows, shopIsOpen, sizeName } from '../lib/shop';
-import { createOrder, ensureCustomer, fetchOrders, fetchSettings, hasSession, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf } from '../ui';
 import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
 import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generatePickupCode, loadSavedOrders, readFileAsDataUrl, readPdf, saveOrders } from '../utils/pdfUtils';
@@ -37,7 +37,9 @@ export default function CustomerMobileApp() {
   const [settings, setSettings] = useState(() => mergeSettings(null));
   const [orders, setOrders] = useState(loadSavedOrders);
   const [me, setMe] = useState(loadMe);
-  const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
+  const [login, setLogin] = useState(() => { const m = loadMe(); return !m ? 'welcome' : m.pin ? null : 'pin'; }); // welcome | pin | order | edit
+  const [uid, setUid] = useState(null);
+  const [offers, setOffers] = useState([]);
   const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
   const [reading, setReading] = useState(false);
@@ -58,15 +60,27 @@ export default function CustomerMobileApp() {
 
   useEffect(() => {
     hasSession('customer').then((s) => setSignedIn(Boolean(s)));
+    const news = () => fetchOffers('customer').then((l) => { setOffers(l); return l; });
+    news().then((l) => watchOffers(l[0]?.id || 0)).catch(() => {});
+    const offOffers = subscribeOffers('customer', (o) => {
+      news().catch(() => {});
+      if (!o) return;
+      playChime('ready');
+      sendDeviceNotification(o.title, o.body, `offer-${o.id}`);
+      say(o.title, 8000);
+      watchOffers(o.id);
+    });
     fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {});
-    return subscribeSettings('customer', (s) => setSettings((old) => {
+    const offSettings = subscribeSettings('customer', (s) => setSettings((old) => {
       if (s.announcement && s.announcement !== old.announcement) { playChime('ready'); say(s.announcement); }
       return mergeSettings(s);
     }));
+    return () => { offOffers(); offSettings(); };
   }, []);
 
   useEffect(() => {
     if (!signedIn) return undefined;
+    hasSession('customer').then((s) => setUid(s?.user.id));
     const load = () => fetchOrders('customer').then(setOrders).catch(() => {});
     load();
     const off = subscribeOrders('customer', (row) => {
@@ -170,7 +184,7 @@ export default function CustomerMobileApp() {
         {tab === 'print' && (placed ? (
           <Placed order={orders.find((o) => o.id === placed.id) || placed} L={L} open={open} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Start L={L} settings={settings} open={open} active={active} reading={reading} rejected={rejected} pick={pick} toOrders={() => setTab('orders')} />
+          <Start L={L} offers={offers} settings={settings} open={open} active={active} reading={reading} rejected={rejected} pick={pick} toOrders={() => setTab('orders')} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -184,7 +198,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
+        {tab === 'orders' && <History L={L} uid={uid} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
       </main>
@@ -209,7 +223,10 @@ export default function CustomerMobileApp() {
 
       {login && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
-          onSaved={(m) => { setMe(m); setSignedIn(true); if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
+          onSaved={(m, result) => {
+            setMe(m); setSignedIn(true); requestNotificationPermission();
+            fetchOrders('customer').then((l) => { setOrders(l); if (result === 'ok' && l.length > orders.length) say(L('Welcome back. Your old orders are here.', 'फिर स्वागत है। आपके पुराने ऑर्डर आ गए।')); }).catch(() => {});
+            if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
       {checkout && me && <Checkout L={L} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
@@ -217,7 +234,7 @@ export default function CustomerMobileApp() {
   );
 }
 
-function Start({ L, settings, open, active, reading, rejected, pick, toOrders }) {
+function Start({ L, offers, settings, open, active, reading, rejected, pick, toOrders }) {
   const next = active.find((o) => o.status === 'printed') || active[0];
   const rows = rateRows(settings, L);
   const cols = [rows.filter((_, i) => i % 2 === 0), rows.filter((_, i) => i % 2 === 1)];
@@ -233,6 +250,12 @@ function Start({ L, settings, open, active, reading, rejected, pick, toOrders })
         </button>
       </section>
 
+      {offers.slice(0, 2).map((o) => (
+        <div key={o.id} className="flex items-center gap-3.5 rounded-[26px] bg-c3 p-4 text-letter">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/65"><Megaphone size={22} /></span>
+          <div className="min-w-0"><p className="break-words text-[17px] font-semibold leading-snug" dir="auto">{o.title}</p>{o.body && <p className="mt-0.5 break-words text-[15px]" dir="auto">{o.body}</p>}</div>
+        </div>
+      ))}
       {settings.announcement && <p className="rounded-[22px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
       {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
 

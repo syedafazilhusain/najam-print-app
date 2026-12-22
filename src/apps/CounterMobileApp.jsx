@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Bell, BellOff, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
+import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
+import Offers from '../components/Offers';
+import ShopPhones from '../components/ShopPhones';
 import Incoming from '../components/Incoming';
 import Customers from '../components/Customers';
 import Reports from '../components/Reports';
@@ -9,11 +12,11 @@ import { VoicePlayer } from '../components/Voice';
 import ShareApp from '../components/ShareApp';
 import ShopSettings from '../components/ShopSettings';
 import { useTheme } from '../lib/prefs';
-import { isApp } from '../lib/native';
+import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
 import { fetchOrders, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeOrders, subscribeSettings, updateOrderStatus } from '../lib/supabase';
-import { Dock, Labelled, Toast, TopBar, roundBtn } from '../ui';
+import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
 
@@ -27,12 +30,14 @@ export default function CounterMobileApp() {
     setAuth('checking');
     try {
       if (!(await hasSession('owner'))) { setAuth('out'); return; }
-      setAuth((await isOwner()) ? 'in' : 'out');
+      if (await isOwner()) setAuth('in'); else { clearLock(); await stopAlerts('owner'); await ownerLogout(); setAuth('out'); } // removed from the shop's list
     } catch { setAuth('offline'); }
   };
   useEffect(() => { check(); }, []);
 
-  if (auth === 'in') return <Desk theme={theme} setTheme={setTheme} onLogout={async () => { await stopAlerts('owner'); await ownerLogout(); setAuth('out'); }} />;
+  const logout = async () => { clearLock(); await stopAlerts('owner'); await ownerLogout().catch(() => {}); setAuth('out'); };
+
+  if (auth === 'in') return <LockGate onGiveUp={logout}>{(newPin) => <Desk theme={theme} setTheme={setTheme} onLogout={logout} newPin={newPin} />}</LockGate>;
   return (
     <div className="min-h-[100dvh] bg-page">
       <div className="safe-t mx-auto max-w-md p-5">
@@ -78,7 +83,7 @@ const COLUMNS = [
   { id: 'delivered', name: 'Done today', bg: 'bg-c5', art: 'done', empty: 'No pickups yet today.' },
 ];
 
-function Desk({ theme, setTheme, onLogout }) {
+function Desk({ theme, setTheme, onLogout, newPin }) {
   const [orders, setOrders] = useState([]);
   const [settings, setSettings] = useState(() => mergeSettings(null));
   const [live, setLive] = useState(false);
@@ -94,6 +99,7 @@ function Desk({ theme, setTheme, onLogout }) {
   const [, tick] = useState(0);
   const seen = useRef(null); // order ids already announced; null until the first load
   const [later, setLater] = useState([]); // orders put off with "Decide later"
+  const [bio, setBio] = useState(lockHasBio);
   const [alerts, setAlerts] = useState(() => alertState());
 
   const say = (m, ms = 6000) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), ms); };
@@ -129,7 +135,7 @@ function Desk({ theme, setTheme, onLogout }) {
         say(`New order ${row.code} from ${row.customerName}`);
       }
     }, setLive);
-    const wake = () => { if (document.visibilityState === 'visible') { load(); setAlerts(alertState()); } };
+    const wake = () => { if (document.visibilityState === 'visible') { isOwner().then((ok) => { if (!ok) onLogout(); }).catch(() => {}); load(); setAlerts(alertState()); } };
     document.addEventListener('visibilitychange', wake);
     startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`));
     const timer = setInterval(() => tick((n) => n + 1), 30000);
@@ -235,6 +241,14 @@ function Desk({ theme, setTheme, onLogout }) {
           <>
             <div className="mx-auto mb-4 max-w-3xl space-y-3"><ShareApp counter />
               {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
+            </div>
+            <div className="mx-auto mb-4 max-w-3xl space-y-4">
+              <Offers />
+              <ShopPhones />
+              <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
+                <button type="button" className="btn-line w-full" onClick={newPin}>Change the 4-digit PIN</button>
+                {bioReady() && <Segmented label="Fingerprint" value={bio} onChange={(v) => { setBio(v); setLockBio(v); }} options={[{ id: true, label: 'Fingerprint on' }, { id: false, label: 'PIN only' }]} />}
+              </section>
             </div>
             <ShopSettings settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
             <button type="button" className="btn-line mx-auto mt-4 flex w-full max-w-3xl" onClick={onLogout}><LogOut size={18} />Log out of this device</button>

@@ -9,6 +9,18 @@ export function shareText(text, url) {
   if (N()?.share) N().share(`${text}\n${url}`); else navigator.share({ title: 'Najam Print', text, url }).catch(() => {});
 }
 
+// "Samsung SM-A156E" in the app; "Chrome, Windows" on a website.
+export function deviceName() {
+  if (N()?.device) return N().device();
+  const ua = navigator.userAgent;
+  const model = /Android [\d.]+; ([^;)]+?)(?: Build|[;)])/.exec(ua)?.[1];
+  const system = model && model !== 'K' ? model : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android phone' : /Windows/.test(ua) ? 'Windows computer' : /Mac/.test(ua) ? 'Mac' : 'Computer';
+  return N() ? system : `${/Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : 'Browser'} on ${system}`;
+}
+
+export const bioReady = () => Boolean(N()?.bioReady?.());
+export const askBio = (title) => new Promise((done) => { window.__najamBio = done; N().askBio(title); });
+
 export function printPage(name = 'Najam Print') {
   if (N()) N().print(name); else window.print();
 }

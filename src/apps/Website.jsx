@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { mergeSettings, rateRows, shopIsOpen } from '../lib/shop';
-import { fetchSettings } from '../lib/supabase';
+import { fetchOffers, fetchSettings } from '../lib/supabase';
 import { TopBar, lookOf } from '../ui';
 import { formatINR } from '../utils/pdfUtils';
 
@@ -11,6 +11,8 @@ const APP = './?mode=customer#app';
 export default function Website() {
   const [settings, setSettings] = useState(() => mergeSettings(null));
   useEffect(() => { fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {}); }, []);
+  const [offer, setOffer] = useState(null);
+  useEffect(() => { fetchOffers('customer').then((l) => setOffer(l[0])).catch(() => {}); }, []);
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   const open = shopIsOpen(settings);
   const row = 'num flex items-baseline justify-between gap-4 border-b border-line py-3';
@@ -30,6 +32,7 @@ export default function Website() {
             <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I want a print.')} target="_blank" rel="noopener noreferrer" className="btn min-h-[58px] bg-white/60 text-[17px]"><MessageCircle size={20} />WhatsApp</a>
           </div>
           <p className="relative z-10 mt-5 text-[15px] font-medium">{open ? 'Open now, till 11:30 PM.' : 'Closed now. Opens at 10:00 AM.'}</p>
+          {offer && <p className="relative z-10 mt-3 max-w-[34ch] rounded-[20px] bg-mango px-4 py-2 text-[15px]" dir="auto"><b className="font-semibold">{offer.title}</b>{offer.body && <><br />{offer.body}</>}</p>}
           {settings.announcement && <p className="relative z-10 mt-3 inline-block rounded-full bg-mango px-4 py-1.5 text-[15px] font-semibold">{settings.announcement}</p>}
           <img src="./art/printer.webp" alt="" className="relative ml-auto mt-2 w-[300px] md:absolute md:-bottom-4 md:right-6 md:mt-0 md:w-[500px]" />
         </div>

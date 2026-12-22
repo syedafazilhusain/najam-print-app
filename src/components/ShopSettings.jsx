@@ -44,7 +44,7 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
       <section className="panel space-y-4 p-4">
         <h1 className="text-2xl">Shop</h1>
         <Segmented label="Shop status" value={draft.forceStatus} onChange={(forceStatus) => set({ forceStatus })} options={[{ id: 'auto', label: 'By time', sub: '10 AM to 11:30 PM' }, { id: 'open', label: 'Open', sub: 'till you change it' }, { id: 'closed', label: 'Closed', sub: 'till you change it' }]} />
-        <Labelled label="Offer or notice" hint="shows on top of the customer app; leave empty to hide"><input className="field" maxLength={120} value={draft.announcement} onChange={(e) => set({ announcement: e.target.value })} placeholder="Example: Lamination ₹10 till Sunday" /></Labelled>
+        {settings.announcement && <Labelled label="Offer or notice" hint="shows on top of the customer app; leave empty to hide"><input className="field" maxLength={120} value={draft.announcement} onChange={(e) => set({ announcement: e.target.value })} placeholder="Example: Lamination ₹10 till Sunday" /></Labelled>}
         <div className="grid grid-cols-2 gap-3">
           <Labelled label="Bulk rate starts at" hint="A4 pages"><input className="field num font-semibold" type="number" min="1" value={draft.bulkThreshold} onChange={(e) => set({ bulkThreshold: e.target.value })} /></Labelled>
           <Labelled label="Bulk rate" hint="per page">{money(draft.bulkRate, (bulkRate) => set({ bulkRate }), 'Bulk rate')}</Labelled>

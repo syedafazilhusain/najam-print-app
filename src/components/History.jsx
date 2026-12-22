@@ -7,7 +7,7 @@ import { getSignedDownloadUrl } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, orders, onBill, toPrint, Progress }) {
+export default function History({ L, uid, orders, onBill, toPrint, Progress }) {
   const now = orders.filter((o) => ['pending', 'accepted', 'printed'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
@@ -41,7 +41,7 @@ export default function History({ L, orders, onBill, toPrint, Progress }) {
           <ul className="mt-3 space-y-1 text-[15px] text-soft">
             {o.items.map((it) => <li key={it.id} dir="ltr" className="text-start"><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
           </ul>
-          {o.voicePath && <div className="mt-3"><VoicePlayer L={L} path={o.voicePath} label={L('Your voice note', 'आपकी आवाज़')} getUrl={() => getSignedDownloadUrl('customer', o.voicePath)} /></div>}
+          {o.voicePath?.split('/')[1] === uid && <div className="mt-3"><VoicePlayer L={L} path={o.voicePath} label={L('Your voice note', 'आपकी आवाज़')} getUrl={() => getSignedDownloadUrl('customer', o.voicePath)} /></div>}
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn-line flex-1 whitespace-nowrap px-3" onClick={() => onBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
             <a className="btn-line flex-1 whitespace-nowrap px-3" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>

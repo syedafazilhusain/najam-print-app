@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { readJson, sha256 } from './hash';
+import { deviceName, isApp } from './native';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -23,7 +25,7 @@ export async function hasSession(role) {
   return data?.session || null;
 }
 
-// A customer never sees a login. Their phone gets a private id on the first order.
+// Each customer phone gets its own private id. customerLogin ties it to a mobile number.
 export async function ensureCustomer() {
   const existing = await hasSession('customer');
   if (existing) return existing.user.id;
@@ -32,8 +34,10 @@ export async function ensureCustomer() {
   return data.user.id;
 }
 
+// Puts this phone on the shop's list. The database lets no unlisted or removed phone in.
 export async function isOwner() {
-  const { data, error } = await db('owner').rpc('is_owner');
+  const key = readJson('najam_alert_owner')?.key;
+  const { data, error } = await db('owner').rpc('owner_checkin', { p_name: deviceName(), p_app: isApp() ? 'app' : 'web', p_key_hash: key ? await sha256(key) : null });
   if (error) throw error;
   return data === true;
 }
@@ -52,14 +56,62 @@ export async function ownerLogin(email, password) {
   return 'This account is not a shop owner account.';
 }
 
-export const ownerLogout = () => db('owner').auth.signOut({ scope: 'local' });
+const sessionId = (s) => { try { return JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id; } catch { return null; } };
+export async function ownerLogout() {
+  const id = sessionId(await hasSession('owner'));
+  if (id) await db('owner').rpc('remove_owner_device', { p_session: id }); // no longer listed; harmless if offline
+  await db('owner').auth.signOut({ scope: 'local' });
+}
+
+export async function fetchDevices() {
+  const me = sessionId(await hasSession('owner'));
+  const { data, error } = await db('owner').from('owner_devices').select('session_id,name,app,first_seen,last_seen').is('removed_at', null).order('last_seen', { ascending: false });
+  if (error) throw error;
+  return data.map((d) => ({ id: d.session_id, name: d.name, app: d.app, firstSeen: d.first_seen, lastSeen: d.last_seen, mine: d.session_id === me })).sort((a, b) => b.mine - a.mine);
+}
+export async function removeDevice(id) {
+  const { error } = await db('owner').rpc('remove_owner_device', { p_session: id });
+  if (error) throw error;
+}
+
+/* ---------- offers ---------- */
+
+const mapOffer = (o) => ({ id: o.id, title: o.title, body: o.body, endsAt: o.ends_at });
+export async function fetchOffers(role, all = false) {
+  let q = db(role).from('offers').select('id,title,body,ends_at').order('id', { ascending: false }).limit(20);
+  if (!all) q = q.gt('ends_at', new Date().toISOString());
+  const { data, error } = await q;
+  if (error) throw error;
+  return data.map(mapOffer);
+}
+export async function sendOffer({ title, body, days }) {
+  const { error } = await db('owner').from('offers').insert({ title, body, ends_at: new Date(Date.now() + days * 86400000).toISOString() });
+  if (error) throw error;
+}
+export async function removeOffer(id) {
+  const { error } = await db('owner').from('offers').delete().eq('id', id);
+  if (error) throw error;
+}
+export function subscribeOffers(role, onChange) {
+  const client = db(role);
+  const channel = client.channel(`offers-${role}`).on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, (p) => onChange(p.eventType === 'INSERT' ? mapOffer(p.new) : null)).subscribe();
+  return () => client.removeChannel(channel);
+}
 export const ownerChangePassword = (password) => db('owner').auth.updateUser({ password });
 
 /* ---------- customer details ---------- */
 
-export async function saveCustomer({ name, phone }) {
-  const uid = await ensureCustomer();
-  const { error } = await db('customer').from('customers').upsert({ user_id: uid, name, phone }, { onConflict: 'user_id' });
+// 'new': first time, the PIN is saved. 'ok': right PIN, the number's old orders are back.
+// Otherwise 'wrong', 'locked', 'ask_shop' or 'weak', and nothing was saved.
+export async function customerLogin({ name, phone, pin }) {
+  await ensureCustomer();
+  const { data, error } = await db('customer').rpc('customer_login', { p_name: name, p_phone: phone, p_pin: pin });
+  if (error) throw error;
+  return data;
+}
+
+export async function resetCustomerPin(phone) {
+  const { error } = await db('owner').rpc('reset_customer_pin', { p_phone: phone });
   if (error) throw error;
 }
 
