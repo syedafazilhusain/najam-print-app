@@ -1,0 +1,16 @@
+_H=open('/home/claude/printu/snd2.py').read().split('# ---- recorded effects')[0]
+exec(_H.replace('31.6','35.0'))
+_S=open('/home/claude/printu/snd_f2.py').read()
+exec(_S[_S.index('def loop('):_S.index('# 1 inside')]);exec(_S[_S.index('# ---- music'):_S.index('sneak(.05')])
+yes=lambda t,g=-8:put(ki('confirmation_001'),t,g,0,None,.2);pop=lambda t,g=-10,r=1:put(sp_(sp('elec_pop'),r),t,g);whoosh=lambda t,g=-14:put(sp('perc_swash'),t,g)
+cl=es('clapping_2-25293-A-22');hn=es('car_horn_2-54086-A-43');horn=f(sp_(cut(hn,0,.26,.004,.05),1.55),300)
+dr=sp('drum_roll')
+put(ge,.02,-6);put(na,.14,-8);put(ge,.26,-6);pop(.1,-8);pop(1.8,-9,1.2)
+whoosh(4.0);pop(4.15,-11);pop(4.55,-13,1.2)
+for i,t in enumerate((8.4,9.7,11.2,13.8,15.0,16.2)):put(sp('perc_swoosh'),t-.05,-17,(-1)**i*.4);pop(t+.4,-7,.85+.07*i)
+whoosh(8.0,-15);whoosh(13.6,-15);put(ku('mouseclick1'),10.02,-5)
+en=es('engine_4-186935-A-44')[:int(3.4*SR)];put(f(loop(sp_(en,1.6),3.8,.05,.3),80,3300),18.6,-20);put(horn,18.95,-15);put(horn,19.17,-15);pop(20.3,-8)
+whoosh(22.4,-12);pop(22.8,-9);put(cut(dr,0,.72,.05,.03),23.2,-13);put(sp('drum_bass_hard'),23.95,-5);put(ki('confirmation_002'),23.98,-5,0,None,.3);put(sp('drum_splash_soft')[:int(.9*SR)],23.96,-11);put(cut(cl,0,2.2,.03,1.1),24.05,-15);pop(25.0,-9);pop(26.0,-10,1.2)
+whoosh(28.4);pop(28.75,-9);pop(29.7,-7,.8);yes(29.75,-13)
+groove(.5,22.35,-4);groove(23.96,33.9,-3);strum((50,57,62,66,69,74),33.95,-11,False,.95);put(ge,33.95,-10,0,mus)
+ir=rng.standard_normal(int(.8*SR))*np.exp(-T(.8)*6);ir/=np.sqrt((ir**2).sum());w=np.stack([fftconvolve(wet[:,c],np.roll(ir,c*331))[:N] for c in(0,1)],1);fx+=.5*w
