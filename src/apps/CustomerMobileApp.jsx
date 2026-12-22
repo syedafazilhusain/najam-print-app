@@ -266,7 +266,7 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
       ))}
       {settings.delivery.on && (
         <p className="num flex items-center gap-3.5 rounded-[26px] bg-c5 p-4 text-[15px] font-medium text-letter"><Bike size={26} className="shrink-0" />
-          <span>{L(`Home delivery from ₹${formatINR(settings.delivery.stepRate)}.`, `होम डिलीवरी ₹${formatINR(settings.delivery.stepRate)} से।`, `ہوم ڈیلیوری ₹${formatINR(settings.delivery.stepRate)} سے۔`)}{settings.delivery.freeAbove > 0 && <> {L(`Free from ₹${formatINR(settings.delivery.freeAbove)}.`, `₹${formatINR(settings.delivery.freeAbove)} के ऑर्डर पर फ़्री।`, `₹${formatINR(settings.delivery.freeAbove)} کے آرڈر پر مفت۔`)}</>}</span></p>
+          <span>{L(`Home delivery in Amravati from ₹${formatINR(settings.delivery.stepRate)}.`, `अमरावती में होम डिलीवरी ₹${formatINR(settings.delivery.stepRate)} से।`, `امراوتی میں ہوم ڈیلیوری ₹${formatINR(settings.delivery.stepRate)} سے۔`)}{settings.delivery.freeAbove > 0 && <> {L(`Free from ₹${formatINR(settings.delivery.freeAbove)}.`, `₹${formatINR(settings.delivery.freeAbove)} के ऑर्डर पर फ़्री।`, `₹${formatINR(settings.delivery.freeAbove)} کے آرڈر پر مفت۔`)}</>}</span></p>
       )}
       {settings.announcement && <p className="rounded-[22px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
       {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -514,9 +514,10 @@ function Checkout({ L, ship, me, onEdit, items, totals, open, patch, onClose, on
         )}
         {home && (
           <div className="space-y-3">
+            <p className="text-[15px] font-medium">{L('For now, home delivery is only in Amravati city.', 'अभी होम डिलीवरी सिर्फ़ अमरावती शहर में है।')}</p>
             <Suspense fallback={<div className="h-[290px] rounded-[24px] bg-tint" />}><MapPicker L={L} value={spot} onChange={(s) => { setSpot(s); setErrs((x) => ({ ...x, spot: '' })); }} /></Suspense>
             {errs.spot && <p role="alert" className="text-[15px] text-bad">{errs.spot}</p>}
-            {far && <p role="alert" className="num rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-semibold text-letter">{L(`This is ${km.toFixed(1)} km away. We deliver up to ${ship.maxKm} km.`, `यह ${km.toFixed(1)} km दूर है। हम ${ship.maxKm} km तक डिलीवरी करते हैं।`, `یہ ${km.toFixed(1)} km دور ہے۔ ہم ${ship.maxKm} km تک ڈیلیوری کرتے ہیں۔`)}</p>}
+            {far && <p role="alert" className="num rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-semibold text-letter">{L(`This is ${km.toFixed(1)} km away. For now we deliver only in Amravati city, up to ${ship.maxKm} km from the shop.`, `यह ${km.toFixed(1)} km दूर है। अभी डिलीवरी सिर्फ़ अमरावती शहर में है, दुकान से ${ship.maxKm} km तक।`, `یہ ${km.toFixed(1)} km دور ہے۔ ابھی ڈیلیوری صرف امراوتی شہر میں ہے، دکان سے ${ship.maxKm} km تک۔`)}</p>}
             <Labelled label={L('Full address', 'पूरा पता')} error={errs.address}>
               <textarea className="field" rows={2} maxLength={250} autoComplete="street-address" value={address} onChange={(e) => { setAddress(e.target.value); setErrs((x) => ({ ...x, address: '' })); }} placeholder={L('House number, street, landmark', 'घर नंबर, गली, पास की पहचान')} />
             </Labelled>

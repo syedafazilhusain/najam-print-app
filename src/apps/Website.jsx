@@ -32,7 +32,7 @@ export default function Website() {
             <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I want a print.')} target="_blank" rel="noopener noreferrer" className="btn min-h-[58px] bg-white/60 text-[17px]"><MessageCircle size={20} />WhatsApp</a>
           </div>
           <p className="relative z-10 mt-5 text-[15px] font-medium">{open ? 'Open now, till 11:30 PM.' : 'Closed now. Opens at 10:00 AM.'}</p>
-          {settings.delivery.on && <p className="num relative z-10 mt-2 text-[15px] font-medium">Home delivery from ₹{formatINR(settings.delivery.stepRate)}{settings.delivery.freeAbove > 0 && `, free from ₹${formatINR(settings.delivery.freeAbove)}`}.</p>}
+          {settings.delivery.on && <p className="num relative z-10 mt-2 text-[15px] font-medium">Home delivery in Amravati from ₹{formatINR(settings.delivery.stepRate)}{settings.delivery.freeAbove > 0 && `, free from ₹${formatINR(settings.delivery.freeAbove)}`}.</p>}
           {offer && <p className="relative z-10 mt-3 max-w-[34ch] rounded-[20px] bg-mango px-4 py-2 text-[15px]" dir="auto"><b className="font-semibold">{offer.title}</b>{offer.body && <><br />{offer.body}</>}</p>}
           {settings.announcement && <p className="relative z-10 mt-3 inline-block rounded-full bg-mango px-4 py-1.5 text-[15px] font-semibold">{settings.announcement}</p>}
           <img src="./art/printer.webp" alt="" className="relative ml-auto mt-2 w-[300px] md:absolute md:-bottom-4 md:right-6 md:mt-0 md:w-[500px]" />

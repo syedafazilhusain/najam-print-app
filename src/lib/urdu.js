@@ -29,7 +29,7 @@ export default {
   'Write a 10-digit mobile number.': '10 ہندسوں کا موبائل نمبر لکھیں۔', 'Write your name.': 'اپنا نام لکھیں۔', 'Could not save. Check your internet and try again.': 'محفوظ نہیں ہوا۔ انٹرنیٹ دیکھ کر دوبارہ کوشش کریں۔',
   'Your old orders return once the shop confirms your number.': 'دکان آپ کا نمبر پکا کر لے، پھر پرانے آرڈر آ جائیں گے۔',
   'Welcome back. Your old orders return once the shop confirms your number.': 'خوش آمدید۔ دکان آپ کا نمبر پکا کر لے، پھر پرانے آرڈر آ جائیں گے۔',
-  'Home delivery': 'ہوم ڈیلیوری', 'How do you want it?': 'کیسے لیں گے؟', 'I will collect': 'خود لے جاؤں گا', 'no charge': 'کوئی چارج نہیں', 'free': 'مفت', 'Free': 'مفت',
+  'For now, home delivery is only in Amravati city.': 'ابھی ہوم ڈیلیوری صرف امراوتی شہر میں ہے۔', 'Home delivery': 'ہوم ڈیلیوری', 'How do you want it?': 'کیسے لیں گے؟', 'I will collect': 'خود لے جاؤں گا', 'no charge': 'کوئی چارج نہیں', 'free': 'مفت', 'Free': 'مفت',
   'Use my location': 'میری لوکیشن لیں', 'Map. Move it until the pin is on your house.': 'نقشہ۔ اسے کھسکائیں تاکہ پن آپ کے گھر پر آ جائے۔', 'Move the map until the pin is on your house.': 'نقشہ کھسکا کر پن اپنے گھر پر لائیں۔',
   'Your location was not found. Move the map until the pin is on your house.': 'لوکیشن نہیں ملی۔ نقشہ کھسکا کر پن اپنے گھر پر لائیں۔', 'Put the pin on your house first.': 'پہلے پن اپنے گھر پر لائیں۔',
   'Write your house number, street and a landmark.': 'گھر نمبر، گلی اور پاس کی کوئی پہچان لکھیں۔', 'Full address': 'پورا پتہ', 'House number, street, landmark': 'گھر نمبر، گلی، پاس کی پہچان',

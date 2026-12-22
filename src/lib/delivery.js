@@ -2,8 +2,9 @@ import { SHOP } from '../data/shopData';
 
 export const [SHOP_LAT, SHOP_LNG] = SHOP.coordinates.split(',').map(Number);
 
+// Only Amravati city for now: the limit keeps nearby towns such as Badnera out.
 // Every value here can be changed in the shop's settings.
-export const DELIVERY = { on: true, stepKm: 2, stepRate: 5, freeAbove: 300, handling: 2, maxKm: 10, minOrder: 0 };
+export const DELIVERY = { on: true, stepKm: 2, stepRate: 5, freeAbove: 300, handling: 2, maxKm: 8, minOrder: 0 };
 
 // Straight-line distance from the shop.
 export function kmFromShop(lat, lng) {
