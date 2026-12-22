@@ -25,6 +25,7 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
   ShoppingBag,
   Sparkles,
   Store,
@@ -196,7 +197,22 @@ export default function CustomerMobileApp() {
   const [myCodes, setMyCodes] = useState(loadMyOrderCodes);
   myCodesRef.current = myCodes;
   const [allOrders, setAllOrders] = useState(loadSavedOrders);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMsg, setRefreshMsg] = useState('');
   const [isOpen, setIsOpen] = useState(isShopOpenNow);
+
+  const handleRefreshOrders = async () => {
+    if (!isSupabaseConfigured || refreshing) return;
+    setRefreshing(true);
+    setRefreshMsg('');
+    const { data, error } = await fetchCloudOrders();
+    setRefreshing(false);
+    if (!error && Array.isArray(data)) {
+      setAllOrders(data);
+      setRefreshMsg('Updated!');
+      setTimeout(() => setRefreshMsg(''), 1800);
+    }
+  };
 
   useEffect(() => {
     const t = setInterval(() => setIsOpen(isShopOpenNow()), 60000);
@@ -1026,7 +1042,18 @@ export default function CustomerMobileApp() {
                       <Bell className="w-3 h-3" /> Alerts
                     </button>
                   )}
-                  <span className="inline-flex items-center gap-1 rounded-full bg-brandgreen-500/15 border border-brandgreen-400/30 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-brandgreen-300">
+                  <button
+                    type="button"
+                    onClick={handleRefreshOrders}
+                    disabled={refreshing}
+                    title="Refresh order status"
+                    aria-label="Refresh order status"
+                    className="inline-flex items-center gap-1 rounded-full bg-tealbrand-500/15 border border-tealbrand-400/35 px-2.5 py-1 font-mono text-[10px] font-bold text-tealbrand-400 active:scale-95 transition"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+                    <span>{refreshMsg || 'Refresh'}</span>
+                  </button>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brandgreen-500/15 border border-brandgreen-400/30 px-2.5 py-1 font-mono text-[10px] font-semibold text-brandgreen-300">
                     <Cloud className="w-3 h-3" /> Live
                   </span>
                 </div>
