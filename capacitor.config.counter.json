@@ -1,0 +1,9 @@
+{
+  "appId": "com.najamcybercafe.counter",
+  "appName": "Najam Counter",
+  "webDir": "dist-counter",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

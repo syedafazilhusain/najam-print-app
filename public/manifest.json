@@ -1,0 +1,24 @@
+{
+  "name": "Najam Cyber Cafe & Xerox",
+  "short_name": "Najam Print",
+  "description": "Upload PDF or images, choose A4/A3/Color/B&W, get instant bill & pickup code — Pay at counter (COD).",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#040B14",
+  "theme_color": "#071B22",
+  "icons": [
+    {
+      "src": "/images/shop-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/shop-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

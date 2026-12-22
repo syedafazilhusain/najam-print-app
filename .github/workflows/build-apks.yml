@@ -1,0 +1,68 @@
+name: Build Najam Android APKs (Customer & Shop Counter)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-apks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Customer Web Bundle (dist-customer)
+        env:
+          VITE_APP_MODE: customer
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://sivaxxepkjadrjbrrnij.supabase.co' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_B6y8XQFea_hLN-cOAwyswA_xFP9YiK_' }}
+        run: npx vite build --outDir dist-customer
+
+      - name: Build Customer APK (NajamPrint-Customer.apk)
+        run: |
+          cp capacitor.config.customer.json capacitor.config.json
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../NajamPrint-Customer.apk
+
+      - name: Build Shop Counter Web Bundle (dist-counter)
+        env:
+          VITE_APP_MODE: counter
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://sivaxxepkjadrjbrrnij.supabase.co' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_B6y8XQFea_hLN-cOAwyswA_xFP9YiK_' }}
+        run: npx vite build --outDir dist-counter
+
+      - name: Build Shop Counter APK (NajamCounter-Owner.apk)
+        run: |
+          cp capacitor.config.counter.json capacitor.config.json
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../NajamCounter-Owner.apk
+
+      - name: Upload both APKs as downloadable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: najam-android-apks
+          path: |
+            NajamPrint-Customer.apk
+            NajamCounter-Owner.apk

@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-customer
+dist-counter
+android
+.env.local
+.DS_Store
+*.log

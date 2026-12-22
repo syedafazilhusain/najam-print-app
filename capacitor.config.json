@@ -1,0 +1,9 @@
+{
+  "appId": "com.najamcybercafe.customer",
+  "appName": "Najam Print",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
