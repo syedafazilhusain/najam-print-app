@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import { BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
@@ -19,7 +19,7 @@ import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
-import { changePrice, fetchOffers, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress } from '../lib/supabase';
+import { changePrice, fetchOffers, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress, setPayState } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
@@ -105,6 +105,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [preview, setPreview] = useState(null);
   const [, tick] = useState(0);
   const seen = useRef(null); // order ids already announced; null until the first load
+  const claims = useRef(new Set()); // payments already announced
   const [later, setLater] = useState([]); // orders put off with "Decide later"
   const [asks, setAsks] = useState([]); // customers who want their old orders on a new phone
   const [bio, setBio] = useState(lockHasBio);
@@ -121,7 +122,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       const list = await fetchOrders('owner');
       const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
       seen.current ||= new Set();
-      list.forEach((o) => seen.current.add(o.id));
+      list.forEach((o) => { seen.current.add(o.id); if (o.payState === 'claimed') claims.current.add(`${o.id} claimed`); });
       if (fresh.length) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
       setOrders(list);
       // Customers' documents are not kept: cleared a day after pickup or for cancelled orders.
@@ -139,6 +140,13 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     const offSettings = subscribeSettings('owner', (s) => setSettings(mergeSettings(s)));
     const off = subscribeOrders('owner', (row, type) => {
       put(row);
+      const claim = `${row.id} ${row.payState}`;
+      if (row.payState !== 'claimed') claims.current.delete(`${row.id} claimed`);
+      else if (!claims.current.has(claim)) {
+        claims.current.add(claim);
+        say(`${row.customerName} says ₹${formatINR(row.totalAmount)} is paid for ${row.code}. Check your UPI app.`);
+        sendDeviceNotification(`₹${formatINR(row.totalAmount)} paid for ${row.code}?`, 'Check your UPI app, then confirm it.', `pay-${row.code}`);
+      }
       if (type === 'INSERT' && !seen.current?.has(row.id)) {
         seen.current?.add(row.id);
         if (!canWatch()) sendDeviceNotification(`New order ${row.code}`, `${row.customerName}, ₹${formatINR(row.totalAmount)}`, row.code);
@@ -159,6 +167,12 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     const t = setInterval(load, 30000);
     return () => clearInterval(t);
   }, [live]);
+
+  const money = async (order, state) => {
+    put({ ...order, payState: state });
+    try { put(await setPayState(order.id, state)); say(state === 'paid' ? `${order.code} is paid` : `${order.code}: the customer will see that the money did not come`); }
+    catch { put(order); say(`${order.code} was not changed. Check the internet and try again.`); }
+  };
 
   const move = async (order, status) => {
     put({ ...order, status, deliveredAt: status === 'delivered' ? new Date().toISOString() : null });
@@ -193,7 +207,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const asking = lists.pending.filter((o) => !later.includes(o.id));
   const query = q.trim().toLowerCase();
   const found = query ? orders.filter((o) => `${o.code} ${o.customerName} ${o.customerPhone}`.toLowerCase().includes(query)).slice(0, 30) : null;
-  const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} settings={settings} offers={offers} onUpi={setUpi} onPrice={setPrice} onBill={setBill} onPreview={setPreview} onDownload={download} />;
+  const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} settings={settings} offers={offers} onUpi={setUpi} onPrice={setPrice} onMoney={money} onBill={setBill} onPreview={setPreview} onDownload={download} />;
   const icon = 'flex h-11 w-11 items-center justify-center rounded-full bg-tint';
 
   return (
@@ -296,7 +310,7 @@ function ago(iso) {
   return m < 1440 ? `${Math.floor(m / 60)} hr ago` : formatDateTime(iso);
 }
 
-function Ticket({ order: o, settings, offers, onUpi, onPrice, warn, move, onBill, onPreview, onDownload }) {
+function Ticket({ order: o, settings, offers, onUpi, onPrice, onMoney, warn, move, onBill, onPreview, onDownload }) {
   const [sure, setSure] = useState(false);
   const { pickup, note } = split(o.notes);
   const used = getCodeExpiryStatus(o).used;
@@ -313,13 +327,21 @@ function Ticket({ order: o, settings, offers, onUpi, onPrice, warn, move, onBill
       {used && !warn && <p className="num mt-2 px-4 font-semibold text-ok">{o.delivery ? 'Paid and delivered' : 'Paid and collected'}, {formatDateTime(o.deliveredAt)}</p>}
       {used && warn && <p className="mx-3 mt-3 rounded-2xl bg-bad px-3 py-2 font-semibold text-paper">Already {o.delivery ? 'delivered' : 'collected'} {formatDateTime(o.deliveredAt)}. Do not give again.</p>}
       {o.status === 'cancelled' && <p className="mt-3 px-4 font-semibold text-bad">Cancelled</p>}
+      {o.payState === 'claimed' && !used && (
+        <div className="mx-3 mt-3 rounded-[22px] bg-c4 p-3 text-letter">
+          <p className="num font-semibold">{o.status === 'cancelled' ? 'This order is cancelled, but the customer' : 'Customer'} says ₹{formatINR(o.totalAmount)} is paid by UPI.</p>
+          <p className="num mt-0.5 text-[15px]">{o.payRef ? <>UPI number <b>{o.payRef}</b>. </> : ''}Look in your own UPI app or bank, not at a screenshot.</p>
+          <div className="mt-2.5 flex gap-2"><button type="button" className="btn min-w-0 flex-1 bg-letter px-2 text-[15px] text-white" onClick={() => onMoney(o, 'paid')}><Check size={18} />Money received</button><button type="button" className="btn min-w-0 flex-1 border border-letter/30 px-2 text-[15px]" onClick={() => onMoney(o, 'missing')}>Not received</button></div>
+        </div>
+      )}
+      {o.payState === 'paid' && !used && <p className="num mx-3 mt-3 flex items-center gap-2 rounded-2xl bg-c5 px-3 py-2 font-semibold text-letter"><BadgeCheck size={20} className="shrink-0" />{o.status === 'cancelled' ? `₹${formatINR(o.totalAmount)} came by UPI. Send it back to the customer.` : `Paid by UPI. Do not take ₹${formatINR(o.totalAmount)} again.`}</p>}
       {pickup && !used && <p className="num mx-3 mt-3 rounded-2xl bg-tint px-3 py-2 font-semibold">{o.delivery ? 'Deliver' : 'Coming'} {pickup}</p>}
       {o.delivery && !used && o.status !== 'cancelled' && <div className="mx-3 mt-2"><DeliveryBox d={o.delivery} /></div>}
       {note && <p className="mx-3 mt-2 break-words rounded-2xl bg-c4/50 px-3 py-2" dir="auto">{note}</p>}
       {o.voicePath && <div className="mx-3 mt-2"><VoicePlayer path={o.voicePath} label="Voice note from the customer" getUrl={() => getSignedDownloadUrl('owner', o.voicePath)} /></div>}
       {priceLooksWrong(o, settings, offers) && <p className="num mx-3 mt-2 rounded-2xl bg-c1 px-3 py-2 font-semibold text-letter">By your rates this should be ₹{formatINR(priceByRates(o, settings, offers))}.</p>}
       {o.priceWas != null && <p className="num mx-3 mt-2 px-1 text-[15px] text-soft">Price changed from ₹{formatINR(o.priceWas)}{o.priceNote && `: ${o.priceNote}`}</p>}
-      {['pending', 'accepted', 'printed', 'out'].includes(o.status) && <button type="button" className="mx-3 mt-1 min-h-[44px] px-1 text-[15px] font-semibold underline underline-offset-4" onClick={() => onPrice(o)}>Change price</button>}
+      {['pending', 'accepted', 'printed', 'out'].includes(o.status) && !['claimed', 'paid'].includes(o.payState) && <button type="button" className="mx-3 mt-1 min-h-[44px] px-1 text-[15px] font-semibold underline underline-offset-4" onClick={() => onPrice(o)}>Change price</button>}
       <ul className="mt-1 border-t border-line">
         {o.items.map((it) => (
           <li key={it.id} className="flex items-center gap-1 border-b border-line py-2 pl-4 pr-2">
@@ -334,7 +356,7 @@ function Ticket({ order: o, settings, offers, onUpi, onPrice, warn, move, onBill
         ))}
       </ul>
       {sure ? (
-        <div className="p-3"><p className="mb-2 font-semibold">Cancel {o.code}? The customer will see it as cancelled.</p>
+        <div className="p-3"><p className="mb-2 font-semibold">Cancel {o.code}? The customer will see it as cancelled.{o.payState === 'paid' && ` Send back ₹${formatINR(o.totalAmount)} by UPI.`}</p>
           <div className="flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setSure(false); move(o, 'cancelled'); }}>Cancel order</button><button type="button" className="btn-line flex-1" onClick={() => setSure(false)}>Keep it</button></div></div>
       ) : (
         <div className="flex gap-1.5 p-3">
@@ -342,8 +364,8 @@ function Ticket({ order: o, settings, offers, onUpi, onPrice, warn, move, onBill
           {o.status === 'accepted' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'printed')}>Printed</button>}
           {o.status === 'cancelled' && Date.now() - new Date(o.createdAt) < DAY && <button type="button" className="btn-line flex-1" onClick={() => move(o, 'accepted')}>Bring back</button>}
           {o.status === 'printed' && o.delivery && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'out')}><Bike size={19} />Send out</button>}
-          {(o.status === 'out' || (o.status === 'printed' && !o.delivery)) && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>Take ₹{formatINR(o.totalAmount)}</button>}
-          {goodUpi(settings.upi) && ['printed', 'out'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => onUpi(o)} aria-label={`UPI QR for ${o.code}`}><QrCode size={18} /></button>}
+          {(o.status === 'out' || (o.status === 'printed' && !o.delivery)) && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>{o.payState === 'paid' ? (o.delivery ? 'Delivered' : 'Given') : <>Take ₹{formatINR(o.totalAmount)}</>}</button>}
+          {goodUpi(settings.upi) && o.payState !== 'paid' && ['printed', 'out'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => onUpi(o)} aria-label={`UPI QR for ${o.code}`}><QrCode size={18} /></button>}
           {o.customerPhone && <a className="btn-line px-3.5" href={`tel:${o.customerPhone}`} aria-label={`Call ${o.customerName}`}><Phone size={18} /></a>}
           <button type="button" className={`btn-line px-3.5 ${used || o.status === 'cancelled' ? 'flex-1' : ''}`} onClick={() => onBill(o)} aria-label="Bill"><ReceiptText size={18} />{(used || o.status === 'cancelled') && 'Bill'}</button>
           {['pending', 'accepted', 'printed', 'out'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => setSure(true)} aria-label={`Cancel ${o.code}`}><X size={18} /></button>}

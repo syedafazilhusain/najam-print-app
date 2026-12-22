@@ -1,18 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { upiLink } from '../lib/upi';
+import UpiQr from './UpiQr';
 import { Labelled, Modal } from '../ui';
 import { formatINR } from '../utils/pdfUtils';
 
 /* The customer scans this at the counter or at their door. */
 export function UpiModal({ order, upi, onPaid, onClose }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => { import('qrcode').then((q) => q.toDataURL(upiLink(upi, order), { width: 640, margin: 2, color: { dark: '#15132B', light: '#FFFFFF' } })).then(setSrc); }, [order.id, order.totalAmount, upi]);
   return (
     <Modal title={`UPI for ${order.code}`} onClose={onClose} footer={
       <button type="button" className="btn-main min-h-[58px] w-full text-[17px]" onClick={onPaid}>Money received</button>}>
       <p className="num text-center text-[40px] font-semibold leading-none">₹{formatINR(order.totalAmount)}</p>
-      <div className="mx-auto mt-4 flex h-[270px] w-[270px] items-center justify-center rounded-[24px] border border-line bg-white p-2">{src ? <img src={src} alt={`UPI QR code for ₹${formatINR(order.totalAmount)}`} /> : <Loader2 className="animate-spin text-letter" />}</div>
+      <div className="mt-4"><UpiQr upi={upi} order={order} /></div>
       <p className="mt-3 text-center text-soft">{upi}</p>
       <p className="mt-1 pb-2 text-center text-[15px]">Look in your own UPI app that the money has come, then press the button.</p>
     </Modal>

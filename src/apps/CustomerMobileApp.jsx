@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound, Wallet } from 'lucide-react';
+import { FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -12,7 +12,8 @@ import { barStyle } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
-import { goodUpi, upiLink } from '../lib/upi';
+import { goodUpi } from '../lib/upi';
+import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
 import { mergeSettings, shopIsOpen, sizeName, withSale } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
@@ -36,9 +37,10 @@ const orderNews = (L, code) => ({
   cancelled: L(`The shop could not take ${code}. Call them to know why.`, `दुकान ने ${code} नहीं लिया। कारण जानने के लिए कॉल करें।`, `دکان نے ${code} نہیں لیا۔ وجہ جاننے کے لیے کال کریں۔`),
   printed: L(`${code} is printed. Come and collect it.`, `${code} प्रिंट हो गया। आकर ले जाइए।`, `${code} پرنٹ ہو گیا۔ آ کر لے جائیں۔`),
   printed_home: L(`${code} is printed. We will bring it to you.`, `${code} प्रिंट हो गया। हम आपके घर ला रहे हैं।`, `${code} پرنٹ ہو گیا۔ ہم آپ کے گھر لا رہے ہیں۔`),
+  out_paid: L(`${code} is on the way to you.`, `${code} रास्ते में है।`, `${code} راستے میں ہے۔`),
   out_home: L(`${code} is on the way to you. Keep the money ready.`, `${code} रास्ते में है। पैसे तैयार रखें।`, `${code} راستے میں ہے۔ پیسے تیار رکھیں۔`),
 });
-const newsOf = (L, o) => { const n = orderNews(L, o.code); return n[`${o.status}${o.delivery ? '_home' : ''}`] || n[o.status]; };
+const newsOf = (L, o) => { const n = orderNews(L, o.code); return n[`${o.status}${o.payState === 'paid' ? '_paid' : ''}`] || n[`${o.status}${o.delivery ? '_home' : ''}`] || n[o.status]; };
 
 export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
@@ -105,6 +107,11 @@ export default function CustomerMobileApp() {
     const off = subscribeOrders('customer', (row) => {
       const before = known.current.find((o) => o.id === row.id);
       const news = before && before.status !== row.status && newsOf(L, row);
+      const paid = before && before.payState !== row.payState && row.status !== 'cancelled' && {
+        paid: L(`The shop got ₹${formatINR(row.totalAmount)} for ${row.code}.`, `दुकान को ${row.code} के ₹${formatINR(row.totalAmount)} मिल गए।`, `دکان کو ${row.code} کے ₹${formatINR(row.totalAmount)} مل گئے۔`),
+        missing: L(`The shop did not get the payment for ${row.code}. Call them.`, `दुकान को ${row.code} का पेमेंट नहीं मिला। कॉल करें।`, `دکان کو ${row.code} کی پیمنٹ نہیں ملی۔ کال کریں۔`),
+      }[row.payState];
+      if (paid && !news) { triggerVibration(); sendDeviceNotification('Najam Print', paid, `pay-${row.code}`); say(paid, 8000); }
       if (news) {
         playChime('ready');
         triggerVibration();
@@ -227,7 +234,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} PayUpi={PayUpi} />}
+        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
@@ -258,7 +265,7 @@ export default function CustomerMobileApp() {
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
-      {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
     </div>
   );
@@ -395,7 +402,7 @@ function slots(day) {
   return Array.from({ length: Math.max(0, 24 - from) }, (_, i) => `${from + i}:00`);
 }
 
-function Checkout({ L, places, onPlaces, ship, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
+function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
   const days = useMemo(getPickupDateOptions, []);
   const [when, setWhen] = useState('soon');
   const [day, setDay] = useState(0);
@@ -545,7 +552,7 @@ function Checkout({ L, places, onPlaces, ship, me, onEdit, items, totals, open, 
             {charge > 0 && ship.freeAbove > 0 && <p className="text-soft">{L(`Delivery is free from ₹${formatINR(ship.freeAbove)} of printing.`, `₹${formatINR(ship.freeAbove)} के प्रिंट पर डिलीवरी फ़्री है।`, `₹${formatINR(ship.freeAbove)} کے پرنٹ پر ڈیلیوری مفت ہے۔`)}</p>}
           </div>
         )}
-        <p className="text-[15px] text-soft">{home ? L('Pay cash or UPI when it reaches you.', 'सामान मिलने पर कैश या UPI से पैसे दें।') : L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
+        <p className="text-[15px] text-soft">{canUpi ? L('Pay by UPI here as soon as the shop approves, or pay cash when you get your print.', 'दुकान के मंज़ूर करते ही यहीं UPI से दें, या प्रिंट मिलने पर कैश दें।') : home ? L('Pay cash or UPI when it reaches you.', 'सामान मिलने पर कैश या UPI से पैसे दें।') : L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
       </div>
     </Modal>
   );
@@ -562,10 +569,10 @@ function Placed({ upi, order, L, open, onBill, onNew }) {
       <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
         <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
         <p className="mt-2 text-[15px]">{order.customerName}</p>
-        <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{home ? L('Pay on delivery', 'मिलने पर दें') : L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
+        <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{order.payState === 'paid' ? L('Paid', 'पेमेंट हो गया') : home ? L('Pay on delivery', 'मिलने पर दें') : L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
       </div>
       <PriceNews order={order} L={L} />
-      {goodUpi(upi) && ['accepted', 'printed', 'out'].includes(order.status) && <PayUpi upi={upi} order={order} L={L} />}
+      <PayUpi upi={upi} order={order} L={L} />
       {!open && <p className="mt-4 text-[15px] font-medium">{L('The shop opens at 10:00 AM.', 'दुकान सुबह 10:00 बजे खुलेगी।')}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
@@ -578,15 +585,6 @@ function Placed({ upi, order, L, open, onBill, onNew }) {
 function PriceNews({ order, L }) {
   if (order.priceWas == null) return null;
   return <p className="num mt-3 rounded-[20px] bg-c1 px-4 py-3 text-start text-[15px] font-medium text-letter">{L(`The shop changed the price from ₹${formatINR(order.priceWas)} to ₹${formatINR(order.totalAmount)}.`, `दुकान ने रेट ₹${formatINR(order.priceWas)} से ₹${formatINR(order.totalAmount)} किया।`, `دکان نے ریٹ ₹${formatINR(order.priceWas)} سے ₹${formatINR(order.totalAmount)} کیا۔`)}{order.priceNote && <> <span dir="auto">{order.priceNote}</span></>}</p>;
-}
-
-function PayUpi({ upi, order, L }) {
-  return (
-    <div className="mt-3">
-      <a className="btn min-h-[52px] w-full bg-c5 text-letter" href={upiLink(upi, order)}><Wallet size={19} />{L(`Pay ₹${formatINR(order.totalAmount)} by UPI`, `UPI से ₹${formatINR(order.totalAmount)} दें`, `UPI سے ₹${formatINR(order.totalAmount)} دیں`)}</a>
-      <p className="mt-1.5 text-center text-[14px] opacity-80">{L('Opens your UPI app. Show the payment to the shop.', 'आपका UPI ऐप खुलेगा। पेमेंट दुकान को दिखाएँ।')}</p>
-    </div>
-  );
 }
 
 function Progress({ status, home, L }) {

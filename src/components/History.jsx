@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { Phone, ReceiptText, Star } from 'lucide-react';
 import { SHOP } from '../data/shopData';
-import { goodUpi } from '../lib/upi';
+import PayUpi from './PayUpi';
 import { Segmented } from '../ui';
 import { formatDateTime, formatINR } from '../utils/pdfUtils';
 import { getSignedDownloadUrl } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, uid, upi, waiting, orders, onBill, toPrint, Progress, PriceNews, PayUpi }) {
+export default function History({ L, uid, upi, waiting, orders, onBill, toPrint, Progress, PriceNews }) {
   const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
@@ -50,7 +50,7 @@ export default function History({ L, uid, upi, waiting, orders, onBill, toPrint,
             ? <p className="mt-2 text-[15px] font-semibold text-ok">{o.delivery ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')}, <bdi dir="ltr">{formatDateTime(o.deliveredAt)}</bdi></p>
             : <Progress status={o.status} home={Boolean(o.delivery)} L={L} />}
           <PriceNews order={o} L={L} />
-          {goodUpi(upi) && ['accepted', 'printed', 'out'].includes(o.status) && <PayUpi upi={upi} order={o} L={L} />}
+          <PayUpi upi={upi} order={o} L={L} />
           <ul className="mt-3 space-y-1 text-[15px] text-soft">
             {o.items.map((it) => <li key={it.id} dir="ltr" className="text-start"><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
             {o.delivery && <li>{L('Home delivery', 'होम डिलीवरी')}{o.delivery.address && <>, <span dir="auto">{o.delivery.address}</span></>}</li>}

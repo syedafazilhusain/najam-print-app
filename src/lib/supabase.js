@@ -209,6 +209,9 @@ export function mapRowToOrder(row) {
     totalAmount: Number(row.total_amount) || 0,
     priceWas: row.price_was == null ? null : Number(row.price_was),
     priceNote: row.price_note || '',
+    payState: row.pay_state || null, // claimed, paid or missing
+    payRef: row.pay_ref || '',
+    paidAt: row.paid_at || null,
     totalSavings: Number(row.total_savings) || 0,
     totalSheets: Number(row.total_sheets) || 0,
     items: Array.isArray(row.items) ? row.items : [],
@@ -269,6 +272,18 @@ export async function updateOrderStatus(id, status) {
 
 export async function changePrice(order, amount, note) {
   const { data, error } = await db('owner').from('print_orders').update({ total_amount: amount, price_was: order.priceWas ?? order.totalAmount, price_note: note || null }).eq('id', order.id).select().single();
+  if (error) throw error;
+  return mapRowToOrder(data);
+}
+
+// The customer says it is paid; only the shop can say that the money came.
+export async function claimPayment(id, ref) {
+  const { data, error } = await db('customer').rpc('claim_payment', { p_order: id, p_ref: ref || null });
+  if (error) throw error;
+  if (!data) throw new Error('order not found');
+}
+export async function setPayState(id, state) {
+  const { data, error } = await db('owner').from('print_orders').update({ pay_state: state }).eq('id', id).select().single();
   if (error) throw error;
   return mapRowToOrder(data);
 }

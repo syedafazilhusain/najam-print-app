@@ -8,7 +8,8 @@ import { Modal } from '../ui';
 export default function BillModal({ order, onClose, toCustomer = false }) {
   const digits = order.customerPhone.replace(/\D/g, '').slice(-10);
   const to = toCustomer && digits.length === 10 ? `91${digits}` : toCustomer ? '' : SHOP.phones[0].raw;
-  const paid = order.status === 'delivered';
+  const early = order.payState === 'paid';
+  const paid = order.status === 'delivered' || early;
   const cancelled = order.status === 'cancelled';
   return (
     <Modal dir="ltr" lang="en" title="Bill" onClose={onClose} footer={
@@ -23,7 +24,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         {cancelled && <p className="mt-4 rounded-xl border-[3px] border-[#BE1E34] py-2 text-center text-[24px] font-bold tracking-wide text-[#BE1E34]">CANCELLED</p>}
         <div className="my-4 flex items-end justify-between border-y border-dashed border-letter/40 py-3">
           <div><p>Pickup code</p><p className="num text-2xl font-bold">{order.code}</p></div>
-          <div className="text-right"><p>{formatDateTime(order.createdAt)}</p><p className="font-bold">{cancelled ? 'Cancelled' : paid ? 'Paid' : order.delivery ? 'Pay on delivery' : 'Pay at counter'}</p></div>
+          <div className="text-right"><p>{formatDateTime(order.createdAt)}</p><p className="font-bold">{cancelled ? 'Cancelled' : early ? 'Paid by UPI' : paid ? 'Paid' : order.delivery ? 'Pay on delivery' : 'Pay at counter'}</p></div>
         </div>
         <p className="mb-3 font-semibold">{order.customerName}{order.customerPhone && <span className="num font-normal">, {order.customerPhone}</span>}</p>
         <table className="w-full">
@@ -43,7 +44,8 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         </>}
         {order.priceWas != null && <p className="num mt-2">Price changed by the shop from ₹{formatINR(order.priceWas)}{order.priceNote && `: ${order.priceNote}`}</p>}
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span>{cancelled ? <s className="font-normal">₹{formatINR(order.totalAmount)}</s> : <span>₹{formatINR(order.totalAmount)}</span>}</p>
-        {cancelled && <p className="num mt-1 flex justify-between text-xl font-bold text-[#BE1E34]"><span>To pay</span><span>₹0</span></p>}
+        {(cancelled || early) && <p className={`num mt-1 flex justify-between text-xl font-bold ${cancelled ? 'text-[#BE1E34]' : ''}`}><span>To pay</span><span>₹0</span></p>}
+        {cancelled && early && <p className="num mt-1 font-semibold">₹{formatINR(order.totalAmount)} paid by UPI is to be returned.</p>}
       </div>
     </Modal>
   );
