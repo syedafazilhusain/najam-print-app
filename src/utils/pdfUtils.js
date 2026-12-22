@@ -331,9 +331,11 @@ export function buildOrderWhatsAppMessage(order) {
   const phoneLine = order.customerPhone ? `\nPhone: ${order.customerPhone}` : '';
   const noteLine = order.notes ? `\nNotes: ${order.notes}` : '';
 
-  return `*NAJAM CYBER CAFE & XEROX: ORDER BILL*
+  const cancelled = order.status === 'cancelled';
+
+  return `*NAJAM CYBER CAFE & XEROX: ORDER BILL*${cancelled ? '\n*THIS ORDER IS CANCELLED*' : ''}
 *PICKUP CODE: ${order.code}*
-Payment Mode: *${order.delivery ? 'PAY ON DELIVERY' : 'PAY AT COUNTER'} (COD)*
+${cancelled ? 'Payment: *NOTHING TO PAY*' : `Payment Mode: *${order.delivery ? 'PAY ON DELIVERY' : 'PAY AT COUNTER'} (COD)*`}
 Date: ${formatDateTime(order.createdAt)}
 
 Customer: ${order.customerName || 'Walk-in Customer'}${phoneLine}${noteLine}
@@ -341,7 +343,7 @@ Customer: ${order.customerName || 'Walk-in Customer'}${phoneLine}${noteLine}
 *--- ITEMS ---*
 ${lines}
 ${savingsNote}${order.delivery ? `\nHome delivery (${order.delivery.km} km): ${order.delivery.charge ? `Rs. ${formatINR(order.delivery.charge)}` : 'Free'}${order.delivery.handling ? `\nHandling fee: Rs. ${formatINR(order.delivery.handling)}` : ''}` : ''}
-*TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*
+${cancelled ? `Order amount: ~Rs. ${formatINR(order.totalAmount)}~\n*TOTAL PAYABLE: Rs. 0 (CANCELLED)*` : `*TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*`}
 
-${order.delivery ? `Keep code *${order.code}* ready when we bring your order.` : `Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`}`;
+${cancelled ? 'This code cannot be used. Place a new order any time.' : order.delivery ? `Keep code *${order.code}* ready when we bring your order.` : `Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`}`;
 }
