@@ -34,3 +34,8 @@ APK hamesha usi `najam-release.jks` se sign honi chahiye. Ye file repo me kabhi 
 ## Rang, icon aur 3D art
 
 Rang `src/index.css` ke upar aur card ke rang `tailwind.config.js` me hain. 3D pictures `public/art/`, app icons `public/icons/` me hain.
+
+## Addresses
+
+- Customers get https://najamprint.github.io/ (repo `najamprint/najamprint.github.io`). Its workflow copies this repo's `gh-pages` branch every 15 minutes, so publishing here is enough.
+- The installed APKs open https://syedafazilhusain.github.io/najam-print-app/ . Keep it working.

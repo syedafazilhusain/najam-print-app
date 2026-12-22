@@ -4,7 +4,7 @@ import { Modal } from '../ui';
 import { canShare, shareText } from '../lib/native';
 
 // Always the website: it works on any phone and has the Android app on it.
-const LINK = 'https://syedafazilhusain.github.io/najam-print-app/';
+const LINK = 'https://najamprint.github.io/';
 
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* older phones */ }
