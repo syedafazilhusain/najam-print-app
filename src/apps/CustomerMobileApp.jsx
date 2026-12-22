@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Languages, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import { FileUp, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
+import ShareApp from '../components/ShareApp';
 import Login, { loadMe } from '../components/Login';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
+import LangPicker, { LANGS } from '../components/LangPicker';
+import { VoiceRecorder } from '../components/Voice';
 import { useLang, useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
-import { mergeSettings, rateRows, shopIsOpen } from '../lib/shop';
+import { canWatch, startAlerts } from '../lib/alerts';
+import { mergeSettings, rateRows, shopIsOpen, sizeName } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOrders, fetchSettings, hasSession, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
-import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf, roundBtn } from '../ui';
+import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf } from '../ui';
 import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
 import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generatePickupCode, loadSavedOrders, readFileAsDataUrl, readPdf, saveOrders } from '../utils/pdfUtils';
 
@@ -19,6 +23,12 @@ function greeting(L) {
   const h = new Date().getHours();
   return h < 12 ? L('Good morning', 'सुप्रभात') : h < 17 ? L('Good afternoon', 'नमस्ते') : L('Good evening', 'शुभ संध्या');
 }
+
+const orderNews = (L, code) => ({
+  accepted: L(`The shop approved ${code}. Printing starts soon.`, `दुकान ने ${code} मंज़ूर किया। जल्दी प्रिंट होगा।`, `دکان نے ${code} منظور کیا۔ جلدی پرنٹ ہوگا۔`),
+  cancelled: L(`The shop could not take ${code}. Call them to know why.`, `दुकान ने ${code} नहीं लिया। कारण जानने के लिए कॉल करें।`, `دکان نے ${code} نہیں لیا۔ وجہ جاننے کے لیے کال کریں۔`),
+  printed: L(`${code} is printed. Come and collect it.`, `${code} प्रिंट हो गया। आकर ले जाइए।`, `${code} پرنٹ ہو گیا۔ آ کر لے جائیں۔`),
+});
 
 export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
@@ -61,11 +71,12 @@ export default function CustomerMobileApp() {
     load();
     const off = subscribeOrders('customer', (row) => {
       const before = known.current.find((o) => o.id === row.id);
-      if (row.status === 'printed' && before?.status === 'pending') {
+      const news = before && before.status !== row.status && orderNews(L, row.code)[row.status];
+      if (news) {
         playChime('ready');
         triggerVibration();
-        const msg = L(`${row.code} is printed. Come and collect it.`, `${row.code} प्रिंट हो गया। आकर ले जाइए।`);
-        sendDeviceNotification('Najam Print', msg, row.code);
+        const msg = news;
+        if (!canWatch()) sendDeviceNotification('Najam Print', msg, row.code);
         say(msg, 8000);
       }
       setOrders((list) => (list.some((o) => o.id === row.id) ? list.map((o) => (o.id === row.id ? row : o)) : [row, ...list]));
@@ -87,7 +98,8 @@ export default function CustomerMobileApp() {
     const bad = all.filter((f) => !good.includes(f));
     setRejected(bad.length ? L(
       `Not added: ${bad.map((f) => f.name).join(', ')}. Send a PDF, JPG or PNG up to ${MAX_MB} MB. For Word files, save as PDF first.`,
-      `नहीं जुड़ी: ${bad.map((f) => f.name).join(', ')}। ${MAX_MB} MB तक की PDF, JPG या PNG भेजें। Word फ़ाइल को पहले PDF में सेव करें।`) : '');
+      `नहीं जुड़ी: ${bad.map((f) => f.name).join(', ')}। ${MAX_MB} MB तक की PDF, JPG या PNG भेजें। Word फ़ाइल को पहले PDF में सेव करें।`,
+      `نہیں جڑی: ${bad.map((f) => f.name).join(', ')}۔ ${MAX_MB} MB تک کی PDF، JPG یا PNG بھیجیں۔ Word فائل کو پہلے PDF میں محفوظ کریں۔`) : '');
     const p = preset.current;
     preset.current = null;
     if (!good.length) return;
@@ -96,14 +108,17 @@ export default function CustomerMobileApp() {
       const pdf = /\.pdf$/i.test(file.name);
       const info = pdf ? await readPdf(file).catch(() => ({ count: 1, thumb: null, problem: 'unreadable' })) : { count: 1, thumb: await readFileAsDataUrl(file), problem: null };
       const paperSize = p?.paperSize || (sizes.find((s) => s.id === 'A4') || sizes[0]).id;
+      const plain = sizes.find((s) => s.id === paperSize)?.oneColour;
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         fileName: file.name, fileSize: file.size, fileType: pdf ? 'pdf' : 'image',
         rawFile: file, thumb: info.thumb, problem: info.problem,
         pages: info.count, copies: 1, sides: 'single', lamination: 'none',
-        paperSize, colorMode: p?.colorMode || (pdf ? 'bw' : 'color-photo'),
+        paperSize, colorMode: (plain ? '' : p?.colorMode) || (pdf ? 'bw' : 'color-photo'),
       };
     }));
+    // Photos of an ID card usually come as front, back, front, back.
+    if (p?.paperSize === 'ID-card') ready.filter((r) => r.fileType === 'image').forEach((r, i) => { r.idSide = i % 2 ? 'back' : 'front'; });
     setFiles((f) => [...f, ...ready]);
     setPlaced(null);
     setReading(false);
@@ -114,16 +129,21 @@ export default function CustomerMobileApp() {
   const { items, totals, a4bw } = useMemo(() => {
     const n = (x) => Math.max(1, parseInt(x, 10) || 1);
     const bulk = files.reduce((s, f) => s + (f.paperSize === 'A4' && f.colorMode === 'bw' ? n(f.pages) * n(f.copies) : 0), 0);
-    const priced = files.map((f) => ({
-      ...f, pages: f.pages, copies: f.copies,
-      sizeLabel: sizes.find((s) => s.id === f.paperSize)?.label || f.paperSize,
-      calc: calculateItemPricing(f, bulk, settings),
-    }));
+    // Each ID card front (or PDF) covers one back. A back without a front is charged as a card.
+    let fronts = files.filter((f) => f.paperSize === 'ID-card' && f.idSide !== 'back').length;
+    const priced = files.map((f) => {
+      const freeBack = f.paperSize === 'ID-card' && f.idSide === 'back' && fronts > 0;
+      if (freeBack) fronts -= 1;
+      return { ...f, freeBack, sizeLabel: sizes.find((s) => s.id === f.paperSize)?.label || f.paperSize, calc: calculateItemPricing({ ...f, freeBack }, bulk, settings) };
+    });
     const sum = (k) => priced.reduce((s, i) => s + (i.calc[k] || 0), 0);
     return { items: priced, a4bw: bulk, totals: { totalAmount: sum('lineTotal'), totalSavings: sum('bulkSavings'), totalImpressions: sum('totalImpressions'), totalSheets: sum('totalSheets') } };
   }, [files, settings]);
 
-  const active = orders.filter((o) => o.status === 'pending' || o.status === 'printed');
+  const active = orders.filter((o) => ['pending', 'accepted', 'printed'].includes(o.status));
+  const waiting = active.some((o) => o.status !== 'printed');
+  // The phone keeps an eye on the order until it is ready, even with the app closed.
+  useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L, '%s'), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
   const open = shopIsOpen(settings);
 
   const onPlaced = (order) => {
@@ -142,9 +162,7 @@ export default function CustomerMobileApp() {
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
         <TopBar over={greeting(L)} name={me?.name || 'Najam Cyber Cafe'}>
-          <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className={`${roundBtn} gap-1.5`} aria-label={lang === 'en' ? 'हिंदी में बदलें' : 'Change to English'}>
-            <Languages size={19} />{lang === 'en' ? 'हिं' : 'EN'}
-          </button>
+          <LangPicker L={L} lang={lang} setLang={setLang} />
         </TopBar>
       </header>
 
@@ -175,11 +193,11 @@ export default function CustomerMobileApp() {
         {tab === 'print' && files.length > 0 && (
           <div className="mx-4 rounded-[28px] bg-mango px-5 py-3.5 text-letter shadow-soft">
             {a4bw > 0 && a4bw < settings.bulkThreshold && settings.bulkRate < (sizes.find((s) => s.id === 'A4')?.bwRate || 0) && settings.bulkThreshold - a4bw <= 25 && (
-              <p className="num mb-1.5 text-[15px]">{L(`${settings.bulkThreshold - a4bw} more A4 pages and every page is ₹${formatINR(settings.bulkRate)}.`, `${settings.bulkThreshold - a4bw} पेज और, फिर हर पेज ₹${formatINR(settings.bulkRate)}।`)}</p>
+              <p className="num mb-1.5 text-[15px]">{L(`${settings.bulkThreshold - a4bw} more A4 pages and every page is ₹${formatINR(settings.bulkRate)}.`, `${settings.bulkThreshold - a4bw} पेज और, फिर हर पेज ₹${formatINR(settings.bulkRate)}।`, `${settings.bulkThreshold - a4bw} صفحے اور، پھر ہر صفحہ ₹${formatINR(settings.bulkRate)}۔`)}</p>
             )}
             <div className="flex items-center justify-between gap-4">
               <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
-                <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
+                <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`, `₹${formatINR(totals.totalSavings)} کی بچت`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
               <button type="button" disabled={reading} onClick={() => (me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
             </div>
           </div>
@@ -206,8 +224,8 @@ function Start({ L, settings, open, active, reading, rejected, pick, toOrders })
   return (
     <div className="space-y-5 px-4 pt-1">
       <section className="relative overflow-hidden rounded-[32px] bg-board p-5 text-letter shadow-soft">
-        <img src="./art/printer.webp" alt="" className="absolute -right-5 -top-1 w-[196px]" />
-        <h1 className="relative max-w-[6.2em] text-[29px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
+        <img src="./art/printer.webp" alt="" className="absolute -end-5 -top-1 w-[196px] [[lang=ur]_&]:w-[158px]" />
+        <h1 className="relative max-w-[6.2em] text-[29px] [[lang=ur]_&]:text-[25px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
         <p className="relative mt-2 max-w-[17ch] text-[15px]">{open ? L('Open till 11:30 PM', 'रात 11:30 तक खुली है') : L('Closed now. Prints start after 10 AM', 'अभी बंद है। सुबह 10 के बाद प्रिंट होगा')}</p>
         <button type="button" onClick={() => pick()} disabled={reading} className="btn relative mt-6 min-h-[58px] w-full bg-letter text-[17px] text-white">
           {reading ? <Loader2 size={22} className="animate-spin" /> : <FileUp size={22} />}
@@ -219,10 +237,10 @@ function Start({ L, settings, open, active, reading, rejected, pick, toOrders })
       {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
 
       {next && (
-        <button type="button" onClick={toOrders} className="panel flex w-full items-center gap-3.5 p-3.5 text-left">
-          <Ring part={next.status === 'printed' ? 1 : 0.5} />
+        <button type="button" onClick={toOrders} className="panel flex w-full items-center gap-3.5 p-3.5 text-start">
+          <Ring part={{ pending: 0.33, accepted: 0.66 }[next.status] || 1} />
           <span className="min-w-0 flex-1"><span className="num block text-[17px] font-semibold">{next.code}</span>
-            <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
+            <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : next.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
           <span className="num text-xl font-semibold">₹{formatINR(next.totalAmount)}</span>
         </button>
       )}
@@ -236,16 +254,18 @@ function Start({ L, settings, open, active, reading, rejected, pick, toOrders })
                 const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
                 return (
                   <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading}
-                    className={`relative block w-full overflow-hidden rounded-[28px] p-4 text-left text-letter transition active:scale-[.98] ${bg} ${(c + i) % 2 === 0 ? 'h-[214px]' : 'h-[178px]'}`}>
+                    className={`relative block w-full overflow-hidden rounded-[28px] p-4 text-start text-letter transition active:scale-[.98] ${bg} ${(c + i) % 2 === 0 ? 'h-[222px]' : r.hint || r.rate2 != null ? 'h-[206px]' : 'h-[178px]'}`}>
                     <span className="absolute inset-x-4 top-4 z-10"><span className="block text-[17px] font-semibold leading-tight">{r.name}</span>
-                      <span className="num mt-2 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span></span>
-                    <img src={`./art/${art}.webp`} alt="" loading="lazy" className={`absolute -bottom-3 -right-2 ${(c + i) % 2 === 0 ? 'w-[128px]' : 'w-[92px]'}`} />
+                      <span className="num mt-2 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
+                      {r.rate2 != null && <br />}{r.rate2 != null && <span className="num mt-1 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate2)}</b> {r.unit2}</span>}
+                      {r.hint && <span className="mt-1.5 block text-[13px] leading-tight">{r.hint}</span>}</span>
+                    <img src={`./art/${art}.webp`} alt="" loading="lazy" className={`absolute -bottom-3 -end-2 ${(c + i) % 2 === 0 ? 'w-[128px]' : 'w-[92px]'}`} />
                   </button>
                 );
               })}
               {c === cols.length - 1 && (
                 <div className={`flex flex-col justify-between rounded-[28px] bg-letter p-4 text-white ${rows.length % 2 ? 'h-[178px]' : 'min-h-[130px]'}`}>
-                  <p className="num text-[15px] leading-snug text-white/85">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`)}</p>
+                  <p className="num text-[15px] leading-snug text-white/85">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`, `A4 بلیک اینڈ وائٹ کے ${settings.bulkThreshold} سے زیادہ صفحے`)}</p>
                   <p className="num"><b className="text-[30px] font-semibold leading-none text-c1">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px] text-white/85">{L('per page', 'प्रति पेज')}</span></p>
                 </div>
               )}
@@ -275,11 +295,17 @@ function Ring({ part }) {
 function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
   const size = sizes.find((s) => s.id === item.paperSize) || sizes[0];
   const flat = size.flatPerCopy;
+  const card = size.id === 'ID-card';
   const setSize = (id) => {
     const s = sizes.find((x) => x.id === id);
-    const change = { paperSize: id };
+    const change = { paperSize: id, idSide: id === 'ID-card' && item.fileType === 'image' ? item.idSide || 'front' : undefined };
+    // Leaving a colour-only paper: a document goes back to black & white, never silently to the dearer rate.
+    if (size.colorForced && item.fileType === 'pdf') change.colorMode = 'bw';
     if (s.bwOnly) change.colorMode = 'bw';
-    if (s.flatPerCopy) { change.colorMode = 'color-photo'; change.sides = 'single'; }
+    if (s.oneColour && item.colorMode === 'color-text') change.colorMode = 'color-photo';
+    if (s.colorForced || s.flatPerCopy) change.colorMode = 'color-photo';
+    if (s.flatPerCopy) change.lamination = 'none';
+    if (s.flatPerCopy || s.oneSide) change.sides = 'single';
     patch(change);
   };
   const rate = (r) => `₹${formatINR(r)}`;
@@ -287,12 +313,12 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
     <article className="panel p-3">
       <div className={`relative flex min-h-[196px] items-center justify-center rounded-[22px] text-letter transition-colors ${lookOf(item.paperSize, item.calc.effectiveMode)[0]}`}>
         <SheetPreview item={item} size={112} />
-        {!flat && <span className="num absolute bottom-3 left-3 rounded-full bg-white/65 px-3 py-1 text-[14px] font-medium">{item.pages || 1} {L(item.pages > 1 ? 'pages' : 'page', 'पेज')}</span>}
-        <button type="button" onClick={remove} aria-label={`${L('Remove', 'हटाएँ')} ${item.fileName}`} className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/65"><Trash2 size={18} /></button>
+        {!flat && <span className="num absolute bottom-3 start-3 rounded-full bg-white/65 px-3 py-1 text-[14px] font-medium">{item.pages || 1} {L(item.pages > 1 ? 'pages' : 'page', 'पेज')}</span>}
+        <button type="button" onClick={remove} aria-label={`${L('Remove', 'हटाएँ')} ${item.fileName}`} className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/65"><Trash2 size={18} /></button>
       </div>
       <div className="flex items-start justify-between gap-3 px-1.5 pt-3.5">
-        <div className="min-w-0"><h2 className="line-clamp-2 break-all text-[16px] leading-snug">{item.fileName}</h2>
-          <p className="num mt-0.5 text-[14px] text-soft">{flat ? `${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}` : `${item.pages || 1} × ${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}`}{item.calc.lamCost > 0 && ` + ₹${formatINR(item.calc.lamCost)}`}</p>
+        <div className="min-w-0"><h2 className="line-clamp-2 break-all text-[16px] leading-snug" dir="auto">{item.fileName}</h2>
+          <p className="num mt-0.5 text-[14px] text-soft"><bdi dir="ltr">{flat ? `${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}` : `${item.pages || 1} × ${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}`}{item.calc.lamCost > 0 && ` + ₹${formatINR(item.calc.lamCost)}`}</bdi></p>
           {item.calc.bulkOfferApplied && <p className="text-[14px] font-semibold text-ok">{L('Bulk rate applied', 'बल्क रेट लगा')}</p>}</div>
         <p className="num shrink-0 text-[28px] font-semibold leading-none tracking-tight">₹{formatINR(item.calc.lineTotal)}</p>
       </div>
@@ -303,28 +329,43 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
       )}
       <div className="mt-4 space-y-3 px-1 pb-1.5">
         {sizes.length <= 4 ? (
-          <Segmented label={L('Paper size', 'पेपर साइज़')} value={item.paperSize} onChange={setSize}
-            options={sizes.map((s) => ({ id: s.id, label: s.id === 'Passport-4x6' ? L('Passport', 'पासपोर्ट') : s.label }))} />
+          <Segmented label={L('What to print on', 'किस पर प्रिंट करना है')} value={item.paperSize} onChange={setSize}
+            options={sizes.map((s) => ({ id: s.id, label: s.id === 'Passport-4x6' ? L('Passport', 'पासपोर्ट') : sizeName(s, L) }))} />
         ) : (
-          <select className="field font-semibold" aria-label={L('Paper size', 'पेपर साइज़')} value={item.paperSize} onChange={(e) => setSize(e.target.value)}>
-            {sizes.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          <Labelled label={L('What to print on', 'किस पर प्रिंट करना है')}>
+            <select className="field font-semibold" value={item.paperSize} onChange={(e) => setSize(e.target.value)}>
+              {sizes.map((s) => <option key={s.id} value={s.id}>{sizeName(s, L)}</option>)}
+            </select>
+          </Labelled>
         )}
-        {!size.bwOnly && !flat && (
+        {card && item.fileType === 'image' && (
+          <Labelled group label={L('Which side is this photo?', 'यह कौन सी तरफ़ है?')}>
+            <Segmented label={L('Which side is this photo?', 'यह कौन सी तरफ़ है?')} value={item.idSide} onChange={(idSide) => patch({ idSide, copies: idSide === 'back' ? 1 : item.copies })} options={[
+              { id: 'front', label: L('Front', 'सामने'), sub: rate(size.bwRate) },
+              { id: 'back', label: L('Back', 'पीछे'), sub: L('free with the front', 'सामने के साथ फ़्री') }]} />
+          </Labelled>
+        )}
+        {card && <p className="text-[15px] text-soft">{L('Add photos of the front and back. You pay once for both.', 'सामने और पीछे, दोनों की फ़ोटो जोड़ें। पैसे एक ही बार लगेंगे।')}</p>}
+        {size.oneColour && (
+          <Segmented label={L('Colour', 'कलर')} value={item.colorMode === 'bw' ? 'bw' : 'color-photo'} onChange={(colorMode) => patch({ colorMode })} options={[
+            { id: 'bw', label: L('B & W', 'ब्लैक-व्हाइट'), sub: rate(size.bwRate) },
+            { id: 'color-photo', label: L('Colour print', 'कलर'), sub: rate(size.colorPhotoRate) }]} />
+        )}
+        {!size.bwOnly && !flat && !size.oneColour && !size.colorForced && (
           <Segmented label={L('Colour', 'कलर')} value={item.colorMode} onChange={(colorMode) => patch({ colorMode })} options={[
             { id: 'bw', label: L('B & W', 'ब्लैक-व्हाइट'), sub: rate(item.colorMode === 'bw' ? item.calc.unitRate : size.bwRate) },
             { id: 'color-text', label: L('Colour text', 'कलर टेक्स्ट'), sub: rate(size.colorTextRate) },
             { id: 'color-photo', label: L('Colour photo', 'कलर फ़ोटो'), sub: rate(size.colorPhotoRate) }]} />
         )}
-        {size.bwOnly && <p className="text-[15px] text-soft">{L(`${size.label} prints in black & white only.`, `${size.label} सिर्फ़ ब्लैक एंड व्हाइट में प्रिंट होता है।`)}</p>}
-        {!flat && item.fileType === 'pdf' && (
+        {size.bwOnly && <p className="text-[15px] text-soft">{L(`${size.label} prints in black & white only.`, `${size.label} सिर्फ़ ब्लैक एंड व्हाइट में प्रिंट होता है।`, `${size.label} صرف بلیک اینڈ وائٹ میں پرنٹ ہوتا ہے۔`)}</p>}
+        {!flat && !size.oneSide && item.fileType === 'pdf' && (
           <Segmented label={L('Sides', 'साइड')} value={item.sides} onChange={(sides) => patch({ sides })}
             options={[{ id: 'single', label: L('One side', 'एक तरफ़') }, { id: 'double', label: L('Both sides', 'दोनों तरफ़') }]} />
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Labelled label={flat ? L('Sets', 'सेट') : L('Copies', 'कॉपी')}><Stepper label={L('Copies', 'कॉपी')} value={item.copies} onChange={(copies) => patch({ copies })} /></Labelled>
+          {!(card && item.idSide === 'back') && <Labelled group label={card ? L('Cards', 'कार्ड') : flat ? L('Sets', 'सेट') : L('Copies', 'कॉपी')}><Stepper label={L('Copies', 'कॉपी')} value={item.copies} onChange={(copies) => patch({ copies })} /></Labelled>}
           {!flat && item.fileType === 'pdf' && (
-            <Labelled label={L('Pages', 'पेज')}>
+            <Labelled group label={L('Pages', 'पेज')}>
               {item.problem ? <Stepper label={L('Pages', 'पेज')} value={item.pages} max={2000} onChange={(pages) => patch({ pages })} />
                 : <span className="num flex h-[46px] items-center text-lg font-bold">{item.pages}</span>}
             </Labelled>
@@ -354,6 +395,8 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
   const [day, setDay] = useState(0);
   const [time, setTime] = useState('');
   const [note, setNote] = useState('');
+  const [voice, setVoice] = useState(null);
+  const [recording, setRecording] = useState(false);
   const [errs, setErrs] = useState({});
   const [step, setStep] = useState('');
   const [fail, setFail] = useState('');
@@ -362,9 +405,9 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
 
   const place = async () => {
     const e = {};
-    if (locked && !note.trim()) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
+    if (locked && !note.trim() && !voice) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
     setErrs(e);
-    if (Object.keys(e).length || step) return;
+    if (Object.keys(e).length || step || recording) return;
     setFail('');
     try {
       setStep(L('Connecting', 'कनेक्ट हो रहा है'));
@@ -373,14 +416,18 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
       const sent = [];
       for (let i = 0; i < items.length; i += 1) {
         const { rawFile, thumb, problem, ...rest } = items[i];
-        setStep(L(`Sending file ${i + 1} of ${items.length}`, `फ़ाइल ${i + 1}/${items.length} भेजी जा रही है`));
+        setStep(L(`Sending file ${i + 1} of ${items.length}`, `फ़ाइल ${i + 1}/${items.length} भेजी जा रही है`, `فائل ${i + 1} بھیجی جا رہی ہے (کل ${items.length})`));
         // An uploaded file is remembered, so trying again does not send it twice.
         if (!paths.current[rest.id]) paths.current[rest.id] = await uploadOrderFile(uid, code, rawFile);
         sent.push({ ...rest, pages: rest.calc.pages, copies: rest.calc.copies, locked: problem === 'locked', storagePath: paths.current[rest.id] });
       }
+      if (voice && !paths.current[voice.name + voice.size]) {
+        setStep(L('Sending your voice note', 'आपकी आवाज़ भेजी जा रही है'));
+        paths.current[voice.name + voice.size] = await uploadOrderFile(uid, code, voice);
+      }
       setStep(L('Placing order', 'ऑर्डर हो रहा है'));
       const pickup = when === 'later' ? `[Pickup: ${days[day].fullLabel} at ${formatTime12h(time)}] ` : '';
-      const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, ...totals };
+      const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, voicePath: voice ? paths.current[voice.name + voice.size] : null, ...totals };
       for (let tries = 0; ; tries += 1) {
         try { onPlaced(await createOrder(uid, { ...order, code })); return; } catch (err) {
           if (err.code !== '23505' || tries > 4) throw err;
@@ -397,12 +444,12 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
     <Modal title={L('Place your order', 'ऑर्डर करें')} onClose={() => !step && onClose()} footer={
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
-        <button type="button" onClick={place} disabled={Boolean(step)} className="btn-main min-h-[58px] w-full text-[17px]">
-          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : L(`Place order, ₹${formatINR(totals.totalAmount)}`, `ऑर्डर करें, ₹${formatINR(totals.totalAmount)}`)}
+        <button type="button" onClick={place} disabled={Boolean(step) || recording} className="btn-main min-h-[58px] w-full text-[17px]">
+          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : L(`Place order, ₹${formatINR(totals.totalAmount)}`, `ऑर्डर करें, ₹${formatINR(totals.totalAmount)}`, `آرڈر کریں، ₹${formatINR(totals.totalAmount)}`)}
         </button>
       </>}>
       <div className="space-y-4">
-        <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3 pl-4">
+        <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3 ps-4">
           <div className="min-w-0 flex-1"><p className="truncate font-semibold">{me.name}</p><p className="num text-[15px] text-soft">{me.phone}</p></div>
           <button type="button" className="min-h-[44px] px-3 font-semibold underline underline-offset-4" onClick={() => !step && onEdit()}>{L('Change', 'बदलें')}</button>
         </div>
@@ -410,7 +457,7 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
           <p className="mb-1.5 text-[15px] font-semibold">{L('When will you come?', 'कब आएँगे?')}</p>
           <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
             {[{ v: -1, top: L('Soon', 'जल्दी'), low: open ? L('when ready', 'तैयार होते ही') : L('after 10 AM', '10 के बाद') },
-              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i]), off: i === 0 && !slots(0).length }))].map((c) => {
+              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i]), off: i === 0 && !slots(0).length }))].map((c) => {
               const on = when === 'soon' ? c.v === -1 : day === c.v;
               return (
                 <button key={c.v} type="button" role="radio" aria-checked={on} disabled={c.off} onClick={() => { if (c.v < 0) setWhen('soon'); else { setWhen('later'); setDay(c.v); if (!slots(c.v).includes(time)) setTime(slots(c.v)[0]); } }}
@@ -422,13 +469,14 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
           </div>
           {when === 'later' && (
             <div role="radiogroup" aria-label={L('Time', 'समय')} className="noscroll -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
-              {slots(day).map((t) => <button key={t} type="button" role="radio" aria-checked={time === t} onClick={() => setTime(t)} className={`num min-h-[44px] shrink-0 rounded-full px-4 text-[15px] font-medium ${time === t ? 'bg-act text-onact' : 'bg-tint'}`}>{formatTime12h(t)}</button>)}
+              {slots(day).map((t) => <button key={t} type="button" role="radio" aria-checked={time === t} onClick={() => setTime(t)} className={`num min-h-[44px] shrink-0 rounded-full px-4 text-[15px] font-medium ${time === t ? 'bg-act text-onact' : 'bg-tint'}`}><bdi dir="ltr">{formatTime12h(t)}</bdi></button>)}
             </div>
           )}
         </div>
         <Labelled label={L('Note for the shop', 'दुकान के लिए नोट')} hint={locked ? '' : L('optional', 'ज़रूरी नहीं')} error={errs.note}>
           <textarea className="field" rows={2} maxLength={400} value={note} onChange={(e) => { setNote(e.target.value); setErrs((x) => ({ ...x, note: '' })); }} placeholder={locked ? L('PDF password', 'PDF का पासवर्ड') : L('Example: staple the pages', 'जैसे: पेज स्टेपल कर दें')} />
         </Labelled>
+        <VoiceRecorder L={L} value={voice} onRecording={setRecording} onChange={(v) => { setVoice(v); setErrs((x) => ({ ...x, note: '' })); }} />
         <p className="text-[15px] text-soft">{L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
       </div>
     </Modal>
@@ -440,7 +488,7 @@ function Placed({ order, L, open, onBill, onNew }) {
   return (
     <section className="mx-4 rounded-[34px] bg-board px-5 pb-6 pt-4 text-center text-letter">
       <img src="./art/done.webp" alt="" className="pop mx-auto h-[132px]" />
-      <h1 className="mt-1 text-[27px]">{ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      <h1 className="mt-1 text-[27px]">{ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
       <p className="mt-1 text-[15px]">{L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
       <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
         <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
@@ -458,13 +506,13 @@ function Placed({ order, L, open, onBill, onNew }) {
 
 function Progress({ status, L }) {
   if (status === 'cancelled') return <p className="mt-3 font-semibold text-bad">{L('Cancelled by the shop. Call them to know why.', 'दुकान ने रद्द किया। कारण जानने के लिए कॉल करें।')}</p>;
-  const at = { pending: 0, printed: 1, delivered: 2 }[status] ?? 0;
+  const at = { pending: 0, accepted: 1, printed: 2, delivered: 3 }[status] ?? 0;
   return (
-    <ol className="mt-3 grid grid-cols-3 gap-1.5">
-      {[L('Sent', 'भेजा'), L('Ready', 'तैयार'), L('Collected', 'ले लिया')].map((s, i) => (
+    <ol className="mt-3 grid grid-cols-4 gap-1.5">
+      {[L('Sent', 'भेजा'), L('Approved', 'मंज़ूर'), L('Ready', 'तैयार'), L('Collected', 'ले लिया')].map((s, i) => (
         <li key={s} aria-current={i === at ? 'step' : undefined}>
           <span className={`block h-2 rounded-full ${i <= at ? 'bg-violet' : 'bg-line'}`} />
-          <span className={`mt-1 block text-[15px] ${i === at ? 'font-bold' : 'text-soft'}`}>{s}</span>
+          <span className={`mt-1 block text-[13px] ${i === at ? 'font-bold' : 'text-soft'}`}>{s}</span>
         </li>
       ))}
     </ol>
@@ -482,24 +530,25 @@ function Shop({ L, me, count, onLogin, settings, open, theme, setTheme, lang, se
   return (
     <div>
       <div className="relative mx-4 h-[190px] overflow-hidden rounded-[32px] bg-c2 p-5 text-letter">
-        <h1 className="max-w-[7em] text-[26px]">{SHOP.name}</h1>
+        <h1 className="relative z-10 max-w-[7em] text-[26px]">{SHOP.name}</h1>
         <p className="mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium">{open ? L('Open now', 'अभी खुली है') : L('Closed now', 'अभी बंद है')}</p>
-        <img src="./art/shop.webp" alt="" className="absolute -bottom-3 -right-4 w-[190px]" />
+        <img src="./art/shop.webp" alt="" className="absolute -bottom-3 -end-6 w-[158px] min-[390px]:-end-4 min-[390px]:w-[176px]" />
       </div>
       <div className="space-y-3 px-4 py-1">
-        <button type="button" onClick={onLogin} className="panel flex w-full items-center gap-3.5 p-3.5 text-left">
+        <button type="button" onClick={onLogin} className="panel flex w-full items-center gap-3.5 p-3.5 text-start">
           <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-c1 text-[21px] font-semibold text-letter">{me ? me.name[0].toUpperCase() : <UserRound size={24} />}</span>
           <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{me ? me.name : L('Log in with your mobile', 'मोबाइल नंबर से लॉगिन करें')}</span>
             <span className="num text-[14px] text-soft">{me ? `${me.phone}, ${count} ${L(count === 1 ? 'order' : 'orders', 'ऑर्डर')}` : L('So you never type it again', 'ताकि बार-बार न लिखना पड़े')}</span></span>
-          <span className="pr-1 font-semibold underline underline-offset-4">{me ? L('Edit', 'बदलें') : L('Log in', 'लॉगिन')}</span>
+          <span className="pe-1 font-semibold underline underline-offset-4">{me ? L('Edit', 'बदलें') : L('Log in', 'लॉगिन')}</span>
         </button>
+        <ShareApp L={L} />
         <section className="panel p-4">
-          <p>{SHOP.addressFull}</p>
+          <p dir="ltr" className="text-start">{SHOP.addressFull}</p>
           <p className="num mt-1.5 text-soft">{L('Every day, 10:00 AM to 11:30 PM', 'रोज़, सुबह 10:00 से रात 11:30')}</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <a className="btn-main" href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer"><MapPin size={18} />{L('Directions', 'रास्ता')}</a>
             <a className="btn-line" href={buildWhatsAppUrl(SHOP.phones[0].raw, '')} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />WhatsApp</a>
-            {SHOP.phones.map((p) => <a key={p.raw} className="btn-line num px-2" href={`tel:${p.tel}`}><Phone size={16} />{p.display.replace('+91 ', '')}</a>)}
+            {SHOP.phones.map((p) => <a key={p.raw} className="btn-line num px-2" href={`tel:${p.tel}`}><Phone size={16} /><bdi dir="ltr">{p.display.replace('+91 ', '')}</bdi></a>)}
           </div>
         </section>
         {extras.length > 0 && (
@@ -511,7 +560,7 @@ function Shop({ L, me, count, onLogin, settings, open, theme, setTheme, lang, se
         <section className="panel space-y-4 p-4">
           <h2 className="text-xl">{L('Settings', 'सेटिंग')}</h2>
           <Segmented label={L('Theme', 'थीम')} value={theme} onChange={setTheme} options={[{ id: 'light', label: L('Light', 'लाइट') }, { id: 'dark', label: L('Dark', 'डार्क') }]} />
-          <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }]} />
+          <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
           {!isApp() && /Android/.test(navigator.userAgent) && <a className="btn-main w-full" href="./app/NajamPrint.apk" download>{L('Download the Android app', 'Android ऐप डाउनलोड करें')}</a>}
           {install && !/Android/.test(navigator.userAgent) && <button type="button" className="btn-main w-full" onClick={() => install.prompt()}>{L('Install app on this phone', 'इस फ़ोन में ऐप लगाएँ')}</button>}
         </section>

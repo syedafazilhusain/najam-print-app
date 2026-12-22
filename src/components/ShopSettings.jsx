@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { ownerChangePassword, saveSettings } from '../lib/supabase';
 import { Labelled, Segmented } from '../ui';
+import { PAPER_SIZES } from '../utils/pdfUtils';
 
+// These have their own card, picture or rule in the customer app, so they can be hidden but not removed.
+const BUILT_IN = PAPER_SIZES.map((s) => s.id);
 const clean = (v) => Math.max(0, Number(v) || 0);
 
 export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
@@ -52,10 +55,13 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
         <h2 className="mb-2 text-xl">Print rates</h2>
         {draft.paperSizes.map((s) => (
           <div key={s.id} className={`border-t border-line py-3 ${s.active === false ? 'opacity-55' : ''}`}>
-            <div className="flex items-center gap-1"><input className="field flex-1 font-semibold" aria-label="Paper name" value={s.label} onChange={(e) => edit('paperSizes', s.id, { label: e.target.value })} />{showHide('paperSizes', s)}{!['A4', 'A3', 'Passport-4x6'].includes(s.id) && bin('paperSizes', s)}</div>
+            <div className="flex items-center gap-1"><input className="field flex-1 font-semibold" aria-label="Paper name" value={s.label} onChange={(e) => edit('paperSizes', s.id, { label: e.target.value })} />{showHide('paperSizes', s)}{!BUILT_IN.includes(s.id) && bin('paperSizes', s)}</div>
             <div className="mt-2 grid grid-cols-3 gap-2">
-              <Labelled label={s.flatPerCopy ? 'Per set' : 'Black & white'}>{money(s.bwRate, (bwRate) => edit('paperSizes', s.id, { bwRate }), `${s.label} black and white rate`)}</Labelled>
-              {!s.bwOnly && !s.flatPerCopy && <><Labelled label="Colour text">{money(s.colorTextRate, (colorTextRate) => edit('paperSizes', s.id, { colorTextRate }), `${s.label} colour text rate`)}</Labelled>
+              {s.flatPerCopy || s.colorForced
+                ? <Labelled label={s.id === 'ID-card' ? 'Per card' : s.flatPerCopy ? 'Per set' : 'Per page'}>{money(s.bwRate, (v) => edit('paperSizes', s.id, { bwRate: v, colorTextRate: v, colorPhotoRate: v }), `${s.label} rate`)}</Labelled>
+                : <Labelled label="Black & white">{money(s.bwRate, (bwRate) => edit('paperSizes', s.id, { bwRate }), `${s.label} black and white rate`)}</Labelled>}
+              {s.oneColour && <Labelled label="Colour">{money(s.colorPhotoRate, (v) => edit('paperSizes', s.id, { colorTextRate: v, colorPhotoRate: v }), `${s.label} colour rate`)}</Labelled>}
+              {!s.bwOnly && !s.flatPerCopy && !s.oneColour && !s.colorForced && <><Labelled label="Colour text">{money(s.colorTextRate, (colorTextRate) => edit('paperSizes', s.id, { colorTextRate }), `${s.label} colour text rate`)}</Labelled>
                 <Labelled label="Colour photo">{money(s.colorPhotoRate, (colorPhotoRate) => edit('paperSizes', s.id, { colorPhotoRate }), `${s.label} colour photo rate`)}</Labelled></>}
             </div>
           </div>

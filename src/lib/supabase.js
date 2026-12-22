@@ -76,7 +76,7 @@ export async function fetchCustomers() {
 
 /* ---------- files ---------- */
 
-const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg' };
 
 export async function uploadOrderFile(uid, code, file) {
   const safe = (file.name || 'file').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
@@ -99,13 +99,13 @@ export async function getSignedDownloadUrl(role, storagePath, downloadName) {
 
 // Removes the documents of finished orders. The order and its amount stay for the accounts.
 export async function removeOrderFiles(order) {
-  const paths = order.items.map((i) => i.storagePath).filter(Boolean);
+  const paths = [...order.items.map((i) => i.storagePath), order.voicePath].filter(Boolean);
   if (!paths.length) return true;
   const { error } = await db('owner').storage.from(BUCKET).remove(paths);
   if (error) return false;
   const items = order.items.map(({ storagePath, ...rest }) => ({ ...rest, fileDeleted: true }));
-  // Notes go too: they can hold a PDF password.
-  const res = await db('owner').from('print_orders').update({ items, notes: '' }).eq('id', order.id);
+  // Notes and voice go too: they can hold a PDF password.
+  const res = await db('owner').from('print_orders').update({ items, notes: '', ...(order.voicePath && { voice_path: null }) }).eq('id', order.id);
   return !res.error;
 }
 
@@ -119,6 +119,7 @@ export function mapRowToOrder(row) {
     customerName: row.customer_name || 'Customer',
     customerPhone: row.customer_phone || '',
     notes: row.notes || '',
+    voicePath: row.voice_path || null,
     status: row.status || 'pending',
     totalAmount: Number(row.total_amount) || 0,
     totalSavings: Number(row.total_savings) || 0,
@@ -146,6 +147,7 @@ export async function createOrder(uid, order) {
       total_sheets: order.totalSheets,
       sent_to_phone: '',
       items: order.items,
+      ...(order.voicePath && { voice_path: order.voicePath }),
     })
     .select()
     .single();

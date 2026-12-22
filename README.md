@@ -23,7 +23,7 @@ Step 1 se 3 pehle, push baad me. Ulta kiya to customer order nahi bhej payenge.
 
 - **Rate, offer, dukaan open/closed:** counter app ki Settings se. Turant sabko dikhta hai.
 - **Code ya design:** `main` par push karo. 2-3 minute me website live, aur website, APK sab usi se chalte hain. Khuli app me "App update available" aata hai, band app agli baar khulte hi nayi hoti hai.
-- **Icon ya Android shell badla ho tabhi nayi APK:** `tools/apk-version.txt` me number badhao, `tools/build-apk.sh` chalao, push karo. App me "New app version is out" aur Download button aa jayega.
+- **Icon ya Android shell badla ho tabhi nayi APK:** `tools/apk-version.json` me us app ka number badhao, `tools/build-apk.sh customer` (ya `counter`) chalao, push karo. App me "New app version is out" aur Download button aa jayega.
 
 APK hamesha usi `najam-release.jks` se sign honi chahiye. Ye file repo me kabhi mat daalna.
 

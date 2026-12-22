@@ -25,7 +25,7 @@ export default function App() {
     window.addEventListener('hashchange', go);
     // version.json is written by every build. A different build id means a newer app is live.
     const check = () => fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' }).then((r) => r.json()).then((v) => {
-      if (isApp() && v.apk > appVersion()) setUpdate('apk');
+      if (isApp() && v.apk?.[screenNow()] > appVersion()) setUpdate('apk');
       else setUpdate(v.build && v.build !== __BUILD__ ? 'web' : false);
     }).catch(() => {});
     check();

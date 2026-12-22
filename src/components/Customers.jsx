@@ -7,7 +7,7 @@ import { Modal } from '../ui';
 import { formatDateTime, formatINR } from '../utils/pdfUtils';
 import { describeItem } from './BillModal';
 
-const STATUS = { pending: 'New', printed: 'Ready', delivered: 'Collected', cancelled: 'Cancelled' };
+const STATUS = { pending: 'New', accepted: 'Printing', printed: 'Ready', delivered: 'Collected', cancelled: 'Cancelled' };
 const COLOURS = ['bg-c1', 'bg-c2', 'bg-c3', 'bg-c4', 'bg-c5', 'bg-c6'];
 
 // One person = one mobile number, even if they use two phones or changed their name.

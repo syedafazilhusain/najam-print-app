@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 
 // Every build gets its own id, so phones notice each update without anyone editing a version number.
 const build = new Date().toISOString();
-const apk = Number(readFileSync('./tools/apk-version.txt', 'utf8'));
+const apk = JSON.parse(readFileSync('./tools/apk-version.json', 'utf8'));
 
 export default defineConfig({
   base: './',

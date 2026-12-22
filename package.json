@@ -14,6 +14,7 @@
     "@capacitor/android": "9.2.0",
     "@capacitor/cli": "9.2.0",
     "@capacitor/core": "9.2.0",
+    "@fontsource/noto-nastaliq-urdu": "^5.3.1",
     "@fontsource/poppins": "^5.3.1",
     "@supabase/supabase-js": "2.121.0",
     "lucide-react": "^0.469.0",

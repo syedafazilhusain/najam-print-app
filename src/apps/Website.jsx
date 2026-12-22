@@ -45,6 +45,8 @@ export default function Website() {
                 <a key={r.key} href={APP} className={`relative h-[208px] overflow-hidden rounded-[28px] p-4 text-letter md:h-[260px] md:rounded-[34px] md:p-6 ${bg}`}>
                   <span className="block max-w-[9em] text-[17px] font-semibold leading-tight md:text-[21px]">{r.name}</span>
                   <span className="num mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium md:text-[16px]"><b className="font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span>
+                  {r.rate2 != null && <span className="num ml-1 mt-1 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium md:text-[16px]"><b className="font-semibold">₹{formatINR(r.rate2)}</b> {r.unit2}</span>}
+                  {r.hint && <span className="mt-1.5 block text-[14px] leading-tight">{r.hint}</span>}
                   <img src={`./art/${art}.webp`} alt="" loading="lazy" className="absolute -bottom-3 -right-2 w-[122px] md:w-[178px]" />
                 </a>
               );

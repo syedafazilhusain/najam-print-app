@@ -26,6 +26,32 @@ export function playChime(type = 'new') {
   }
 }
 
+// A loud two-tone bell for the shop counter. The limiter keeps it clean at full volume.
+export function ringLoud() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = ringLoud.ctx || (ringLoud.ctx = new Ctx());
+    ctx.resume();
+    const out = ctx.createDynamicsCompressor();
+    out.threshold.value = -8;
+    out.connect(ctx.destination);
+    [0, 0.42, 1.1, 1.52].forEach((at, i) => [1, 2, 3.01].forEach((h, k) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = ctx.currentTime + at;
+      osc.type = k ? 'sine' : 'triangle';
+      osc.frequency.value = (i % 2 ? 784 : 1047) * h;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime([0.8, 0.45, 0.25][k], t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.8);
+    }));
+  } catch { /* no sound before the first tap on some browsers */ }
+}
+
 export function triggerVibration() {
   try {
     if (typeof navigator !== 'undefined' && navigator.vibrate) {

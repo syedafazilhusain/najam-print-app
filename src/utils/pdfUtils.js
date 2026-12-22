@@ -37,6 +37,13 @@ export const PAPER_SIZES = [
     colorForced: 'color-photo',
     verified: true,
   },
+  // flatPerCopy: one price whatever the page count. oneColour: a single colour price.
+  // colorForced: no black & white. oneSide: cannot be printed on the back.
+  { id: 'ID-card', label: 'ID card with lamination', bwRate: 30, colorTextRate: 30, colorPhotoRate: 30, flatPerCopy: true, colorForced: 'color-photo' },
+  { id: 'Sticker-A4', label: 'Sticker sheet A4', bwRate: 10, colorTextRate: 20, colorPhotoRate: 20, oneColour: true, oneSide: true },
+  { id: 'Glossy-A4', label: 'Glossy photo paper A4', bwRate: 20, colorTextRate: 20, colorPhotoRate: 20, colorForced: 'color-photo', oneSide: true },
+  { id: 'Bond-A4', label: 'Bond paper A4', bwRate: 5, colorTextRate: 10, colorPhotoRate: 10, oneColour: true },
+  { id: 'A5', label: 'A5', bwRate: 1, colorTextRate: 5, colorPhotoRate: 5, oneColour: true },
 ];
 
 export const COLOR_MODES = [
@@ -159,7 +166,8 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0, liveSettings = 
   let bulkOfferApplied = false;
 
   if (sizeObj.flatPerCopy) {
-    baseRate = Number(sizeObj.bwRate) || 0;
+    // The back of an ID card goes on the same card, so only the front is charged.
+    baseRate = item.freeBack ? 0 : Number(sizeObj.bwRate) || 0;
     unitRate = baseRate;
   } else if (effectiveMode === 'color-photo') {
     baseRate = Number(sizeObj.colorPhotoRate ?? sizeObj.bwRate) || 0;
@@ -188,7 +196,7 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0, liveSettings = 
 
   return {
     effectiveMode,
-    modeLabel: COLOR_MODES.find((m) => m.id === effectiveMode)?.short || 'B&W',
+    modeLabel: effectiveMode !== 'bw' && (sizeObj.oneColour || sizeObj.colorForced) ? 'Colour' : COLOR_MODES.find((m) => m.id === effectiveMode)?.short || 'B&W',
     baseRate,
     unitRate,
     bulkOfferApplied,
@@ -297,7 +305,9 @@ export function buildOrderWhatsAppMessage(order) {
   const lines = (order.items || [])
     .map((item, idx) => {
       const calc = item.calc;
-      const sideText = calc.flatPerCopy
+      const sideText = item.paperSize === 'ID-card'
+        ? (item.idSide === 'back' ? 'Back side' : item.idSide === 'front' ? 'Front side' : 'Card')
+        : calc.flatPerCopy
         ? '8 copies / 4x6 sheet'
         : item.sides === 'double'
         ? 'Both Sides'
@@ -308,9 +318,9 @@ export function buildOrderWhatsAppMessage(order) {
           ? ` + ${calc.lamLabel} (Rs. ${formatINR(calc.lamCost)})`
           : '';
       const countLabel = calc.flatPerCopy
-        ? `${calc.copies} sheet(s) x Rs. ${formatINR(calc.unitRate)}`
+        ? `${calc.copies} x Rs. ${formatINR(calc.unitRate)}`
         : `${calc.pages}p x ${calc.copies} (${calc.totalSheets} sheet${calc.totalSheets > 1 ? 's' : ''}) x Rs. ${formatINR(calc.unitRate)}`;
-      return `${idx + 1}. *${item.fileName}*\n   ${item.paperSize} | ${calc.modeLabel}${offerTag} | ${sideText}\n   ${countLabel}${lamText}\n   Subtotal: *Rs. ${formatINR(calc.lineTotal)}*`;
+      return `${idx + 1}. *${item.fileName}*\n   ${item.sizeLabel || item.paperSize} | ${calc.modeLabel}${offerTag} | ${sideText}\n   ${countLabel}${lamText}\n   Subtotal: *Rs. ${formatINR(calc.lineTotal)}*`;
     })
     .join('\n\n');
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
 import { saveCustomer } from '../lib/supabase';
 import { Labelled } from '../ui';
+import { LANGS } from './LangPicker';
 
 const ME = 'najam_me';
 export const loadMe = () => {
@@ -43,15 +44,17 @@ export default function Login({ L, me, mode, lang, setLang, onSaved, onClose }) 
   return (
     <div role="dialog" aria-modal="true" aria-label={L('Mobile login', 'मोबाइल लॉगिन')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page">
       <form onSubmit={save} noValidate className="mx-auto flex min-h-full max-w-lg flex-col p-4">
-        <div className="relative flex h-[220px] shrink-0 items-end justify-center rounded-[34px] bg-board pb-3">
-          <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="absolute right-3 top-3 min-h-[44px] rounded-full bg-white/60 px-4 font-semibold text-letter">{lang === 'en' ? 'हिंदी' : 'English'}</button>
-          <img src="./art/shop.webp" alt="" className="pop h-[196px]" />
+        <div className="relative flex h-[236px] shrink-0 items-end justify-center rounded-[34px] bg-board pb-3">
+          <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
+            {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-letter text-white' : 'bg-white/60 text-letter'}`}>{l.label}</button>)}
+          </div>
+          <img src="./art/shop.webp" alt="" className="pop h-[160px]" />
         </div>
         <h1 className="mt-6 text-[28px]">{edit ? L('Your details', 'आपकी जानकारी') : L('Log in with your mobile', 'मोबाइल नंबर से लॉगिन करें')}</h1>
         <p className="mt-1 text-soft">{edit ? L('Used for your next orders.', 'अगले ऑर्डर में यही इस्तेमाल होगा।') : L('Only once. We will not ask again on this phone.', 'सिर्फ़ एक बार। इस फ़ोन पर दोबारा नहीं पूछेंगे।')}</p>
         <div className="mt-6 space-y-4">
           <Labelled label={L('Mobile number', 'मोबाइल नंबर')} error={errs.phone}>
-            <span className="flex gap-2"><span className="num flex min-h-[50px] items-center rounded-2xl bg-tint px-4 text-[18px] font-semibold">+91</span>
+            <span dir="ltr" className="flex gap-2"><span className="num flex min-h-[50px] items-center rounded-2xl bg-tint px-4 text-[18px] font-semibold">+91</span>
               <input className="field num text-[18px] font-semibold tracking-wide" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => { setPhone(e.target.value); setErrs((x) => ({ ...x, phone: '' })); }} /></span>
           </Labelled>
           <Labelled label={L('Your name', 'आपका नाम')} error={errs.name}>
@@ -62,7 +65,7 @@ export default function Login({ L, me, mode, lang, setLang, onSaved, onClose }) 
         {errs.save && <p role="alert" className="mt-4 text-bad">{errs.save}</p>}
         <div className="safe-b mt-auto space-y-1 pt-6">
           <button type="submit" disabled={busy} className="btn-main min-h-[58px] w-full text-[17px]">{busy && <Loader2 size={20} className="animate-spin" />}{edit ? L('Save', 'सेव करें') : L('Continue', 'आगे बढ़ें')}</button>
-          <button type="button" onClick={onClose} disabled={busy} className="btn w-full text-soft">{mode === 'welcome' ? L('Later', 'बाद में') : L('Back', 'वापस')}</button>
+          <button type="button" onClick={onClose} disabled={busy} className="btn w-full text-soft">{mode === 'welcome' ? L('Later', 'बाद में') : L('Go back', 'वापस')}</button>
         </div>
       </form>
     </div>

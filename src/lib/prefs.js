@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { barStyle } from './native';
+import UR from './urdu';
 
 const read = (k, d) => {
   try { return localStorage.getItem(k) || d; } catch { return d; }
@@ -18,12 +19,19 @@ export function useTheme() {
   return [theme, setTheme];
 }
 
-// L('English', 'हिंदी') returns the text in the chosen language.
+// Keeps the ₹ on the left of its number inside right-to-left text.
+const rupees = (s) => s.replace(/₹[\d.,]*\d/g, '\u2066$&\u2069');
+
+// L('English', 'हिंदी') returns the text in the chosen language. Urdu comes from urdu.js,
+// or from a third text when the sentence has a number or name in it.
 export function useLang() {
   const [lang, setLang] = useState(() => read('najam_lang', 'en'));
   useEffect(() => {
-    document.documentElement.lang = lang;
+    const page = document.documentElement;
+    page.lang = lang;
+    page.dir = lang === 'ur' ? 'rtl' : 'ltr';
     write('najam_lang', lang);
+    return () => { page.lang = 'en'; page.dir = 'ltr'; }; // the counter app is always English
   }, [lang]);
-  return [lang, setLang, (en, hi) => (lang === 'hi' ? hi : en)];
+  return [lang, setLang, (en, hi, ur) => (lang === 'hi' ? hi : lang === 'ur' ? rupees(ur || UR[en] || en) : en)];
 }

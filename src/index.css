@@ -2,6 +2,8 @@
 @import '@fontsource/poppins/500.css';
 @import '@fontsource/poppins/600.css';
 @import '@fontsource/poppins/700.css';
+@import '@fontsource/noto-nastaliq-urdu/arabic-400.css';
+@import '@fontsource/noto-nastaliq-urdu/arabic-600.css';
 
 @tailwind base;
 @tailwind components;
@@ -48,6 +50,13 @@
   -webkit-mask: radial-gradient(circle 13px at 0 var(--cut, 62%), #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% var(--cut, 62%), #0000 98%, #000) right / 51% 100% no-repeat;
   mask: radial-gradient(circle 13px at 0 var(--cut, 62%), #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% var(--cut, 62%), #0000 98%, #000) right / 51% 100% no-repeat;
 }
+
+/* Urdu: the letters hang diagonally, so lines need more height and letters must stay joined. */
+[lang=ur], [lang=ur] body { font-family: Poppins, 'Noto Nastaliq Urdu', serif; line-height: 1.95; }
+[lang=ur] .truncate { padding-block: .2em; }
+[lang=ur] button[role=radio].flex-1 { padding-block: 9px 3px; }
+[lang=ur] * { letter-spacing: 0 !important; }
+[lang=ur] :is(h1, h2, h3, .leading-tight, .leading-snug) { line-height: 1.95; }
 
 .dark .shadow-soft, .dark .panel { box-shadow: none; }
 

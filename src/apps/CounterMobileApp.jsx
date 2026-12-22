@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Bell, BellOff, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import { BarChart3, Bell, BellOff, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
+import Incoming from '../components/Incoming';
 import Customers from '../components/Customers';
 import Reports from '../components/Reports';
+import { VoicePlayer } from '../components/Voice';
+import ShareApp from '../components/ShareApp';
 import ShopSettings from '../components/ShopSettings';
 import { useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
+import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
 import { fetchOrders, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeOrders, subscribeSettings, updateOrderStatus } from '../lib/supabase';
 import { Dock, Labelled, Toast, TopBar, roundBtn } from '../ui';
-import { playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
+import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
 
 const DAY = 86400000;
@@ -28,7 +32,7 @@ export default function CounterMobileApp() {
   };
   useEffect(() => { check(); }, []);
 
-  if (auth === 'in') return <Desk theme={theme} setTheme={setTheme} onLogout={async () => { await ownerLogout(); setAuth('out'); }} />;
+  if (auth === 'in') return <Desk theme={theme} setTheme={setTheme} onLogout={async () => { await stopAlerts('owner'); await ownerLogout(); setAuth('out'); }} />;
   return (
     <div className="min-h-[100dvh] bg-page">
       <div className="safe-t mx-auto max-w-md p-5">
@@ -69,6 +73,7 @@ function Login({ onIn }) {
 
 const COLUMNS = [
   { id: 'pending', name: 'New', bg: 'bg-c1', art: 'printer', empty: 'No new orders. They show up here by themselves, with a sound.' },
+  { id: 'accepted', name: 'To print', bg: 'bg-c3', art: 'bw', empty: 'Approved orders wait here till you print them.' },
   { id: 'printed', name: 'Ready', bg: 'bg-c2', art: 'color', empty: 'Nothing waiting for pickup.' },
   { id: 'delivered', name: 'Done today', bg: 'bg-c5', art: 'done', empty: 'No pickups yet today.' },
 ];
@@ -87,9 +92,9 @@ function Desk({ theme, setTheme, onLogout }) {
   const [bill, setBill] = useState(null);
   const [preview, setPreview] = useState(null);
   const [, tick] = useState(0);
-  const soundOn = useRef(sound);
-  soundOn.current = sound;
-  const seen = useRef(new Set());
+  const seen = useRef(null); // order ids already announced; null until the first load
+  const [later, setLater] = useState([]); // orders put off with "Decide later"
+  const [alerts, setAlerts] = useState(() => alertState());
 
   const say = (m, ms = 6000) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), ms); };
   const put = (row) => setOrders((l) => (l.some((o) => o.id === row.id) ? l.map((o) => (o.id === row.id ? row : o)) : [row, ...l]));
@@ -98,9 +103,10 @@ function Desk({ theme, setTheme, onLogout }) {
     setLoading(true);
     try {
       const list = await fetchOrders('owner');
-      const fresh = seen.current.size ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
+      const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
+      seen.current ||= new Set();
       list.forEach((o) => seen.current.add(o.id));
-      if (fresh.length) { if (soundOn.current) { playChime('new'); triggerVibration(); } say(`New order ${fresh[0].code} from ${fresh[0].customerName}`); }
+      if (fresh.length) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
       setOrders(list);
       // Customers' documents are not kept: cleared a day after pickup or for cancelled orders.
       const old = list.filter((o) => o.items.some((i) => i.storagePath) && (
@@ -117,15 +123,15 @@ function Desk({ theme, setTheme, onLogout }) {
     const offSettings = subscribeSettings('owner', (s) => setSettings(mergeSettings(s)));
     const off = subscribeOrders('owner', (row, type) => {
       put(row);
-      if (type === 'INSERT' && !seen.current.has(row.id)) {
-        seen.current.add(row.id);
-        if (soundOn.current) { playChime('new'); triggerVibration(); }
-        sendDeviceNotification(`New order ${row.code}`, `${row.customerName}, ₹${formatINR(row.totalAmount)}`, row.code);
+      if (type === 'INSERT' && !seen.current?.has(row.id)) {
+        seen.current?.add(row.id);
+        if (!canWatch()) sendDeviceNotification(`New order ${row.code}`, `${row.customerName}, ₹${formatINR(row.totalAmount)}`, row.code);
         say(`New order ${row.code} from ${row.customerName}`);
       }
     }, setLive);
-    const wake = () => document.visibilityState === 'visible' && load();
+    const wake = () => { if (document.visibilityState === 'visible') { load(); setAlerts(alertState()); } };
     document.addEventListener('visibilitychange', wake);
+    startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`));
     const timer = setInterval(() => tick((n) => n + 1), 30000);
     return () => { off(); offSettings(); document.removeEventListener('visibilitychange', wake); clearInterval(timer); };
   }, []);
@@ -140,6 +146,7 @@ function Desk({ theme, setTheme, onLogout }) {
   const move = async (order, status) => {
     put({ ...order, status, deliveredAt: status === 'delivered' ? new Date().toISOString() : null });
     setUndo(null);
+    clearAlert(order.id);
     try {
       put(await updateOrderStatus(order.id, status));
       setUndo({ order, status });
@@ -159,12 +166,14 @@ function Desk({ theme, setTheme, onLogout }) {
     const today = new Date().toDateString();
     return {
       pending: orders.filter((o) => o.status === 'pending').reverse(), // oldest first
+      accepted: orders.filter((o) => o.status === 'accepted').reverse(),
       printed: orders.filter((o) => o.status === 'printed').reverse(),
       delivered: orders.filter((o) => o.status === 'delivered' && new Date(o.deliveredAt).toDateString() === today),
     };
   }, [orders]);
   useEffect(() => { document.title = `${lists.pending.length ? `(${lists.pending.length}) ` : ''}Najam counter`; }, [lists.pending.length]);
 
+  const asking = lists.pending.filter((o) => !later.includes(o.id));
   const query = q.trim().toLowerCase();
   const found = query ? orders.filter((o) => `${o.code} ${o.customerName} ${o.customerPhone}`.toLowerCase().includes(query)).slice(0, 30) : null;
   const card = (o) => <Ticket key={o.id} order={o} warn={Boolean(found)} move={move} onBill={setBill} onPreview={setPreview} onDownload={download} />;
@@ -189,6 +198,12 @@ function Desk({ theme, setTheme, onLogout }) {
         </div>
       </header>
 
+      {alerts && (!alerts.on || !alerts.notify || !alerts.battery) && (
+        <div className="mx-4 mb-2 flex items-center gap-3 rounded-[22px] bg-bad p-3 pl-4 text-paper lg:mx-5">
+          <p className="flex-1 text-[15px] font-semibold leading-snug">{!alerts.notify ? 'Notifications are off. New orders will not ring.' : !alerts.battery ? 'Phone may stop order alerts to save battery.' : 'Order alerts are not running.'}</p>
+          <button type="button" className="btn min-h-[44px] bg-paper px-4 text-ink" onClick={() => { if (alerts.notify && alerts.battery) startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`)); else fixAlerts(); }}>Turn on</button>
+        </div>
+      )}
       <main className="px-4 py-2 lg:p-5">
         {tab === 'orders' && (found ? (
           <section>
@@ -197,14 +212,14 @@ function Desk({ theme, setTheme, onLogout }) {
           </section>
         ) : (
           <>
-            <div role="tablist" className="mb-4 grid grid-cols-3 gap-2.5 lg:hidden">
+            <div role="tablist" className="mb-4 grid grid-cols-4 gap-2 lg:hidden">
               {COLUMNS.map((c) => (
-                <button key={c.id} type="button" role="tab" aria-selected={col === c.id} onClick={() => setCol(c.id)} className={`num h-[92px] rounded-[24px] p-3.5 text-left text-letter transition ${c.bg} ${col === c.id ? 'ring-[3px] ring-ink ring-offset-2 ring-offset-page' : 'opacity-75'}`}>
-                  <span className="block text-[14px] font-medium">{c.name === 'Done today' ? 'Done' : c.name}</span><span className="text-[30px] font-semibold leading-tight">{lists[c.id].length}</span>
+                <button key={c.id} type="button" role="tab" aria-selected={col === c.id} onClick={() => setCol(c.id)} className={`num h-[92px] rounded-[22px] p-3 text-left text-letter transition ${c.bg} ${col === c.id ? 'ring-[3px] ring-ink ring-offset-2 ring-offset-page' : 'opacity-75'}`}>
+                  <span className="block whitespace-nowrap text-[13px] font-medium">{c.name === 'Done today' ? 'Done' : c.name}</span><span className="text-[30px] font-semibold leading-tight">{lists[c.id].length}</span>
                 </button>
               ))}
             </div>
-            <div className="grid items-start gap-4 lg:grid-cols-3">
+            <div className="grid items-start gap-4 lg:grid-cols-4">
               {COLUMNS.map((c) => (
                 <section key={c.id} className={`${col === c.id ? '' : 'hidden'} lg:block`}>
                   <h2 className={`num relative mb-3 hidden h-[104px] flex-col justify-between overflow-hidden rounded-[28px] p-4 text-letter lg:flex ${c.bg}`}><span className="text-[16px] font-medium">{c.name}</span><span className="text-[34px] leading-none">{lists[c.id].length}</span><img src={`./art/${c.art}.webp`} alt="" className="absolute -bottom-3 -right-1 h-[108px]" /></h2>
@@ -218,6 +233,9 @@ function Desk({ theme, setTheme, onLogout }) {
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
+            <div className="mx-auto mb-4 max-w-3xl space-y-3"><ShareApp counter />
+              {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
+            </div>
             <ShopSettings settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
             <button type="button" className="btn-line mx-auto mt-4 flex w-full max-w-3xl" onClick={onLogout}><LogOut size={18} />Log out of this device</button>
           </>
@@ -226,19 +244,23 @@ function Desk({ theme, setTheme, onLogout }) {
 
       {undo && tab === 'orders' && (
         <div className="rise fixed inset-x-3 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between rounded-full bg-letter py-1 pl-5 pr-1 text-white ring-1 ring-white/20 lg:bottom-6">
-          <span><b className="num">{undo.order.code}</b> {{ printed: 'is ready', delivered: 'is paid and done', cancelled: 'is cancelled', pending: 'is back in New' }[undo.status]}</span>
+          <span><b className="num">{undo.order.code}</b> {{ accepted: 'is approved', printed: 'is ready', delivered: 'is paid and done', cancelled: 'is rejected', pending: 'is back in New' }[undo.status]}</span>
           <button type="button" className="btn text-mango" onClick={() => { move({ ...undo.order, status: undo.status }, undo.order.status); }}>Undo</button>
         </div>
       )}
       <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg bg-gradient-to-t from-page from-55% to-transparent pt-3 lg:hidden">
         <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : 0])} />
       </div>
+      {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
       {preview && <FilePreviewEditorModal file={preview} ownerMode onClose={() => setPreview(null)} />}
     </div>
   );
 }
 const TABS = [['orders', 'Orders', Inbox], ['customers', 'Customers', UsersRound], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
+
+// The pickup time travels inside the note as [Pickup: ...].
+const split = (notes) => ({ pickup: notes.match(/\[Pickup: ([^\]]+)\]/)?.[1], note: notes.replace(/\[Pickup:[^\]]+\]/, '').replace(/^\s*·\s*/, '').trim() });
 
 function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
@@ -249,8 +271,7 @@ function ago(iso) {
 
 function Ticket({ order: o, warn, move, onBill, onPreview, onDownload }) {
   const [sure, setSure] = useState(false);
-  const pickup = o.notes.match(/\[Pickup: ([^\]]+)\]/)?.[1];
-  const note = o.notes.replace(/\[Pickup:[^\]]+\]/, '').replace(/^\s*·\s*/, '').trim();
+  const { pickup, note } = split(o.notes);
   const used = getCodeExpiryStatus(o).used;
   return (
     <article className="panel overflow-hidden">
@@ -266,7 +287,8 @@ function Ticket({ order: o, warn, move, onBill, onPreview, onDownload }) {
       {used && warn && <p className="mx-3 mt-3 rounded-2xl bg-bad px-3 py-2 font-semibold text-paper">Already collected {formatDateTime(o.deliveredAt)}. Do not give again.</p>}
       {o.status === 'cancelled' && <p className="mt-3 px-4 font-semibold text-bad">Cancelled</p>}
       {pickup && !used && <p className="num mx-3 mt-3 rounded-2xl bg-tint px-3 py-2 font-semibold">Coming {pickup}</p>}
-      {note && <p className="mx-3 mt-2 break-words rounded-2xl bg-c4/50 px-3 py-2">{note}</p>}
+      {note && <p className="mx-3 mt-2 break-words rounded-2xl bg-c4/50 px-3 py-2" dir="auto">{note}</p>}
+      {o.voicePath && <div className="mx-3 mt-2"><VoicePlayer path={o.voicePath} label="Voice note from the customer" getUrl={() => getSignedDownloadUrl('owner', o.voicePath)} /></div>}
       <ul className="mt-3 border-t border-line">
         {o.items.map((it) => (
           <li key={it.id} className="flex items-center gap-1 border-b border-line py-2 pl-4 pr-2">
@@ -284,12 +306,14 @@ function Ticket({ order: o, warn, move, onBill, onPreview, onDownload }) {
         <div className="p-3"><p className="mb-2 font-semibold">Cancel {o.code}? The customer will see it as cancelled.</p>
           <div className="flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setSure(false); move(o, 'cancelled'); }}>Cancel order</button><button type="button" className="btn-line flex-1" onClick={() => setSure(false)}>Keep it</button></div></div>
       ) : (
-        <div className="flex gap-2 p-3">
-          {o.status === 'pending' && <button type="button" className="btn-main flex-1 text-[17px]" onClick={() => move(o, 'printed')}>Printed</button>}
+        <div className="flex gap-1.5 p-3">
+          {o.status === 'pending' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'accepted')}><Check size={19} />Approve</button>}
+          {o.status === 'accepted' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'printed')}>Printed</button>}
+          {o.status === 'cancelled' && Date.now() - new Date(o.createdAt) < DAY && <button type="button" className="btn-line flex-1" onClick={() => move(o, 'accepted')}>Bring back</button>}
           {o.status === 'printed' && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>Take ₹{formatINR(o.totalAmount)}</button>}
           {o.customerPhone && <a className="btn-line px-3.5" href={`tel:${o.customerPhone}`} aria-label={`Call ${o.customerName}`}><Phone size={18} /></a>}
           <button type="button" className={`btn-line px-3.5 ${used || o.status === 'cancelled' ? 'flex-1' : ''}`} onClick={() => onBill(o)} aria-label="Bill"><ReceiptText size={18} />{(used || o.status === 'cancelled') && 'Bill'}</button>
-          {(o.status === 'pending' || o.status === 'printed') && <button type="button" className="btn-line px-3.5" onClick={() => setSure(true)} aria-label={`Cancel ${o.code}`}><X size={18} /></button>}
+          {['pending', 'accepted', 'printed'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => setSure(true)} aria-label={`Cancel ${o.code}`}><X size={18} /></button>}
         </div>
       )}
     </article>

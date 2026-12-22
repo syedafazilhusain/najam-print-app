@@ -39,8 +39,9 @@ export function Dock({ tabs, active, onChange, className = '' }) {
 
 export const LOOK = {
   bw: ['bg-c1', 'bw'], 'color-text': ['bg-c2', 'color'], 'color-photo': ['bg-c3', 'photo'], a3: ['bg-c4', 'a3'], passport: ['bg-c5', 'passport'],
+  'ID-card': ['bg-c4', 'idcard'], 'Sticker-A4': ['bg-c2', 'sticker'], 'Glossy-A4': ['bg-c6', 'glossy'], 'Bond-A4': ['bg-c5', 'bond'], A5: ['bg-c1', 'a5'],
 };
-export const lookOf = (size, mode) => LOOK[size === 'Passport-4x6' ? 'passport' : size === 'A3' ? 'a3' : mode] || LOOK.bw;
+export const lookOf = (size, mode) => LOOK[size] || LOOK[size === 'Passport-4x6' ? 'passport' : size === 'A3' ? 'a3' : mode] || LOOK.bw;
 
 export function Segmented({ value, onChange, options, label }) {
   return (
@@ -61,7 +62,7 @@ export function Stepper({ value, onChange, label, max = 999 }) {
   const n = parseInt(value, 10) || 0;
   const step = 'flex h-11 w-11 shrink-0 items-center justify-center text-ink disabled:opacity-30';
   return (
-    <div className="flex items-center rounded-2xl border border-line bg-paper">
+    <div dir="ltr" className="flex items-center rounded-2xl border border-line bg-paper">
       <button type="button" className={step} disabled={n <= 1} onClick={() => onChange(n - 1)} aria-label={`${label}: less`}><Minus size={18} /></button>
       <input inputMode="numeric" aria-label={label} value={value} onFocus={(e) => e.target.select()}
         onChange={(e) => { const d = e.target.value.replace(/\D/g, ''); onChange(d === '' ? '' : Math.min(max, +d)); }}
@@ -77,12 +78,13 @@ export function SheetPreview({ item, size = 104 }) {
   const passport = item.paperSize === 'Passport-4x6';
   const mono = item.calc?.effectiveMode === 'bw';
   const a3 = item.paperSize === 'A3';
-  const w = a3 ? size : size * 0.84;
-  const h = passport ? w * 0.68 : w * 1.41;
+  const card = item.paperSize === 'ID-card';
+  const w = card ? size * 1.35 : a3 ? size : size * (item.paperSize === 'A5' ? 0.66 : 0.84);
+  const h = card ? w * 0.63 : passport ? w * 0.68 : w * 1.41;
   const behind = Math.min(3, (parseInt(item.copies, 10) || 1) - 1);
   const pic = item.thumb && { filter: mono ? 'grayscale(1) contrast(1.1)' : 'none' };
   return (
-    <div className="relative shrink-0" style={{ width: size + 10, height: h + 12 }} aria-hidden="true">
+    <div className="relative shrink-0" style={{ width: Math.max(size, w) + 10, height: h + 12 }} aria-hidden="true">
       {Array.from({ length: behind }, (_, i) => (
         <div key={i} className="absolute rounded-md border border-letter/10 bg-white transition-all" style={{ width: w, height: h, left: (behind - i) * 4, top: (behind - i) * 4 }} />
       ))}
@@ -101,7 +103,7 @@ export function SheetPreview({ item, size = 104 }) {
             {[90, 70, 95, 85, 60, 92, 75].map((x, i) => <div key={i} className="h-[4px]" style={{ width: `${x}%`, background: mono ? '#9aa3b5' : 'rgb(var(--board))' }} />)}
           </div>
         )}
-        {item.sides === 'double' && !passport && (
+        {item.sides === 'double' && !passport && !card && (
           <div className="absolute bottom-0 right-0 h-6 w-6 bg-gradient-to-tl from-letter/25 from-50% to-[#d9d4ec] to-50%" />
         )}
       </div>
@@ -126,7 +128,7 @@ export function Modal({ title, onClose, children, footer }) {
       <div className="no-print absolute inset-0 bg-[#15132B]/60" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
         className="rise relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-paper outline-none sm:rounded-[28px]">
-        <div className="no-print flex items-center justify-between border-b border-line py-2 pl-5 pr-2">
+        <div className="no-print flex items-center justify-between border-b border-line py-2 pe-2 ps-5">
           <h2 className="text-xl">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center"><X size={22} /></button>
         </div>
@@ -137,13 +139,15 @@ export function Modal({ title, onClose, children, footer }) {
   );
 }
 
-export function Labelled({ label, hint, error, children }) {
+// group: several buttons inside, so a tap on the words must not press the first one.
+export function Labelled({ label, hint, error, group, children }) {
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className="block">
+    <Tag className="block">
       <span className="mb-1.5 block text-[15px] font-semibold">{label}{hint && <span className="font-normal text-soft"> ({hint})</span>}</span>
       {children}
       {error && <span role="alert" className="mt-1 block text-[15px] text-bad">{error}</span>}
-    </label>
+    </Tag>
   );
 }
 

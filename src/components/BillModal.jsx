@@ -10,7 +10,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
   const to = toCustomer && digits.length === 10 ? `91${digits}` : toCustomer ? '' : SHOP.phones[0].raw;
   const paid = order.status === 'delivered';
   return (
-    <Modal title="Bill" onClose={onClose} footer={
+    <div dir="ltr" lang="en"><Modal title="Bill" onClose={onClose} footer={
       <div className="flex gap-3">
         <button type="button" className="btn-main flex-1" onClick={() => printPage(`Bill ${order.code}`)}><Printer size={18} /> Print</button>
         <a className="btn-line flex-1" target="_blank" rel="noopener noreferrer" href={buildWhatsAppUrl(to, buildOrderWhatsAppMessage(order))}><MessageCircle size={18} /> WhatsApp</a>
@@ -37,14 +37,15 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         {order.totalSavings > 0 && <p className="num mt-2 flex justify-between"><span>Bulk rate saved</span><span>₹{formatINR(order.totalSavings)}</span></p>}
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span><span>₹{formatINR(order.totalAmount)}</span></p>
       </div>
-    </Modal>
+    </Modal></div>
   );
 }
 
 export function describeItem(it) {
   const c = it.calc || {};
   const parts = [it.sizeLabel || it.paperSize];
-  if (c.flatPerCopy) parts.push(`${it.copies} ${it.copies > 1 ? 'sheets' : 'sheet'}`);
+  if (it.paperSize === 'ID-card') parts.push(it.idSide === 'back' ? 'back side' : `${it.idSide === 'front' ? 'front side, ' : ''}${it.copies} ${it.copies > 1 ? 'cards' : 'card'}`);
+  else if (c.flatPerCopy) parts.push(`${it.copies} ${it.copies > 1 ? 'sheets' : 'sheet'}`);
   else {
     parts.push(c.modeLabel || it.colorMode, `${it.pages} ${it.pages > 1 ? 'pages' : 'page'}`, `${it.copies} ${it.copies > 1 ? 'copies' : 'copy'}`);
     parts.push(it.sides === 'double' ? 'both sides' : 'one side');

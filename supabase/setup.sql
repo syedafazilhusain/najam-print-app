@@ -53,11 +53,15 @@ create table if not exists public.print_orders (
 alter table public.print_orders add column if not exists updated_at timestamptz not null default now();
 alter table public.print_orders add column if not exists user_id uuid references auth.users (id) on delete set null;
 alter table public.print_orders add column if not exists delivered_at timestamptz;
+alter table public.print_orders add column if not exists voice_path text;
+alter table public.print_orders drop constraint if exists print_orders_voice_check;
+alter table public.print_orders add constraint print_orders_voice_check
+  check (voice_path is null or (char_length(voice_path) < 300 and voice_path like 'orders/' || user_id::text || '/%')) not valid;
 create index if not exists print_orders_user_idx on public.print_orders (user_id, created_at desc);
 
 alter table public.print_orders drop constraint if exists print_orders_status_check;
 alter table public.print_orders add constraint print_orders_status_check
-  check (status in ('pending','printed','delivered','cancelled')) not valid;
+  check (status in ('pending','accepted','printed','delivered','cancelled')) not valid;
 
 do $$ begin
   create unique index if not exists print_orders_code_uniq on public.print_orders (code);
@@ -83,6 +87,44 @@ create table if not exists public.customers (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- ---------- alerts while the app is closed ----------
+-- Each phone gets a random key; only its hash is stored. With the key, the Android watcher can
+-- call the two functions below and nothing else.
+create table if not exists public.device_keys (
+  key_hash text primary key check (key_hash ~ '^[0-9a-f]{64}$'),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create or replace function public.device_orders(key text) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare uid uuid; own boolean;
+begin
+  select user_id into uid from public.device_keys where key_hash = encode(sha256(convert_to(key, 'UTF8')), 'hex');
+  if uid is null then return null; end if;
+  own := exists (select 1 from public.shop_owners where user_id = uid);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'code', o.code, 'status', o.status, 'amount', o.total_amount,
+      'name', o.customer_name, 'what', (select string_agg(coalesce(i ->> 'sizeLabel', i ->> 'paperSize', 'File') || ' x ' || coalesce(i ->> 'copies', '1'), ', ')
+                                        from jsonb_array_elements(o.items) i)) order by o.created_at)
+    from (select * from public.print_orders p
+          where case when own then p.status = 'pending' else p.user_id = uid and p.created_at > now() - interval '3 days' end
+          order by p.created_at desc limit 30) o), '[]'::jsonb);
+end $$;
+create or replace function public.device_decide(key text, order_id uuid, approve boolean) returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare now_is text;
+begin
+  if not exists (select 1 from public.device_keys k join public.shop_owners s on s.user_id = k.user_id
+                 where k.key_hash = encode(sha256(convert_to(key, 'UTF8')), 'hex')) then raise exception 'Not allowed'; end if;
+  update public.print_orders set status = case when approve then 'accepted' else 'cancelled' end
+    where id = order_id and status = 'pending';
+  select status into now_is from public.print_orders where id = order_id;
+  return now_is;
+end $$;
+revoke all on function public.device_orders(text), public.device_decide(text, uuid, boolean) from public;
+grant execute on function public.device_orders(text), public.device_decide(text, uuid, boolean) to anon, authenticated;
 
 -- ---------- what a customer may write ----------
 create or replace function public.guard_print_order() returns trigger
@@ -125,7 +167,7 @@ create trigger guard_print_order before insert or update on public.print_orders
 -- ---------- remove every old (open) policy, then add tight ones ----------
 do $$ declare p record; begin
   for p in select policyname, tablename from pg_policies
-           where schemaname = 'public' and tablename in ('print_orders','shop_settings','shop_owners','customers')
+           where schemaname = 'public' and tablename in ('print_orders','shop_settings','shop_owners','customers','device_keys')
   loop execute format('drop policy %I on public.%I', p.policyname, p.tablename); end loop;
 
   for p in select policyname from pg_policies
@@ -167,11 +209,20 @@ create policy "save own details" on public.customers for insert to authenticated
 create policy "change own details" on public.customers for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
+alter table public.device_keys enable row level security;
+revoke all on public.device_keys from anon, authenticated;
+grant select, delete on public.device_keys to authenticated;
+grant insert (key_hash, user_id) on public.device_keys to authenticated;
+create policy "see own phone keys" on public.device_keys for select to authenticated using (user_id = (select auth.uid()));
+create policy "add own phone key" on public.device_keys for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "remove own phone key" on public.device_keys for delete to authenticated using (user_id = (select auth.uid()));
+
 -- ---------- customer files: private bucket ----------
 insert into storage.buckets (id, name, public) values ('print-files', 'print-files', false)
   on conflict (id) do nothing;
 update storage.buckets set public = false, file_size_limit = 26214400,
-  allowed_mime_types = array['application/pdf','image/jpeg','image/png','image/webp']
+  allowed_mime_types = array['application/pdf','image/jpeg','image/png','image/webp',
+                             'audio/webm','audio/mp4','audio/ogg']
   where id = 'print-files';
 
 create policy "print-files: upload to own folder" on storage.objects for insert to authenticated

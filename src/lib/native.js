@@ -4,6 +4,11 @@ const N = () => window.NajamNative;
 export const isApp = () => Boolean(N());
 export const appVersion = () => (N() ? Number(N().version()) : 0);
 
+export const canShare = () => Boolean(navigator.share || N()?.share);
+export function shareText(text, url) {
+  if (N()?.share) N().share(`${text}\n${url}`); else navigator.share({ title: 'Najam Print', text, url }).catch(() => {});
+}
+
 export function printPage(name = 'Najam Print') {
   if (N()) N().print(name); else window.print();
 }

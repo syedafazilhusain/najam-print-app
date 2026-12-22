@@ -13,7 +13,7 @@ export default {
         mango: v('pop'), letter: v('deep'), violet: v('violet'),
         c1: '#FFC266', c2: '#A5CCFF', c3: '#FFB0EA', c4: '#FFE08A', c5: '#B3EDB8', c6: '#B9A8FF',
       },
-      fontFamily: { sans: ['Poppins', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Poppins', '"Noto Nastaliq Urdu"', 'system-ui', 'sans-serif'] },
       boxShadow: { soft: '0 14px 34px -14px rgb(60 44 140 / .14)', nav: '0 18px 36px -12px rgb(21 19 43 / .55)' },
     },
   },
