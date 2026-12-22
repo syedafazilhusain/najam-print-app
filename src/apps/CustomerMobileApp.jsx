@@ -18,8 +18,10 @@ import {
   Layers,
   Loader2,
   MapPin,
+  Megaphone,
   MessageCircle,
   Minus,
+  Moon,
   Package,
   Phone,
   Plus,
@@ -29,6 +31,7 @@ import {
   ShoppingBag,
   Sparkles,
   Store,
+  Sun,
   Trash2,
   UploadCloud,
   Wallet,
@@ -47,6 +50,7 @@ import {
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import {
   COLOR_MODES,
+  DEFAULT_SHOP_SETTINGS,
   LAMINATION_OPTIONS,
   PAPER_SIZES,
   buildOrderWhatsAppMessage,
@@ -66,9 +70,11 @@ import {
 import {
   createCloudOrder,
   fetchCloudOrders,
+  fetchShopSettings,
   isSupabaseConfigured,
   mapRowToOrder,
   subscribeToCloudOrders,
+  subscribeToShopSettings,
   uploadOrderFile,
 } from '../lib/supabase';
 
@@ -198,7 +204,43 @@ export default function CustomerMobileApp() {
   const [myCodes, setMyCodes] = useState(loadMyOrderCodes);
   myCodesRef.current = myCodes;
   const [allOrders, setAllOrders] = useState(loadSavedOrders);
+  const [liveSettings, setLiveSettings] = useState(DEFAULT_SHOP_SETTINGS);
+  const [theme, setTheme] = useState(() => localStorage.getItem('najam_app_theme') || 'light');
   const [refreshing, setRefreshing] = useState(false);
+
+  const toggleTheme = () => {
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    try {
+      localStorage.setItem('najam_app_theme', next);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Active live services & add-ons controlled remotely from Owner App!
+  const activeSizes = useMemo(() => {
+    const list = liveSettings?.paperSizes?.length > 0 ? liveSettings.paperSizes : PAPER_SIZES;
+    return list.filter((s) => s.active !== false);
+  }, [liveSettings]);
+
+  const activeAddOns = useMemo(() => {
+    const list = liveSettings?.addOns?.length > 0 ? liveSettings.addOns : LAMINATION_OPTIONS;
+    return list.filter((a) => a.active !== false);
+  }, [liveSettings]);
+
+  const bulkMin = Number(liveSettings?.bulkThreshold) || 50;
+  const bulkPrice =
+    liveSettings?.bulkRate !== undefined && liveSettings?.bulkRate !== null
+      ? Number(liveSettings.bulkRate)
+      : 1.5;
+
+  const effectiveIsOpen =
+    liveSettings?.forceStatus === 'open'
+      ? true
+      : liveSettings?.forceStatus === 'closed'
+      ? false
+      : isOpen;
   const [refreshMsg, setRefreshMsg] = useState('');
   const [isOpen, setIsOpen] = useState(isShopOpenNow);
 
@@ -232,6 +274,13 @@ export default function CustomerMobileApp() {
     fetchCloudOrders().then(({ data, error }) => {
       if (!active || error || !Array.isArray(data)) return;
       setAllOrders(data);
+    });
+
+    fetchShopSettings().then(({ data }) => {
+      if (active && data) setLiveSettings((prev) => ({ ...prev, ...data }));
+    });
+    const unsubSettings = subscribeToShopSettings((updated) => {
+      if (updated) setLiveSettings((prev) => ({ ...prev, ...updated }));
     });
 
     const unsub = subscribeToCloudOrders((payload) => {
@@ -270,6 +319,7 @@ export default function CustomerMobileApp() {
     return () => {
       active = false;
       unsub();
+      unsubSettings();
     };
   }, []);
 
@@ -363,8 +413,8 @@ export default function CustomerMobileApp() {
   );
 
   const computedItems = useMemo(
-    () => files.map((f) => ({ ...f, calc: calculateItemPricing(f, totalBwA4) })),
-    [files, totalBwA4]
+    () => files.map((f) => ({ ...f, calc: calculateItemPricing(f, totalBwA4, liveSettings) })),
+    [files, totalBwA4, liveSettings]
   );
 
   const totals = useMemo(() => {
@@ -476,11 +526,11 @@ export default function CustomerMobileApp() {
     setMyCodes((prev) => prev.filter((c) => c !== code));
   };
 
-  const remainingFor50 = Math.max(0, 50 - totalBwA4);
-  const progressPct = Math.min(100, (totalBwA4 / 50) * 100);
+  const remainingFor50 = Math.max(0, bulkMin - totalBwA4);
+  const progressPct = Math.min(100, (totalBwA4 / bulkMin) * 100);
 
   return (
-    <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:shadow-[0_0_60px_rgba(7,43,49,0.12)] sm:border-x sm:border-slate-200/80 relative">
+    <div className={`${theme === 'light' ? 'genz-app' : 'bg-[#050E14]'} min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:shadow-[0_0_60px_rgba(7,43,49,0.12)] sm:border-x sm:border-slate-200/80 relative`}>
       {/* Hidden shared file input */}
       <input
         ref={fileInputRef}
@@ -516,13 +566,13 @@ export default function CustomerMobileApp() {
 
           <span
             className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold border ${
-              isOpen
+              effectiveIsOpen
                 ? 'bg-brandgreen-500/15 border-brandgreen-400/35 text-brandgreen-300'
-                : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                : 'bg-rose-500/15 border-rose-400/35 text-rose-600'
             }`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? 'bg-brandgreen-400 animate-pulse' : 'bg-amber-400'}`} />
-            {isOpen ? 'OPEN' : 'CLOSED'}
+            <span className={`h-1.5 w-1.5 rounded-full ${effectiveIsOpen ? 'bg-brandgreen-400 animate-pulse' : 'bg-rose-500'}`} />
+            {effectiveIsOpen ? 'OPEN' : 'CLOSED'}
           </span>
         </div>
       </header>
@@ -595,13 +645,21 @@ export default function CustomerMobileApp() {
                 </button>
               )}
 
+              {/* Live Owner Announcement Banner */}
+              {liveSettings.announcement && (
+                <div className="rounded-2xl border border-gold-400/40 bg-gold-500/15 px-3.5 py-2.5 text-xs font-bold text-gold-300 flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  <span>{liveSettings.announcement}</span>
+                </div>
+              )}
+
               {/* Express Print Hero Banner (Vibrant Gen-Z Teal-Emerald Card!) */}
               <div className="genz-hero-card relative overflow-hidden rounded-3xl p-5 shadow-gold">
                 <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gold-400/20 blur-2xl" />
                 <div className="relative">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brandgreen-500/20 border border-brandgreen-400/35 px-2.5 py-0.5 font-mono text-[10px] font-bold text-brandgreen-300">
                     <Sparkles className="w-3 h-3" />
-                    50+ A4 B&amp;W = ₹1.5 / PAGE
+                    {liveSettings.promoBadge || `${bulkMin}+ A4 B&W = ₹${bulkPrice} / PAGE`}
                   </span>
                   <h1 className="font-display text-2xl font-extrabold text-ivory-50 leading-tight mt-2.5">
                     Upload. Print.
@@ -766,7 +824,7 @@ export default function CustomerMobileApp() {
                 </div>
               ) : (
                 computedItems.map((item, idx) => {
-                  const sizeObj = PAPER_SIZES.find((s) => s.id === item.paperSize) || PAPER_SIZES[0];
+                  const sizeObj = activeSizes.find((s) => s.id === item.paperSize) || activeSizes[0] || PAPER_SIZES[0];
                   return (
                     <div
                       key={item.id}
@@ -830,9 +888,9 @@ export default function CustomerMobileApp() {
                         </div>
                       </div>
 
-                      {/* Size Pills */}
+                      {/* Size Pills (Live from Owner App!) */}
                       <div className="grid grid-cols-3 gap-1.5">
-                        {PAPER_SIZES.map((sz) => {
+                        {activeSizes.map((sz) => {
                           const active = item.paperSize === sz.id;
                           return (
                             <button
@@ -847,7 +905,11 @@ export default function CustomerMobileApp() {
                             >
                               <div className="text-[11px] font-bold leading-none">{sz.label}</div>
                               <div className="font-mono text-[9px] opacity-75 mt-1">
-                                {sz.bwOnly ? 'B&W ₹5' : sz.flatPerCopy ? '₹50/8pc' : '₹2/5/10'}
+                                {sz.bwOnly
+                                  ? `B&W ₹${sz.bwRate}`
+                                  : sz.flatPerCopy
+                                  ? `₹${sz.bwRate}/sheet`
+                                  : `₹${sz.bwRate}/${sz.colorTextRate}/${sz.colorPhotoRate}`}
                               </div>
                             </button>
                           );
@@ -1006,7 +1068,7 @@ export default function CustomerMobileApp() {
                           onChange={(e) => updateFile(item.id, { lamination: e.target.value })}
                           className="flex-1 rounded-xl border border-white/10 bg-navy-950/70 px-3 py-2 text-[11px] text-ivory-50 focus:outline-none focus:border-gold-400"
                         >
-                          {LAMINATION_OPTIONS.map((opt) => (
+                          {activeAddOns.map((opt) => (
                             <option key={opt.id} value={opt.id} className="bg-navy-950">
                               {opt.label}
                               {opt.price > 0 ? ` (+₹${opt.price})` : ''}
@@ -1252,29 +1314,59 @@ export default function CustomerMobileApp() {
                 </div>
               </div>
 
-              {/* Verified Rate Chart */}
+              {/* Appearance Toggle (Light / Dark Mode!) */}
+              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-display font-bold text-sm text-ivory-50">App Theme</p>
+                  <p className="text-[11px] text-ivory-200/60">
+                    {theme === 'light' ? 'Bright Gen-Z Mode' : 'Midnight Dark Mode'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/35 bg-gold-500/15 px-3.5 py-2 text-xs font-bold text-gold-300"
+                >
+                  {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                  {theme === 'light' ? 'Dark' : 'Light'}
+                </button>
+              </div>
+
+              {/* Verified Live Rate Chart (Synced from Owner App!) */}
               <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-2.5">
                 <h3 className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold-400">
-                  Official Print Rates
+                  Live Print Rates
                 </h3>
-                {[
-                  ['A4 Black & White', '₹2 / pg'],
-                  ['50+ A4 B&W Offer', '₹1.5 / pg'],
-                  ['A4 Color (Text)', '₹5 / pg'],
-                  ['A4 Color (Photo)', '₹10 / pg'],
-                  ['A3 Print (B&W Only)', '₹5 / pg'],
-                  ['Passport 4×6 (8 copies)', '₹50'],
-                  ['Lamination (A4)', '₹15'],
-                  ['ID Card Lamination', '₹50'],
-                ].map(([label, rate]) => (
+                {activeSizes.map((sz) => (
                   <div
-                    key={label}
-                    className="flex justify-between text-xs py-1.5 border-b border-white/[0.05] last:border-0"
+                    key={sz.id}
+                    className="flex justify-between text-xs py-1.5 border-b border-white/[0.05]"
                   >
-                    <span className="text-ivory-200/85">{label}</span>
-                    <span className="font-mono font-bold text-gold-300">{rate}</span>
+                    <span className="text-ivory-200/85">
+                      {sz.label} {sz.bwOnly ? '(B&W Only)' : sz.flatPerCopy ? '(8 copies)' : ''}
+                    </span>
+                    <span className="font-mono font-bold text-gold-300">
+                      {sz.bwOnly || sz.flatPerCopy
+                        ? `₹${sz.bwRate}`
+                        : `B&W ₹${sz.bwRate} · C ₹${sz.colorTextRate}/${sz.colorPhotoRate}`}
+                    </span>
                   </div>
                 ))}
+                <div className="flex justify-between text-xs py-1.5 border-b border-white/[0.05]">
+                  <span className="text-ivory-200/85">{bulkMin}+ A4 B&amp;W Offer</span>
+                  <span className="font-mono font-bold text-brandgreen-300">₹{bulkPrice} / pg</span>
+                </div>
+                {activeAddOns
+                  .filter((a) => a.id !== 'none')
+                  .map((a) => (
+                    <div
+                      key={a.id}
+                      className="flex justify-between text-xs py-1.5 border-b border-white/[0.05] last:border-0"
+                    >
+                      <span className="text-ivory-200/85">{a.label}</span>
+                      <span className="font-mono font-bold text-gold-300">₹{a.price}</span>
+                    </div>
+                  ))}
               </div>
 
               {/* Shop Hours & Contact */}

@@ -202,3 +202,84 @@ export function subscribeToCloudOrders(onEvent) {
     supabase.removeChannel(channel);
   };
 }
+
+/**
+ * Fetch live remote shop settings (rates, services, add-ons, announcements, open/closed override, PIN)
+ */
+export async function fetchShopSettings() {
+  if (!supabase) return { data: null, error: 'Supabase not configured' };
+
+  const { data, error } = await supabase
+    .from('shop_settings')
+    .select('*')
+    .eq('id', 'main')
+    .maybeSingle();
+
+  if (error) {
+    console.error('Supabase fetch shop_settings failed:', error.message);
+    return { data: null, error: error.message };
+  }
+  return { data: data ? mapRowToSettings(data) : null, error: null };
+}
+
+export function mapRowToSettings(row) {
+  return {
+    id: row.id || 'main',
+    forceStatus: row.force_status || 'auto',
+    announcement: row.announcement || '',
+    promoBadge: row.promo_badge || '50+ A4 B&W = ₹1.5 / PAGE',
+    bulkThreshold: Number(row.bulk_threshold) || 50,
+    bulkRate: Number(row.bulk_rate ?? 1.5),
+    ownerPin: row.owner_pin || '1234',
+    paperSizes: Array.isArray(row.paper_sizes) ? row.paper_sizes : [],
+    addOns: Array.isArray(row.add_ons) ? row.add_ons : [],
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function saveShopSettings(settings) {
+  if (!supabase) return { data: null, error: 'Supabase not configured' };
+
+  const payload = {
+    id: 'main',
+    force_status: settings.forceStatus || 'auto',
+    announcement: (settings.announcement || '').trim(),
+    promo_badge: (settings.promoBadge || '').trim(),
+    bulk_threshold: Math.max(1, parseInt(settings.bulkThreshold, 10) || 50),
+    bulk_rate: Math.max(0, Number(settings.bulkRate ?? 1.5)),
+    owner_pin: (settings.ownerPin || '1234').trim() || '1234',
+    paper_sizes: Array.isArray(settings.paperSizes) ? settings.paperSizes : [],
+    add_ons: Array.isArray(settings.addOns) ? settings.addOns : [],
+  };
+
+  const { data, error } = await supabase
+    .from('shop_settings')
+    .upsert(payload, { onConflict: 'id' })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Supabase save shop_settings failed:', error.message);
+    return { data: null, error: error.message };
+  }
+  return { data: mapRowToSettings(data), error: null };
+}
+
+export function subscribeToShopSettings(onChange) {
+  if (!supabase) return () => {};
+
+  const channel = supabase
+    .channel('shop-settings-live')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'shop_settings', filter: 'id=eq.main' },
+      (payload) => {
+        if (payload.new) onChange(mapRowToSettings(payload.new));
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

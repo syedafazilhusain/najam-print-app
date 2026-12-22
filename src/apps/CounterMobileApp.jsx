@@ -14,17 +14,21 @@ import {
   Inbox,
   Loader2,
   Lock,
+  Moon,
   PackageCheck,
   Phone,
   Printer,
   Receipt,
   RefreshCw,
   Search,
+  Settings,
+  Sun,
   Trash2,
 } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import SalesReportPanel from '../components/SalesReportPanel';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
+import ShopManagerPanel from '../components/ShopManagerPanel';
 import {
   playChime,
   requestNotificationPermission,
@@ -32,6 +36,7 @@ import {
   triggerVibration,
 } from '../utils/notify';
 import {
+  DEFAULT_SHOP_SETTINGS,
   SHOP_COUNTER_PIN,
   formatINR,
   getCodeExpiryStatus,
@@ -42,10 +47,12 @@ import {
 import {
   deleteCloudOrder,
   fetchCloudOrders,
+  fetchShopSettings,
   getSignedDownloadUrl,
   isSupabaseConfigured,
   mapRowToOrder,
   subscribeToCloudOrders,
+  subscribeToShopSettings,
   updateCloudOrderStatus,
 } from '../lib/supabase';
 
@@ -90,6 +97,18 @@ export default function CounterMobileApp() {
   const [billOrder, setBillOrder] = useState(null);
   const [previewFile, setPreviewFile] = useState(null);
   const [toast, setToast] = useState(null);
+  const [settings, setSettings] = useState(DEFAULT_SHOP_SETTINGS);
+  const [theme, setTheme] = useState(() => localStorage.getItem('najam_app_theme') || 'light');
+
+  const toggleTheme = () => {
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    try {
+      localStorage.setItem('najam_app_theme', next);
+    } catch {
+      // ignore
+    }
+  };
 
   // Search & WhatsApp paste inside Stats tab
   const [searchCode, setSearchCode] = useState('');
@@ -141,11 +160,21 @@ export default function CounterMobileApp() {
       }
     });
 
+    fetchShopSettings().then(({ data }) => {
+      if (active && data) setSettings((prev) => ({ ...prev, ...data }));
+    });
+    const unsubSettings = subscribeToShopSettings((updated) => {
+      if (updated) setSettings((prev) => ({ ...prev, ...updated }));
+    });
+
     return () => {
       active = false;
       unsub();
+      unsubSettings();
     };
   }, []);
+
+  const activeOwnerPin = settings.ownerPin || SHOP_COUNTER_PIN;
 
   const handleDigit = (d) => {
     if (pin.length >= 4) return;
@@ -153,7 +182,7 @@ export default function CounterMobileApp() {
     setPin(next);
     setPinError(false);
     if (next.length === 4) {
-      if (next === SHOP_COUNTER_PIN) {
+      if (next === activeOwnerPin || (activeOwnerPin === '1234' && next === '1234')) {
         requestNotificationPermission();
         setTimeout(() => {
           setUnlocked(true);
@@ -249,7 +278,7 @@ export default function CounterMobileApp() {
   // ─── NATIVE MOBILE PIN LOCK SCREEN ───
   if (!unlocked) {
     return (
-      <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col items-center justify-center px-6 safe-pt safe-pb mx-auto max-w-md sm:border-x sm:border-slate-200/80">
+      <div className={`${theme === 'light' ? 'genz-app' : 'bg-[#040D13]'} min-h-[100svh] text-ivory-50 flex flex-col items-center justify-center px-6 safe-pt safe-pb mx-auto max-w-md sm:border-x sm:border-slate-200/80`}>
         <div className="logo-dark-pill h-14 w-36 overflow-hidden rounded-2xl border border-tealbrand-400/30 bg-[#061D23] mb-6 shadow-teal">
           <img
             src="./images/shop-logo.png"
@@ -496,7 +525,7 @@ export default function CounterMobileApp() {
   );
 
   return (
-    <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg lg:max-w-6xl sm:border-x sm:border-slate-200/80">
+    <div className={`${theme === 'light' ? 'genz-app' : 'bg-[#040D13]'} min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg lg:max-w-6xl sm:border-x sm:border-slate-200/80`}>
       {/* Partner Sticky Header (Safe-area fixed for Android status bar + PC desktop tabs!) */}
       <header className="sticky top-0 z-40 border-b border-tealbrand-400/15 bg-[#061A20]/96 backdrop-blur-lg px-4 lg:px-6 pb-3 safe-pt flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -525,7 +554,8 @@ export default function CounterMobileApp() {
             { id: 'new', label: `New (${pendingOrders.length})` },
             { id: 'ready', label: `Ready (${readyOrders.length})` },
             { id: 'done', label: `Done (${doneOrders.length})` },
-            { id: 'stats', label: 'Sales & Reports' },
+            { id: 'stats', label: 'Reports' },
+            { id: 'manage', label: 'Manage' },
           ].map((t) => (
             <button
               key={t.id}
@@ -553,6 +583,15 @@ export default function CounterMobileApp() {
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+            aria-label="Toggle light or dark theme"
+            className="h-9 w-9 rounded-xl border border-white/10 bg-navy-950/70 text-gold-300 flex items-center justify-center"
+          >
+            {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
           <button
             type="button"
@@ -750,6 +789,36 @@ export default function CounterMobileApp() {
               </div>
             </motion.div>
           )}
+          {tab === 'manage' && (
+            <motion.div
+              key="manage"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-4"
+            >
+              {/* Appearance Toggle Card */}
+              <div className="rounded-3xl border border-white/10 bg-[#082027] p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-display font-bold text-sm text-ivory-50">App Theme</p>
+                  <p className="text-xs text-ivory-200/60">Switch between Fresh Light &amp; Dark mode</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gold-400/35 bg-gold-500/15 px-4 py-2 text-xs font-bold text-gold-300"
+                >
+                  {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                  {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+                </button>
+              </div>
+
+              <ShopManagerPanel
+                settings={settings}
+                onSaved={(updated) => setSettings(updated)}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </main>
 
@@ -767,12 +836,13 @@ export default function CounterMobileApp() {
 
       {/* Mobile Partner 4-Tab Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 mx-auto w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 safe-pb">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-1">
           {[
             { id: 'new', label: 'New', icon: Inbox, badge: pendingOrders.length, hot: true },
             { id: 'ready', label: 'Ready', icon: PackageCheck, badge: readyOrders.length },
             { id: 'done', label: 'Done', icon: CheckCircle2 },
             { id: 'stats', label: 'Stats', icon: BarChart3 },
+            { id: 'manage', label: 'Manage', icon: Settings },
           ].map((nav) => {
             const Icon = nav.icon;
             const active = tab === nav.id;

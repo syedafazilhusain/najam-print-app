@@ -108,9 +108,34 @@ export function formatINR(amount) {
   return Number.isInteger(n) ? `${n}` : n.toFixed(2).replace(/\.00$/, '');
 }
 
-export function calculateItemPricing(item, totalBwA4InOrder = 0) {
-  const sizeObj = PAPER_SIZES.find((s) => s.id === item.paperSize) || PAPER_SIZES[0];
-  const lamObj = LAMINATION_OPTIONS.find((l) => l.id === item.lamination) || LAMINATION_OPTIONS[0];
+export const DEFAULT_SHOP_SETTINGS = {
+  id: 'main',
+  forceStatus: 'auto', // 'auto' | 'open' | 'closed'
+  announcement: '',
+  promoBadge: '50+ A4 B&W = ₹1.5 / PAGE',
+  bulkThreshold: 50,
+  bulkRate: 1.5,
+  ownerPin: '1234',
+  paperSizes: PAPER_SIZES.map((s) => ({ ...s, active: true })),
+  addOns: LAMINATION_OPTIONS.map((a) => ({ ...a, active: true })),
+};
+
+/**
+ * Calculates pricing using optional live remote settings from Supabase.
+ */
+export function calculateItemPricing(item, totalBwA4InOrder = 0, liveSettings = null) {
+  const sizesList =
+    liveSettings?.paperSizes?.length > 0 ? liveSettings.paperSizes : PAPER_SIZES;
+  const addOnsList =
+    liveSettings?.addOns?.length > 0 ? liveSettings.addOns : LAMINATION_OPTIONS;
+  const bulkThreshold = Number(liveSettings?.bulkThreshold) || 50;
+  const globalBulkRate =
+    liveSettings?.bulkRate !== undefined && liveSettings?.bulkRate !== null
+      ? Number(liveSettings.bulkRate)
+      : 1.5;
+
+  const sizeObj = sizesList.find((s) => s.id === item.paperSize) || sizesList[0] || PAPER_SIZES[0];
+  const lamObj = addOnsList.find((l) => l.id === item.lamination) || addOnsList[0] || LAMINATION_OPTIONS[0];
 
   const effectiveMode = sizeObj.bwOnly
     ? 'bw'
@@ -125,24 +150,26 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
     sizeObj.flatPerCopy ? 1 : item.sides === 'double' ? Math.ceil(pages / 2) : pages;
   const totalSheets = sheetsPerCopy * copies;
 
-  let baseRate = sizeObj.bwRate;
-  let unitRate = sizeObj.bwRate;
+  let baseRate = Number(sizeObj.bwRate) || 0;
+  let unitRate = baseRate;
   let bulkOfferApplied = false;
 
   if (sizeObj.flatPerCopy) {
-    baseRate = sizeObj.bwRate;
-    unitRate = sizeObj.bwRate;
+    baseRate = Number(sizeObj.bwRate) || 0;
+    unitRate = baseRate;
   } else if (effectiveMode === 'color-photo') {
-    baseRate = sizeObj.colorPhotoRate;
-    unitRate = sizeObj.colorPhotoRate;
+    baseRate = Number(sizeObj.colorPhotoRate ?? sizeObj.bwRate) || 0;
+    unitRate = baseRate;
   } else if (effectiveMode === 'color-text') {
-    baseRate = sizeObj.colorTextRate;
-    unitRate = sizeObj.colorTextRate;
+    baseRate = Number(sizeObj.colorTextRate ?? sizeObj.bwRate) || 0;
+    unitRate = baseRate;
   } else {
-    baseRate = sizeObj.bwRate;
-    if (sizeObj.id === 'A4' && Math.max(totalImpressions, totalBwA4InOrder) >= 50) {
-      unitRate = sizeObj.bwBulkRate50; // Automatic ₹1.5 / page on 50+ B&W A4
-      bulkOfferApplied = true;
+    baseRate = Number(sizeObj.bwRate) || 0;
+    if (sizeObj.id === 'A4' && Math.max(totalImpressions, totalBwA4InOrder) >= bulkThreshold) {
+      unitRate = globalBulkRate;
+      bulkOfferApplied = unitRate < baseRate;
+    } else {
+      unitRate = baseRate;
     }
   }
 
@@ -151,8 +178,9 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0) {
   const bulkSavings = Math.max(0, regularPrintCost - printCost);
 
   let lamCost = 0;
-  if (lamObj.per === 'sheet') lamCost = totalSheets * lamObj.price;
-  else if (lamObj.per === 'copy') lamCost = copies * lamObj.price;
+  const lamPrice = Number(lamObj.price) || 0;
+  if (lamObj.per === 'sheet') lamCost = totalSheets * lamPrice;
+  else if (lamObj.per === 'copy') lamCost = copies * lamPrice;
 
   return {
     effectiveMode,
