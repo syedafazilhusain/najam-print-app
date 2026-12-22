@@ -120,6 +120,160 @@ input[type='number'] {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px);
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   GEN-Z BRIGHT & FRESH QUICK-COMMERCE THEME (Customer & Owner APKs)
+   Inspired by Blinkit / Zepto / Swiggy Instamart — airy, crisp, cool!
+   ══════════════════════════════════════════════════════════════════ */
+.genz-app {
+  background: linear-gradient(180deg, #eff6f5 0%, #f5f8fa 55%, #eef4f3 100%) !important;
+  color: #0d2127 !important;
+}
+
+.genz-app header {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(15, 58, 66, 0.09) !important;
+  box-shadow: 0 2px 14px rgba(7, 43, 49, 0.05) !important;
+}
+
+.genz-app nav {
+  background: rgba(255, 255, 255, 0.97) !important;
+  border-color: rgba(15, 58, 66, 0.09) !important;
+  box-shadow: 0 -4px 20px rgba(7, 43, 49, 0.06) !important;
+}
+
+/* Flip dark card surfaces into crisp white rounded cards */
+.genz-app [class*='bg-[#081'],
+.genz-app [class*='bg-[#082'],
+.genz-app [class*='bg-[#071'],
+.genz-app [class*='bg-[#061'],
+.genz-app [class*='bg-[#051'],
+.genz-app [class*='bg-[#040'],
+.genz-app [class*='from-[#0E3138]'],
+.genz-app [class*='from-[#071'] {
+  background-image: none !important;
+  background-color: #ffffff !important;
+  border-color: rgba(15, 58, 66, 0.1) !important;
+  box-shadow: 0 4px 18px -4px rgba(7, 43, 49, 0.08) !important;
+}
+
+/* Keep the official dark Najam logo pill crisp so white icon/text pops! */
+.genz-app .logo-dark-pill {
+  background-color: #071b22 !important;
+  border-color: rgba(13, 148, 136, 0.25) !important;
+  box-shadow: 0 3px 10px rgba(7, 27, 34, 0.18) !important;
+}
+
+/* Cool Vibrant Gen-Z Hero Banner inside Customer Home tab */
+.genz-app .genz-hero-card {
+  background: linear-gradient(135deg, #0b4f56 0%, #0d9488 55%, #16a34a 100%) !important;
+  border: none !important;
+  box-shadow: 0 14px 36px -10px rgba(13, 148, 136, 0.42) !important;
+}
+.genz-app .genz-hero-card h1,
+.genz-app .genz-hero-card p {
+  color: #ffffff !important;
+}
+.genz-app .genz-hero-card .text-gold-gradient {
+  background: linear-gradient(110deg, #fef08a 0%, #fde047 55%, #ffffff 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+}
+
+/* Soft cool wells / inputs inside cards */
+.genz-app input:not([type='range']),
+.genz-app select,
+.genz-app textarea {
+  background-color: #f3f7f8 !important;
+  border-color: rgba(15, 58, 66, 0.14) !important;
+  color: #0b1e24 !important;
+}
+.genz-app input::placeholder,
+.genz-app textarea::placeholder {
+  color: #6b8088 !important;
+}
+
+.genz-app [class*='bg-navy-950'] {
+  background-color: #f2f6f7 !important;
+  border-color: rgba(15, 58, 66, 0.1) !important;
+  color: #0d2127 !important;
+}
+
+/* Crisp readable ink typography on white */
+.genz-app .text-ivory-50,
+.genz-app .text-ivory-100 {
+  color: #0b1e24 !important;
+}
+.genz-app .text-ivory-200\/90,
+.genz-app .text-ivory-200\/85,
+.genz-app .text-ivory-200\/80,
+.genz-app .text-ivory-200\/75,
+.genz-app .text-ivory-200\/70 {
+  color: #365058 !important;
+}
+.genz-app .text-ivory-200\/65,
+.genz-app .text-ivory-200\/60,
+.genz-app .text-ivory-200\/55,
+.genz-app .text-ivory-200\/50,
+.genz-app .text-ivory-200\/45,
+.genz-app .text-ivory-200\/40 {
+  color: #5f767e !important;
+}
+
+/* Punchy jewel-toned accents on light canvas */
+.genz-app .text-gold-300,
+.genz-app .text-gold-400,
+.genz-app .text-gold-200 {
+  color: #b45309 !important;
+}
+.genz-app .text-brandgreen-300,
+.genz-app .text-brandgreen-400,
+.genz-app .text-brandgreen-200 {
+  color: #047857 !important;
+}
+.genz-app .text-tealbrand-400 {
+  color: #0f766e !important;
+}
+.genz-app .text-gold-gradient {
+  background: linear-gradient(110deg, #d97706 0%, #0d9488 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+}
+
+/* Keep solid bright CTA buttons sharp */
+.genz-app .bg-gold-400,
+.genz-app .bg-gold-500 {
+  color: #071b22 !important;
+}
+.genz-app .bg-brandgreen-500 {
+  color: #ffffff !important;
+}
+.genz-app .bg-ivory-50 {
+  background-color: #0b2c33 !important;
+  color: #ffffff !important;
+}
+
+/* Soft borders & dividers */
+.genz-app [class*='border-white/'] {
+  border-color: rgba(15, 58, 66, 0.1) !important;
+}
+.genz-app [class*='bg-white/'] {
+  background-color: rgba(13, 148, 136, 0.08) !important;
+}
+
+/* Keep image/storefront caption text bright white over dark scrim */
+.genz-app .photo-scrim-text,
+.genz-app .photo-scrim-text * {
+  color: #ffffff !important;
+}
+
+/* Keep checkout sheet white & airy */
+.genz-app [role='dialog'] {
+  background-color: #ffffff !important;
+  color: #0b1e24 !important;
+}
+
 /* Thermal / Invoice print support — ONLY print the BillModal! */
 @media print {
   body {

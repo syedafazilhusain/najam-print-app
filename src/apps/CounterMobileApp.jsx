@@ -245,8 +245,8 @@ export default function CounterMobileApp() {
   // ─── NATIVE MOBILE PIN LOCK SCREEN ───
   if (!unlocked) {
     return (
-      <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col items-center justify-center px-6 safe-pt safe-pb mx-auto max-w-md sm:border-x sm:border-white/[0.06]">
-        <div className="h-14 w-36 overflow-hidden rounded-2xl border border-tealbrand-400/30 bg-[#061D23] mb-6 shadow-teal">
+      <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col items-center justify-center px-6 safe-pt safe-pb mx-auto max-w-md sm:border-x sm:border-slate-200/80">
+        <div className="logo-dark-pill h-14 w-36 overflow-hidden rounded-2xl border border-tealbrand-400/30 bg-[#061D23] mb-6 shadow-teal">
           <img
             src="./images/shop-logo.png"
             alt="Najam Counter"
@@ -482,11 +482,11 @@ export default function CounterMobileApp() {
   );
 
   return (
-    <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg lg:max-w-6xl sm:border-x sm:border-white/[0.06]">
+    <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg lg:max-w-6xl sm:border-x sm:border-slate-200/80">
       {/* Partner Sticky Header (Safe-area fixed for Android status bar + PC desktop tabs!) */}
       <header className="sticky top-0 z-40 border-b border-tealbrand-400/15 bg-[#061A20]/96 backdrop-blur-lg px-4 lg:px-6 pb-3 safe-pt flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-9 w-[92px] overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D] shrink-0">
+          <div className="logo-dark-pill h-9 w-[92px] overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D] shrink-0">
             <img
               src="./images/shop-logo.png"
               alt="Najam Counter"

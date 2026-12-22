@@ -463,7 +463,7 @@ export default function CustomerMobileApp() {
   const progressPct = Math.min(100, (totalBwA4 / 50) * 100);
 
   return (
-    <div className="min-h-[100svh] bg-[#050E14] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:shadow-[0_0_80px_rgba(0,0,0,0.65)] sm:border-x sm:border-white/[0.06] relative">
+    <div className="genz-app min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:shadow-[0_0_60px_rgba(7,43,49,0.12)] sm:border-x sm:border-slate-200/80 relative">
       {/* Hidden shared file input */}
       <input
         ref={fileInputRef}
@@ -481,7 +481,7 @@ export default function CustomerMobileApp() {
       <header className="sticky top-0 z-40 bg-gradient-to-b from-[#0A2D33]/98 to-[#071D23]/95 backdrop-blur-lg border-b border-tealbrand-400/15 px-4 pb-3 safe-pt">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-[96px] shrink-0 overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D]">
+            <div className="logo-dark-pill h-9 w-[96px] shrink-0 overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D]">
               <img
                 src="./images/shop-logo.png"
                 alt="Najam Online Workshop"
@@ -578,8 +578,8 @@ export default function CustomerMobileApp() {
                 </button>
               )}
 
-              {/* Express Print Hero Banner */}
-              <div className="relative overflow-hidden rounded-3xl border border-gold-400/30 bg-gradient-to-br from-[#0F4047] via-[#0A2930] to-[#051218] p-5 shadow-gold">
+              {/* Express Print Hero Banner (Vibrant Gen-Z Teal-Emerald Card!) */}
+              <div className="genz-hero-card relative overflow-hidden rounded-3xl p-5 shadow-gold">
                 <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gold-400/20 blur-2xl" />
                 <div className="relative">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brandgreen-500/20 border border-brandgreen-400/35 px-2.5 py-0.5 font-mono text-[10px] font-bold text-brandgreen-300">
@@ -1207,8 +1207,8 @@ export default function CustomerMobileApp() {
                   alt="Najam Cyber Cafe & Xerox storefront"
                   className="h-full w-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#050E14] via-[#050E14]/25 to-transparent" />
-                <div className="absolute bottom-3 left-4 right-4">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#050E14]/90 via-[#050E14]/25 to-transparent" />
+                <div className="photo-scrim-text absolute bottom-3 left-4 right-4">
                   <p className="font-display font-bold text-base text-ivory-50">
                     Najam Cyber Cafe &amp; Xerox
                   </p>
