@@ -1,5 +1,6 @@
 import { SHOP } from '../data/shopData';
 import { DEFAULT_SHOP_SETTINGS } from '../utils/pdfUtils';
+import { DELIVERY } from './delivery';
 
 export function shopIsOpen(settings) {
   if (settings?.forceStatus === 'open') return true;
@@ -12,6 +13,7 @@ export function shopIsOpen(settings) {
 
 export const mergeSettings = (s) => ({
   ...DEFAULT_SHOP_SETTINGS,
+  delivery: DELIVERY,
   ...s,
   paperSizes: s?.paperSizes?.length ? s.paperSizes : DEFAULT_SHOP_SETTINGS.paperSizes,
   addOns: s?.addOns?.length ? s.addOns : DEFAULT_SHOP_SETTINGS.addOns,

@@ -15,6 +15,7 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
   useEffect(() => { if (!dirty) setDraft(settings); }, [settings]);
 
   const set = (change) => { setDraft((d) => ({ ...d, ...change })); setDirty(true); setState(''); };
+  const ship = (change) => set({ delivery: { ...draft.delivery, ...change } });
   const edit = (list, id, change) => set({ [list]: draft[list].map((x) => (x.id === id ? { ...x, ...change } : x)) });
   const drop = (list, id) => set({ [list]: draft[list].filter((x) => x.id !== id) });
 
@@ -26,6 +27,7 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
         ...draft,
         paperSizes: draft.paperSizes.map((s) => ({ ...s, label: s.label.trim() || 'Paper', bwRate: clean(s.bwRate), colorTextRate: clean(s.colorTextRate), colorPhotoRate: clean(s.colorPhotoRate) })),
         addOns: draft.addOns.map((a) => ({ ...a, price: clean(a.price) })),
+        delivery: { on: draft.delivery.on, stepKm: clean(draft.delivery.stepKm) || 2, stepRate: clean(draft.delivery.stepRate), freeAbove: clean(draft.delivery.freeAbove), handling: clean(draft.delivery.handling), maxKm: clean(draft.delivery.maxKm) || 10, minOrder: clean(draft.delivery.minOrder) },
       });
       setDirty(false);
       onSaved(saved);
@@ -49,6 +51,24 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
           <Labelled label="Bulk rate starts at" hint="A4 pages"><input className="field num font-semibold" type="number" min="1" value={draft.bulkThreshold} onChange={(e) => set({ bulkThreshold: e.target.value })} /></Labelled>
           <Labelled label="Bulk rate" hint="per page">{money(draft.bulkRate, (bulkRate) => set({ bulkRate }), 'Bulk rate')}</Labelled>
         </div>
+      </section>
+
+      <section className="panel space-y-4 p-4">
+        <h2 className="text-xl">Home delivery</h2>
+        <Segmented label="Home delivery" value={draft.delivery.on} onChange={(on) => ship({ on })} options={[{ id: true, label: 'On' }, { id: false, label: 'Off' }]} />
+        {draft.delivery.on && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Labelled label="Charge" hint={`every ${draft.delivery.stepKm || 2} km`}>{money(draft.delivery.stepRate, (stepRate) => ship({ stepRate }), 'Delivery charge')}</Labelled>
+              <Labelled label="Free from" hint="0 = never">{money(draft.delivery.freeAbove, (freeAbove) => ship({ freeAbove }), 'Free delivery from')}</Labelled>
+              <Labelled label="Handling fee">{money(draft.delivery.handling, (handling) => ship({ handling }), 'Handling fee')}</Labelled>
+              <Labelled label="Smallest order" hint="0 = any">{money(draft.delivery.minOrder, (minOrder) => ship({ minOrder }), 'Smallest order for delivery')}</Labelled>
+              <Labelled label="Farthest" hint="km"><input className="field num font-semibold" type="number" min="1" inputMode="decimal" value={draft.delivery.maxKm} onChange={(e) => ship({ maxKm: e.target.value })} /></Labelled>
+              <Labelled label="Charge goes up every" hint="km"><input className="field num font-semibold" type="number" min="0.5" step="0.5" inputMode="decimal" value={draft.delivery.stepKm} onChange={(e) => ship({ stepKm: e.target.value })} /></Labelled>
+            </div>
+            <p className="num text-[15px] text-soft">{[1, 2, 3].map((n) => `Up to ${n * (clean(draft.delivery.stepKm) || 2)} km ₹${n * clean(draft.delivery.stepRate)}`).join(', ')}, and so on.</p>
+          </>
+        )}
       </section>
 
       <section className="panel p-4">

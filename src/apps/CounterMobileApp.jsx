@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Bell, BellOff, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import { BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
@@ -8,6 +8,7 @@ import ShopPhones from '../components/ShopPhones';
 import Incoming from '../components/Incoming';
 import Customers from '../components/Customers';
 import Reports from '../components/Reports';
+import DeliveryBox from '../components/DeliveryBox';
 import { VoicePlayer } from '../components/Voice';
 import ShareApp from '../components/ShareApp';
 import ShopSettings from '../components/ShopSettings';
@@ -15,7 +16,7 @@ import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
-import { fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus } from '../lib/supabase';
+import { fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
@@ -79,7 +80,7 @@ function Login({ onIn }) {
 const COLUMNS = [
   { id: 'pending', name: 'New', bg: 'bg-c1', art: 'printer', empty: 'No new orders. They show up here by themselves, with a sound.' },
   { id: 'accepted', name: 'To print', bg: 'bg-c3', art: 'bw', empty: 'Approved orders wait here till you print them.' },
-  { id: 'printed', name: 'Ready', bg: 'bg-c2', art: 'color', empty: 'Nothing waiting for pickup.' },
+  { id: 'printed', name: 'Ready', bg: 'bg-c2', art: 'color', empty: 'Nothing waiting for pickup or delivery.' },
   { id: 'delivered', name: 'Done today', bg: 'bg-c5', art: 'done', empty: 'No pickups yet today.' },
 ];
 
@@ -120,7 +121,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       const old = list.filter((o) => o.items.some((i) => i.storagePath) && (
         (o.status === 'delivered' && Date.now() - new Date(o.deliveredAt) > DAY) ||
         (o.status === 'cancelled' && Date.now() - new Date(o.createdAt) > DAY)));
-      for (const o of old.slice(0, 40)) if (await removeOrderFiles(o)) put({ ...o, notes: '', items: o.items.map(({ storagePath, ...r }) => ({ ...r, fileDeleted: true })) });
+      for (const o of old.slice(0, 40)) if (await removeOrderFiles(o)) put({ ...o, notes: '', delivery: o.delivery && withoutAddress(o.delivery), items: o.items.map(({ storagePath, ...r }) => ({ ...r, fileDeleted: true })) });
     } catch (e) { say(`Orders did not load: ${e.message}. Press refresh.`); }
     setLoading(false);
   };
@@ -176,7 +177,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     return {
       pending: orders.filter((o) => o.status === 'pending').reverse(), // oldest first
       accepted: orders.filter((o) => o.status === 'accepted').reverse(),
-      printed: orders.filter((o) => o.status === 'printed').reverse(),
+      printed: orders.filter((o) => o.status === 'printed' || o.status === 'out').reverse(),
       delivered: orders.filter((o) => o.status === 'delivered' && new Date(o.deliveredAt).toDateString() === today),
     };
   }, [orders]);
@@ -261,7 +262,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
 
       {undo && tab === 'orders' && (
         <div className="rise fixed inset-x-3 bottom-24 z-40 mx-auto flex max-w-md items-center justify-between rounded-full bg-letter py-1 pl-5 pr-1 text-white ring-1 ring-white/20 lg:bottom-6">
-          <span><b className="num">{undo.order.code}</b> {{ accepted: 'is approved', printed: 'is ready', delivered: 'is paid and done', cancelled: 'is rejected', pending: 'is back in New' }[undo.status]}</span>
+          <span><b className="num">{undo.order.code}</b> {{ accepted: 'is approved', printed: 'is ready', out: 'is out for delivery', delivered: 'is paid and done', cancelled: 'is rejected', pending: 'is back in New' }[undo.status]}</span>
           <button type="button" className="btn text-mango" onClick={() => { move({ ...undo.order, status: undo.status }, undo.order.status); }}>Undo</button>
         </div>
       )}
@@ -300,10 +301,11 @@ function Ticket({ order: o, warn, move, onBill, onPreview, onDownload }) {
         </div>
         <p className="num text-[27px] font-semibold tracking-tight leading-none">₹{formatINR(o.totalAmount)}</p>
       </div>
-      {used && !warn && <p className="num mt-2 px-4 font-semibold text-ok">Paid and collected, {formatDateTime(o.deliveredAt)}</p>}
-      {used && warn && <p className="mx-3 mt-3 rounded-2xl bg-bad px-3 py-2 font-semibold text-paper">Already collected {formatDateTime(o.deliveredAt)}. Do not give again.</p>}
+      {used && !warn && <p className="num mt-2 px-4 font-semibold text-ok">{o.delivery ? 'Paid and delivered' : 'Paid and collected'}, {formatDateTime(o.deliveredAt)}</p>}
+      {used && warn && <p className="mx-3 mt-3 rounded-2xl bg-bad px-3 py-2 font-semibold text-paper">Already {o.delivery ? 'delivered' : 'collected'} {formatDateTime(o.deliveredAt)}. Do not give again.</p>}
       {o.status === 'cancelled' && <p className="mt-3 px-4 font-semibold text-bad">Cancelled</p>}
-      {pickup && !used && <p className="num mx-3 mt-3 rounded-2xl bg-tint px-3 py-2 font-semibold">Coming {pickup}</p>}
+      {pickup && !used && <p className="num mx-3 mt-3 rounded-2xl bg-tint px-3 py-2 font-semibold">{o.delivery ? 'Deliver' : 'Coming'} {pickup}</p>}
+      {o.delivery && !used && o.status !== 'cancelled' && <div className="mx-3 mt-2"><DeliveryBox d={o.delivery} /></div>}
       {note && <p className="mx-3 mt-2 break-words rounded-2xl bg-c4/50 px-3 py-2" dir="auto">{note}</p>}
       {o.voicePath && <div className="mx-3 mt-2"><VoicePlayer path={o.voicePath} label="Voice note from the customer" getUrl={() => getSignedDownloadUrl('owner', o.voicePath)} /></div>}
       <ul className="mt-3 border-t border-line">
@@ -327,10 +329,11 @@ function Ticket({ order: o, warn, move, onBill, onPreview, onDownload }) {
           {o.status === 'pending' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'accepted')}><Check size={19} />Approve</button>}
           {o.status === 'accepted' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'printed')}>Printed</button>}
           {o.status === 'cancelled' && Date.now() - new Date(o.createdAt) < DAY && <button type="button" className="btn-line flex-1" onClick={() => move(o, 'accepted')}>Bring back</button>}
-          {o.status === 'printed' && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>Take ₹{formatINR(o.totalAmount)}</button>}
+          {o.status === 'printed' && o.delivery && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'out')}><Bike size={19} />Send out</button>}
+          {(o.status === 'out' || (o.status === 'printed' && !o.delivery)) && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>Take ₹{formatINR(o.totalAmount)}</button>}
           {o.customerPhone && <a className="btn-line px-3.5" href={`tel:${o.customerPhone}`} aria-label={`Call ${o.customerName}`}><Phone size={18} /></a>}
           <button type="button" className={`btn-line px-3.5 ${used || o.status === 'cancelled' ? 'flex-1' : ''}`} onClick={() => onBill(o)} aria-label="Bill"><ReceiptText size={18} />{(used || o.status === 'cancelled') && 'Bill'}</button>
-          {['pending', 'accepted', 'printed'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => setSure(true)} aria-label={`Cancel ${o.code}`}><X size={18} /></button>}
+          {['pending', 'accepted', 'printed', 'out'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => setSure(true)} aria-label={`Cancel ${o.code}`}><X size={18} /></button>}
         </div>
       )}
     </article>

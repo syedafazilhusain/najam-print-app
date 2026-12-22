@@ -8,7 +8,7 @@ import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
 export default function History({ L, uid, waiting, orders, onBill, toPrint, Progress }) {
-  const now = orders.filter((o) => ['pending', 'accepted', 'printed'].includes(o.status));
+  const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
   const [view, setView] = useState(now.length || !past.length ? 'now' : 'past');
@@ -42,10 +42,11 @@ export default function History({ L, uid, waiting, orders, onBill, toPrint, Prog
             <p className="num text-[21px] font-semibold">₹{formatINR(o.totalAmount)}</p>
           </div>
           {o.status === 'delivered'
-            ? <p className="mt-2 text-[15px] font-semibold text-ok">{L('Collected', 'ले लिया')}, <bdi dir="ltr">{formatDateTime(o.deliveredAt)}</bdi></p>
-            : <Progress status={o.status} L={L} />}
+            ? <p className="mt-2 text-[15px] font-semibold text-ok">{o.delivery ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')}, <bdi dir="ltr">{formatDateTime(o.deliveredAt)}</bdi></p>
+            : <Progress status={o.status} home={Boolean(o.delivery)} L={L} />}
           <ul className="mt-3 space-y-1 text-[15px] text-soft">
             {o.items.map((it) => <li key={it.id} dir="ltr" className="text-start"><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
+            {o.delivery && <li>{L('Home delivery', 'होम डिलीवरी')}{o.delivery.address && <>, <span dir="auto">{o.delivery.address}</span></>}</li>}
           </ul>
           {o.voicePath?.split('/')[1] === uid && <div className="mt-3"><VoicePlayer L={L} path={o.voicePath} label={L('Your voice note', 'आपकी आवाज़')} getUrl={() => getSignedDownloadUrl('customer', o.voicePath)} /></div>}
           <div className="mt-3 flex gap-2">

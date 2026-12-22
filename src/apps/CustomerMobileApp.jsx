@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, Loader2, Lock, MapPin, Megaphone, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Bike, FileUp, Loader2, Lock, MapPin, Megaphone, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -10,6 +10,8 @@ import { VoiceRecorder } from '../components/Voice';
 import { useLang, useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
+import { deliveryCharge, kmFromShop } from '../lib/delivery';
+import { readJson } from '../lib/hash';
 import { mergeSettings, rateRows, shopIsOpen, sizeName } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf } from '../ui';
@@ -24,11 +26,16 @@ function greeting(L) {
   return h < 12 ? L('Good morning', 'सुप्रभात') : h < 17 ? L('Good afternoon', 'नमस्ते') : L('Good evening', 'शुभ संध्या');
 }
 
+const MapPicker = lazy(() => import('../components/MapPicker')); // the map loads only for home delivery
+
 const orderNews = (L, code) => ({
   accepted: L(`The shop approved ${code}. Printing starts soon.`, `दुकान ने ${code} मंज़ूर किया। जल्दी प्रिंट होगा।`, `دکان نے ${code} منظور کیا۔ جلدی پرنٹ ہوگا۔`),
   cancelled: L(`The shop could not take ${code}. Call them to know why.`, `दुकान ने ${code} नहीं लिया। कारण जानने के लिए कॉल करें।`, `دکان نے ${code} نہیں لیا۔ وجہ جاننے کے لیے کال کریں۔`),
   printed: L(`${code} is printed. Come and collect it.`, `${code} प्रिंट हो गया। आकर ले जाइए।`, `${code} پرنٹ ہو گیا۔ آ کر لے جائیں۔`),
+  printed_home: L(`${code} is printed. We will bring it to you.`, `${code} प्रिंट हो गया। हम आपके घर ला रहे हैं।`, `${code} پرنٹ ہو گیا۔ ہم آپ کے گھر لا رہے ہیں۔`),
+  out_home: L(`${code} is on the way to you. Keep the money ready.`, `${code} रास्ते में है। पैसे तैयार रखें।`, `${code} راستے میں ہے۔ پیسے تیار رکھیں۔`),
 });
+const newsOf = (L, o) => { const n = orderNews(L, o.code); return n[`${o.status}${o.delivery ? '_home' : ''}`] || n[o.status]; };
 
 export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
@@ -85,7 +92,7 @@ export default function CustomerMobileApp() {
     load();
     const off = subscribeOrders('customer', (row) => {
       const before = known.current.find((o) => o.id === row.id);
-      const news = before && before.status !== row.status && orderNews(L, row.code)[row.status];
+      const news = before && before.status !== row.status && newsOf(L, row);
       if (news) {
         playChime('ready');
         triggerVibration();
@@ -154,8 +161,8 @@ export default function CustomerMobileApp() {
     return { items: priced, a4bw: bulk, totals: { totalAmount: sum('lineTotal'), totalSavings: sum('bulkSavings'), totalImpressions: sum('totalImpressions'), totalSheets: sum('totalSheets') } };
   }, [files, settings]);
 
-  const active = orders.filter((o) => ['pending', 'accepted', 'printed'].includes(o.status));
-  const waiting = active.some((o) => o.status !== 'printed');
+  const active = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
+  const waiting = active.some((o) => o.delivery || o.status !== 'printed');
   // The phone keeps an eye on the order until it is ready, even with the app closed.
   useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L, '%s'), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
   const open = shopIsOpen(settings);
@@ -229,7 +236,7 @@ export default function CustomerMobileApp() {
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
-      {checkout && me && <Checkout L={L} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {checkout && me && <Checkout L={L} ship={settings.delivery} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
     </div>
   );
@@ -257,6 +264,10 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
           <div className="min-w-0"><p className="break-words text-[17px] font-semibold leading-snug" dir="auto">{o.title}</p>{o.body && <p className="mt-0.5 break-words text-[15px]" dir="auto">{o.body}</p>}</div>
         </div>
       ))}
+      {settings.delivery.on && (
+        <p className="num flex items-center gap-3.5 rounded-[26px] bg-c5 p-4 text-[15px] font-medium text-letter"><Bike size={26} className="shrink-0" />
+          <span>{L(`Home delivery from ₹${formatINR(settings.delivery.stepRate)}.`, `होम डिलीवरी ₹${formatINR(settings.delivery.stepRate)} से।`, `ہوم ڈیلیوری ₹${formatINR(settings.delivery.stepRate)} سے۔`)}{settings.delivery.freeAbove > 0 && <> {L(`Free from ₹${formatINR(settings.delivery.freeAbove)}.`, `₹${formatINR(settings.delivery.freeAbove)} के ऑर्डर पर फ़्री।`, `₹${formatINR(settings.delivery.freeAbove)} کے آرڈر پر مفت۔`)}</>}</span></p>
+      )}
       {settings.announcement && <p className="rounded-[22px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
       {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
 
@@ -264,7 +275,7 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
         <button type="button" onClick={toOrders} className="panel flex w-full items-center gap-3.5 p-3.5 text-start">
           <Ring part={{ pending: 0.33, accepted: 0.66 }[next.status] || 1} />
           <span className="min-w-0 flex-1"><span className="num block text-[17px] font-semibold">{next.code}</span>
-            <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : next.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
+            <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : next.status === 'printed' && next.delivery ? L('Printed. Leaving soon', 'प्रिंट हो गया। जल्दी निकलेगा') : next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : next.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
           <span className="num text-xl font-semibold">₹{formatINR(next.totalAmount)}</span>
         </button>
       )}
@@ -413,7 +424,7 @@ function slots(day) {
   return Array.from({ length: Math.max(0, 24 - from) }, (_, i) => `${from + i}:00`);
 }
 
-function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
+function Checkout({ L, ship, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
   const days = useMemo(getPickupDateOptions, []);
   const [when, setWhen] = useState('soon');
   const [day, setDay] = useState(0);
@@ -426,12 +437,24 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
   const [fail, setFail] = useState('');
   const paths = useRef({});
   const locked = items.some((i) => i.problem === 'locked');
+  const saved = useMemo(() => readJson('najam_home'), []);
+  const [home, setHome] = useState(false);
+  const [spot, setSpot] = useState(saved?.lat ? { lat: saved.lat, lng: saved.lng } : null);
+  const [address, setAddress] = useState(saved?.address || '');
+  const print = totals.totalAmount;
+  const km = spot ? kmFromShop(spot.lat, spot.lng) : null;
+  const far = home && km > ship.maxKm;
+  const small = ship.minOrder > 0 && print < ship.minOrder;
+  const charge = home && spot && !far ? deliveryCharge(ship, km, print) : 0;
+  const total = print + (home ? charge + ship.handling : 0);
 
   const place = async () => {
     const e = {};
     if (locked && !note.trim() && !voice) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
+    if (home && !spot) e.spot = L('Put the pin on your house first.', 'पहले पिन अपने घर पर लाएँ।');
+    if (home && address.trim().length < 8) e.address = L('Write your house number, street and a landmark.', 'घर नंबर, गली और पास की कोई पहचान लिखें।');
     setErrs(e);
-    if (Object.keys(e).length || step || recording) return;
+    if (Object.keys(e).length || far || step || recording) return;
     setFail('');
     try {
       setStep(L('Connecting', 'कनेक्ट हो रहा है'));
@@ -451,7 +474,11 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
       }
       setStep(L('Placing order', 'ऑर्डर हो रहा है'));
       const pickup = when === 'later' ? `[Pickup: ${days[day].fullLabel} at ${formatTime12h(time)}] ` : '';
-      const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, voicePath: voice ? paths.current[voice.name + voice.size] : null, ...totals };
+      const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, voicePath: voice ? paths.current[voice.name + voice.size] : null, ...totals, totalAmount: total };
+      if (home) {
+        order.delivery = { ...spot, km: +km.toFixed(1), address: address.trim(), charge, handling: ship.handling };
+        try { localStorage.setItem('najam_home', JSON.stringify({ ...spot, address: address.trim() })); } catch { /* full */ }
+      }
       for (let tries = 0; ; tries += 1) {
         try { onPlaced(await createOrder(uid, { ...order, code })); return; } catch (err) {
           if (err.code !== '23505' || tries > 4) throw err;
@@ -468,8 +495,8 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
     <Modal title={L('Place your order', 'ऑर्डर करें')} onClose={() => !step && onClose()} footer={
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
-        <button type="button" onClick={place} disabled={Boolean(step) || recording} className="btn-main min-h-[58px] w-full text-[17px]">
-          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : L(`Place order, ₹${formatINR(totals.totalAmount)}`, `ऑर्डर करें, ₹${formatINR(totals.totalAmount)}`, `آرڈر کریں، ₹${formatINR(totals.totalAmount)}`)}
+        <button type="button" onClick={place} disabled={Boolean(step) || recording || far} className="btn-main min-h-[58px] w-full text-[17px]">
+          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
         </button>
       </>}>
       <div className="space-y-4">
@@ -477,8 +504,26 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
           <div className="min-w-0 flex-1"><p className="truncate font-semibold">{me.name}</p><p className="num text-[15px] text-soft">{me.phone}</p></div>
           <button type="button" className="min-h-[44px] px-3 font-semibold underline underline-offset-4" onClick={() => !step && onEdit()}>{L('Change', 'बदलें')}</button>
         </div>
+        {ship.on && (
+          <div>
+            <Segmented label={L('How do you want it?', 'कैसे लेंगे?')} value={home} onChange={setHome} options={[
+              { id: false, label: L('I will collect', 'खुद ले जाऊँगा'), sub: L('no charge', 'कोई चार्ज नहीं') },
+              { id: true, label: L('Home delivery', 'होम डिलीवरी'), sub: ship.freeAbove > 0 && print >= ship.freeAbove ? L('free', 'फ़्री') : L(`from ₹${formatINR(ship.stepRate)}`, `₹${formatINR(ship.stepRate)} से`, `₹${formatINR(ship.stepRate)} سے`) }].filter((o) => !o.id || !small)} />
+            {small && <p className="num mt-1.5 text-[14px] text-soft">{L(`Home delivery is for orders of ₹${formatINR(ship.minOrder)} or more.`, `होम डिलीवरी ₹${formatINR(ship.minOrder)} या ज़्यादा के ऑर्डर पर है।`, `ہوم ڈیلیوری ₹${formatINR(ship.minOrder)} یا زیادہ کے آرڈر پر ہے۔`)}</p>}
+          </div>
+        )}
+        {home && (
+          <div className="space-y-3">
+            <Suspense fallback={<div className="h-[290px] rounded-[24px] bg-tint" />}><MapPicker L={L} value={spot} onChange={(s) => { setSpot(s); setErrs((x) => ({ ...x, spot: '' })); }} /></Suspense>
+            {errs.spot && <p role="alert" className="text-[15px] text-bad">{errs.spot}</p>}
+            {far && <p role="alert" className="num rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-semibold text-letter">{L(`This is ${km.toFixed(1)} km away. We deliver up to ${ship.maxKm} km.`, `यह ${km.toFixed(1)} km दूर है। हम ${ship.maxKm} km तक डिलीवरी करते हैं।`, `یہ ${km.toFixed(1)} km دور ہے۔ ہم ${ship.maxKm} km تک ڈیلیوری کرتے ہیں۔`)}</p>}
+            <Labelled label={L('Full address', 'पूरा पता')} error={errs.address}>
+              <textarea className="field" rows={2} maxLength={250} autoComplete="street-address" value={address} onChange={(e) => { setAddress(e.target.value); setErrs((x) => ({ ...x, address: '' })); }} placeholder={L('House number, street, landmark', 'घर नंबर, गली, पास की पहचान')} />
+            </Labelled>
+          </div>
+        )}
         <div>
-          <p className="mb-1.5 text-[15px] font-semibold">{L('When will you come?', 'कब आएँगे?')}</p>
+          <p className="mb-1.5 text-[15px] font-semibold">{home ? L('When should we bring it?', 'कब लाएँ?') : L('When will you come?', 'कब आएँगे?')}</p>
           <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
             {[{ v: -1, top: L('Soon', 'जल्दी'), low: open ? L('when ready', 'तैयार होते ही') : L('after 10 AM', '10 के बाद') },
               ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i]), off: i === 0 && !slots(0).length }))].map((c) => {
@@ -501,7 +546,16 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
           <textarea className="field" rows={2} maxLength={400} value={note} onChange={(e) => { setNote(e.target.value); setErrs((x) => ({ ...x, note: '' })); }} placeholder={locked ? L('PDF password', 'PDF का पासवर्ड') : L('Example: staple the pages', 'जैसे: पेज स्टेपल कर दें')} />
         </Labelled>
         <VoiceRecorder L={L} value={voice} onRecording={setRecording} onChange={(v) => { setVoice(v); setErrs((x) => ({ ...x, note: '' })); }} />
-        <p className="text-[15px] text-soft">{L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
+        {home && spot && !far && (
+          <div className="num space-y-1.5 rounded-[22px] bg-tint p-4 text-[15px]">
+            <p className="flex justify-between"><span>{L('Printing', 'प्रिंट')}</span><span>₹{formatINR(print)}</span></p>
+            <p className="flex justify-between"><span>{L('Delivery', 'डिलीवरी')} (<bdi dir="ltr">{km.toFixed(1)} km</bdi>)</span><span>{charge ? `₹${formatINR(charge)}` : L('Free', 'फ़्री')}</span></p>
+            {ship.handling > 0 && <p className="flex justify-between"><span>{L('Handling fee', 'हैंडलिंग फ़ीस')}</span><span>₹{formatINR(ship.handling)}</span></p>}
+            <p className="flex justify-between border-t border-line pt-1.5 text-[17px] font-semibold"><span>{L('Total', 'कुल')}</span><span>₹{formatINR(total)}</span></p>
+            {charge > 0 && ship.freeAbove > 0 && <p className="text-soft">{L(`Delivery is free from ₹${formatINR(ship.freeAbove)} of printing.`, `₹${formatINR(ship.freeAbove)} के प्रिंट पर डिलीवरी फ़्री है।`, `₹${formatINR(ship.freeAbove)} کے پرنٹ پر ڈیلیوری مفت ہے۔`)}</p>}
+          </div>
+        )}
+        <p className="text-[15px] text-soft">{home ? L('Pay cash or UPI when it reaches you.', 'सामान मिलने पर कैश या UPI से पैसे दें।') : L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
       </div>
     </Modal>
   );
@@ -509,15 +563,16 @@ function Checkout({ L, me, onEdit, items, totals, open, patch, onClose, onPlaced
 
 function Placed({ order, L, open, onBill, onNew }) {
   const ready = order.status === 'printed';
+  const home = Boolean(order.delivery);
   return (
     <section className="mx-4 rounded-[34px] bg-board px-5 pb-6 pt-4 text-center text-letter">
       <img src="./art/done.webp" alt="" className="pop mx-auto h-[132px]" />
-      <h1 className="mt-1 text-[27px]">{ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
-      <p className="mt-1 text-[15px]">{L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
+      <h1 className="mt-1 text-[27px]">{order.status === 'delivered' ? (home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')) : order.status === 'out' ? L('On the way to you', 'आपके पास आ रहा है') : ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : order.status === 'accepted' ? L('Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा') : order.status === 'cancelled' ? L('The shop could not take this order', 'दुकान यह ऑर्डर नहीं ले पाई') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      <p className="mt-1 text-[15px]">{home ? L('We will bring it home. Tell us this code at the door.', 'हम घर ले आएँगे। दरवाज़े पर यह कोड बताइए।') : L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
       <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
         <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
         <p className="mt-2 text-[15px]">{order.customerName}</p>
-        <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
+        <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{home ? L('Pay on delivery', 'मिलने पर दें') : L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
       </div>
       {!open && <p className="mt-4 text-[15px] font-medium">{L('The shop opens at 10:00 AM.', 'दुकान सुबह 10:00 बजे खुलेगी।')}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
@@ -528,12 +583,12 @@ function Placed({ order, L, open, onBill, onNew }) {
   );
 }
 
-function Progress({ status, L }) {
+function Progress({ status, home, L }) {
   if (status === 'cancelled') return <p className="mt-3 font-semibold text-bad">{L('Cancelled by the shop. Call them to know why.', 'दुकान ने रद्द किया। कारण जानने के लिए कॉल करें।')}</p>;
-  const at = { pending: 0, accepted: 1, printed: 2, delivered: 3 }[status] ?? 0;
+  const at = { pending: 0, accepted: 1, printed: home ? 1 : 2, out: 2, delivered: 3 }[status] ?? 0;
   return (
     <ol className="mt-3 grid grid-cols-4 gap-1.5">
-      {[L('Sent', 'भेजा'), L('Approved', 'मंज़ूर'), L('Ready', 'तैयार'), L('Collected', 'ले लिया')].map((s, i) => (
+      {[L('Sent', 'भेजा'), L('Approved', 'मंज़ूर'), home ? L('On the way', 'रास्ते में') : L('Ready', 'तैयार'), home ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')].map((s, i) => (
         <li key={s} aria-current={i === at ? 'step' : undefined}>
           <span className={`block h-2 rounded-full ${i <= at ? 'bg-violet' : 'bg-line'}`} />
           <span className={`mt-1 block text-[13px] ${i === at ? 'font-bold' : 'text-soft'}`}>{s}</span>

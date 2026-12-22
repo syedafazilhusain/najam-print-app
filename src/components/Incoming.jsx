@@ -4,6 +4,7 @@ import { getSignedDownloadUrl } from '../lib/supabase';
 import { ringLoud, triggerVibration } from '../utils/notify';
 import { formatINR } from '../utils/pdfUtils';
 import { describeItem } from './BillModal';
+import DeliveryBox from './DeliveryBox';
 import { VoicePlayer } from './Voice';
 
 /* Full-screen question for each new order. It rings until someone answers, for up to a minute. */
@@ -35,7 +36,8 @@ export default function Incoming({ order: o, count, sound, decide, later, pickup
           <ul className="mt-4 space-y-2 border-t border-letter/15 pt-3">
             {o.items.map((it) => <li key={it.id}><p className="font-semibold leading-snug">{describeItem(it)}</p><p className="truncate text-[14px] opacity-70">{it.fileName}</p></li>)}
           </ul>
-          {pickup && <p className="num mt-3 rounded-2xl bg-c2 px-3 py-2 font-semibold">Coming {pickup}</p>}
+          {pickup && <p className="num mt-3 rounded-2xl bg-c2 px-3 py-2 font-semibold">{o.delivery ? 'Deliver' : 'Coming'} {pickup}</p>}
+          {o.delivery && <div className="mt-2"><DeliveryBox d={o.delivery} /></div>}
           {note && <p className="mt-2 break-words rounded-2xl bg-c4 px-3 py-2" dir="auto">{note}</p>}
           {o.voicePath && <div className="mt-2"><VoicePlayer path={o.voicePath} label="Voice note from the customer" getUrl={() => getSignedDownloadUrl('owner', o.voicePath)} /></div>}
           {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="btn num mt-3 w-full border border-letter/20"><Phone size={18} />{o.customerPhone}</a>}

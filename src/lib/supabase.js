@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { readJson, sha256 } from './hash';
 import { deviceName, isApp } from './native';
+import { DELIVERY } from './delivery';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -159,6 +160,9 @@ export async function getSignedDownloadUrl(role, storagePath, downloadName) {
   return error ? null : data?.signedUrl || null;
 }
 
+// Where someone lives is not kept after the order is done; the charges stay for the accounts.
+export const withoutAddress = ({ km, charge, handling }) => ({ km, charge, handling });
+
 // Removes the documents of finished orders. The order and its amount stay for the accounts.
 export async function removeOrderFiles(order) {
   const paths = [...order.items.map((i) => i.storagePath), order.voicePath].filter(Boolean);
@@ -167,7 +171,7 @@ export async function removeOrderFiles(order) {
   if (error) return false;
   const items = order.items.map(({ storagePath, ...rest }) => ({ ...rest, fileDeleted: true }));
   // Notes and voice go too: they can hold a PDF password.
-  const res = await db('owner').from('print_orders').update({ items, notes: '', ...(order.voicePath && { voice_path: null }) }).eq('id', order.id);
+  const res = await db('owner').from('print_orders').update({ items, notes: '', ...(order.voicePath && { voice_path: null }), ...(order.delivery && { delivery: withoutAddress(order.delivery) }) }).eq('id', order.id);
   return !res.error;
 }
 
@@ -182,6 +186,7 @@ export function mapRowToOrder(row) {
     customerPhone: row.customer_phone || '',
     notes: row.notes || '',
     voicePath: row.voice_path || null,
+    delivery: row.delivery || null, // { lat, lng, km, address, charge, handling }
     status: row.status || 'pending',
     totalAmount: Number(row.total_amount) || 0,
     totalSavings: Number(row.total_savings) || 0,
@@ -210,6 +215,7 @@ export async function createOrder(uid, order) {
       sent_to_phone: '',
       items: order.items,
       ...(order.voicePath && { voice_path: order.voicePath }),
+      ...(order.delivery && { delivery: order.delivery }),
     })
     .select()
     .single();
@@ -270,6 +276,7 @@ export function mapRowToSettings(row) {
     bulkRate: Number(row.bulk_rate ?? 1.5),
     paperSizes: Array.isArray(row.paper_sizes) ? row.paper_sizes : [],
     addOns: Array.isArray(row.add_ons) ? row.add_ons : [],
+    delivery: { ...DELIVERY, ...row.delivery },
   };
 }
 
@@ -291,6 +298,7 @@ export async function saveSettings(s) {
         bulk_rate: Math.max(0, Number(s.bulkRate) || 0),
         paper_sizes: s.paperSizes,
         add_ons: s.addOns,
+        delivery: s.delivery,
       },
       { onConflict: 'id' }
     )

@@ -333,15 +333,15 @@ export function buildOrderWhatsAppMessage(order) {
 
   return `*NAJAM CYBER CAFE & XEROX: ORDER BILL*
 *PICKUP CODE: ${order.code}*
-Payment Mode: *PAY AT COUNTER (COD)*
+Payment Mode: *${order.delivery ? 'PAY ON DELIVERY' : 'PAY AT COUNTER'} (COD)*
 Date: ${formatDateTime(order.createdAt)}
 
 Customer: ${order.customerName || 'Walk-in Customer'}${phoneLine}${noteLine}
 
 *--- ITEMS ---*
 ${lines}
-${savingsNote}
+${savingsNote}${order.delivery ? `\nHome delivery (${order.delivery.km} km): ${order.delivery.charge ? `Rs. ${formatINR(order.delivery.charge)}` : 'Free'}${order.delivery.handling ? `\nHandling fee: Rs. ${formatINR(order.delivery.handling)}` : ''}` : ''}
 *TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*
 
-Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`;
+${order.delivery ? `Keep code *${order.code}* ready when we bring your order.` : `Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`}`;
 }

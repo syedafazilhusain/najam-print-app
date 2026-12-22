@@ -21,7 +21,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         <p className="num">{SHOP.phones.map((p) => p.display).join(', ')}</p>
         <div className="my-4 flex items-end justify-between border-y border-dashed border-letter/40 py-3">
           <div><p>Pickup code</p><p className="num text-2xl font-bold">{order.code}</p></div>
-          <div className="text-right"><p>{formatDateTime(order.createdAt)}</p><p className="font-bold">{paid ? 'Paid' : 'Pay at counter'}</p></div>
+          <div className="text-right"><p>{formatDateTime(order.createdAt)}</p><p className="font-bold">{paid ? 'Paid' : order.delivery ? 'Pay on delivery' : 'Pay at counter'}</p></div>
         </div>
         <p className="mb-3 font-semibold">{order.customerName}{order.customerPhone && <span className="num font-normal">, {order.customerPhone}</span>}</p>
         <table className="w-full">
@@ -35,6 +35,10 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
           </tbody>
         </table>
         {order.totalSavings > 0 && <p className="num mt-2 flex justify-between"><span>Bulk rate saved</span><span>₹{formatINR(order.totalSavings)}</span></p>}
+        {order.delivery && <>
+          <p className="num mt-2 flex justify-between"><span>Home delivery, {order.delivery.km} km</span><span>{order.delivery.charge ? `₹${formatINR(order.delivery.charge)}` : 'Free'}</span></p>
+          {order.delivery.handling > 0 && <p className="num mt-1 flex justify-between"><span>Handling fee</span><span>₹{formatINR(order.delivery.handling)}</span></p>}
+        </>}
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span><span>₹{formatINR(order.totalAmount)}</span></p>
       </div>
     </Modal></div>
