@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { readJson, sha256 } from './hash';
 import { deviceName, isApp } from './native';
+import { HOURS } from './hours';
 import { DELIVERY } from './delivery';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
@@ -333,6 +334,7 @@ export function mapRowToSettings(row) {
     addOns: Array.isArray(row.add_ons) ? row.add_ons : [],
     delivery: { ...DELIVERY, ...row.delivery },
     upi: row.upi || '',
+    hours: { ...HOURS, ...row.hours },
   };
 }
 
@@ -348,7 +350,6 @@ export async function saveSettings(s) {
     .upsert(
       {
         id: 'main',
-        force_status: s.forceStatus,
         announcement: s.announcement.trim(),
         bulk_threshold: Math.max(1, parseInt(s.bulkThreshold, 10) || 50),
         bulk_rate: Math.max(0, Number(s.bulkRate) || 0),
@@ -361,6 +362,13 @@ export async function saveSettings(s) {
     )
     .select()
     .single();
+  if (error) throw error;
+  return mapRowToSettings(data);
+}
+
+// Kept apart from the rates, so saving one never puts back an old copy of the other.
+export async function saveHours({ status, hours }) {
+  const { data, error } = await db('owner').from('shop_settings').update({ force_status: status, hours }).eq('id', 'main').select().single();
   if (error) throw error;
   return mapRowToSettings(data);
 }

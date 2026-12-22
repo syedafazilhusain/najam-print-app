@@ -81,6 +81,6 @@ page('delete', 'Delete your account', f'''
 
 page('contact', 'Contact', f'''
 <h2>Najam Cyber Cafe &amp; Xerox</h2><p>{addr}</p>
-<p>Open every day, 10:00 AM to 11:30 PM</p>
+<p>See today's timing in the app or on the <a href="./">home page</a>.</p>
 <h2>Call</h2><p>{tel}</p>
 <h2>WhatsApp</h2><p><a href="https://wa.me/{phones[0].replace('+','').replace(' ','')}">{phones[0]}</a></p>''', False)

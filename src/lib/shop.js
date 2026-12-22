@@ -1,20 +1,12 @@
-import { SHOP } from '../data/shopData';
 import { DEFAULT_SHOP_SETTINGS } from '../utils/pdfUtils';
 import { DELIVERY } from './delivery';
-
-export function shopIsOpen(settings) {
-  if (settings?.forceStatus === 'open') return true;
-  if (settings?.forceStatus === 'closed') return false;
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  const m = now.getHours() * 60 + now.getMinutes();
-  const h = SHOP.hours;
-  return m >= h.openHour * 60 + h.openMinute && m < h.closeHour * 60 + h.closeMinute;
-}
+import { HOURS } from './hours';
 
 export const mergeSettings = (s) => ({
   ...DEFAULT_SHOP_SETTINGS,
   delivery: DELIVERY,
   upi: '',
+  hours: HOURS,
   ...s,
   paperSizes: s?.paperSizes?.length ? s.paperSizes : DEFAULT_SHOP_SETTINGS.paperSizes,
   addOns: s?.addOns?.length ? s.addOns : DEFAULT_SHOP_SETTINGS.addOns,

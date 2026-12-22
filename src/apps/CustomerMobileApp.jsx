@@ -15,7 +15,9 @@ import { countRange, officePages } from '../lib/files';
 import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
-import { mergeSettings, shopIsOpen, sizeName, withSale } from '../lib/shop';
+import { mergeSettings, sizeName, withSale } from '../lib/shop';
+import { clockAt, hoursLines, openLine, opensLine, pickupHours, shopState } from '../lib/hours';
+import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
@@ -58,6 +60,8 @@ export default function CustomerMobileApp() {
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
   const settings = useMemo(() => withSale(saved, offers, now), [saved, offers, now]); // an offer starts and ends by itself
+  const [hasTimes, setHasTimes] = useState(false); // the shop's own timing has arrived
+  const [seenShut, setSeenShut] = useState(() => { try { return sessionStorage.getItem('najam_shut') || ''; } catch { return ''; } });
   const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
   const [reading, setReading] = useState(false);
@@ -88,7 +92,7 @@ export default function CustomerMobileApp() {
       say(o.title, 8000);
       watchOffers(o.id);
     });
-    fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {});
+    fetchSettings('customer').then((s) => { if (s) setSettings(mergeSettings(s)); setHasTimes(true); }).catch(() => {});
     const offSettings = subscribeSettings('customer', (s) => setSettings((old) => {
       if (s.announcement && s.announcement !== old.announcement) { playChime('ready'); say(s.announcement); }
       return mergeSettings(s);
@@ -187,7 +191,11 @@ export default function CustomerMobileApp() {
   const waiting = active.some((o) => o.delivery || o.status !== 'printed');
   // The phone keeps an eye on the order until it is ready, even with the app closed.
   useEffect(() => { if (signedIn && waiting) startAlerts('customer', { say: orderNews(L, '%s'), on: L('We will tell you when your print is ready', 'प्रिंट तैयार होते ही बताएँगे') }).catch(() => {}); }, [signedIn, waiting, active.length, lang]);
-  const open = shopIsOpen(settings);
+  const st = shopState(settings, now);
+  const open = st.open;
+  // The closed screen comes once for each time the shop closes, and never over files someone is working on.
+  const shutKey = open ? '' : `${st.kind} ${st.opens}`;
+  const seen = () => { setSeenShut(shutKey); try { sessionStorage.setItem('najam_shut', shutKey); } catch { /* private window */ } };
 
   const onPlaced = (order) => {
     setOrders((l) => [order, ...l.filter((o) => o.id !== order.id)]);
@@ -206,6 +214,7 @@ export default function CustomerMobileApp() {
   }, [login, theme]);
 
   const start = tab === 'print' && !placed && files.length === 0;
+  const shut = hasTimes && !open && seenShut !== shutKey && start && !login && !reading;
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
@@ -220,9 +229,9 @@ export default function CustomerMobileApp() {
 
       <main className={`flex-1 pb-52 ${start ? "" : "pt-4"}`}>
         {tab === 'print' && (placed ? (
-          <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} open={open} onBill={setBill} onNew={() => setPlaced(null)} />
+          <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} open={open} order={nextOrder && <Tracking order={nextOrder} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
+          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -238,7 +247,7 @@ export default function CustomerMobileApp() {
 
         {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} />}
 
-        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
+        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg">
@@ -267,8 +276,9 @@ export default function CustomerMobileApp() {
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
-      {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} st={st} settings={settings} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
+      {shut && <ClosedScreen L={L} st={st} now={now} onSend={() => { seen(); pick(); }} onClose={seen} />}
     </div>
   );
 }
@@ -398,13 +408,9 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
   );
 }
 
-// Hourly pickup times while the shop is open; past hours of today are left out.
-function slots(day) {
-  const from = day === 0 ? Math.max(10, new Date().getHours() + 1) : 10;
-  return Array.from({ length: Math.max(0, 24 - from) }, (_, i) => `${from + i}:00`);
-}
 
-function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, open, patch, onClose, onPlaced }) {
+function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, st, settings, patch, onClose, onPlaced }) {
+  const slots = (d) => pickupHours(settings, d); // whole hours while the shop is open; past ones are left out
   const days = useMemo(getPickupDateOptions, []);
   const [when, setWhen] = useState('soon');
   const [day, setDay] = useState(0);
@@ -524,8 +530,8 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
         <div>
           <p className="mb-1.5 text-[15px] font-semibold">{home ? L('When should we bring it?', 'कब लाएँ?') : L('When will you come?', 'कब आएँगे?')}</p>
           <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
-            {[{ v: -1, top: L('Soon', 'जल्दी'), low: open ? L('when ready', 'तैयार होते ही') : L('after 10 AM', '10 के बाद') },
-              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i]), off: i === 0 && !slots(0).length }))].map((c) => {
+            {[{ v: -1, top: L('Soon', 'जल्दी'), low: st.open ? L('when ready', 'तैयार होते ही') : st.opens ? L(`from ${clockAt(L, st.opens)}`, `${clockAt(L, st.opens)} से`, `${clockAt(L, st.opens)} سے`) : L('when we open', 'दुकान खुलते ही', 'دکان کھلتے ہی') },
+              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i]), off: !slots(i).length }))].map((c) => {
               const on = when === 'soon' ? c.v === -1 : day === c.v;
               return (
                 <button key={c.v} type="button" role="radio" aria-checked={on} disabled={c.off} onClick={() => { if (c.v < 0) setWhen('soon'); else { setWhen('later'); setDay(c.v); if (!slots(c.v).includes(time)) setTime(slots(c.v)[0]); } }}
@@ -560,7 +566,7 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
   );
 }
 
-function Placed({ upi, order, L, open, onBill, onNew }) {
+function Placed({ upi, order, L, st, now, onBill, onNew }) {
   const ready = order.status === 'printed';
   const home = Boolean(order.delivery);
   return (
@@ -575,7 +581,7 @@ function Placed({ upi, order, L, open, onBill, onNew }) {
       </div>
       <PriceNews order={order} L={L} />
       <PayUpi upi={upi} order={order} L={L} />
-      {!open && <p className="mt-4 text-[15px] font-medium">{L('The shop opens at 10:00 AM.', 'दुकान सुबह 10:00 बजे खुलेगी।')}</p>}
+      {!st.open && !['delivered', 'cancelled'].includes(order.status) && <p className="num mt-4 text-[15px] font-medium">{L('The shop is closed now.', 'अभी दुकान बंद है।', 'ابھی دکان بند ہے۔')} {opensLine(L, st, now)}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
         <button type="button" className="btn bg-white/55" onClick={onNew}>{L('New order', 'नया ऑर्डर')}</button>
@@ -604,13 +610,13 @@ function Progress({ status, home, L }) {
   );
 }
 
-function Shop({ L, places, onPlaces, me, count, onLogin, settings, open, theme, setTheme, lang, setLang }) {
+function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang }) {
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   return (
     <div>
       <div className="relative mx-4 h-[190px] overflow-hidden rounded-[32px] bg-c2 p-5 text-letter">
         <h1 className="relative z-10 max-w-[7em] text-[26px]">{SHOP.name}</h1>
-        <p className="mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium">{open ? L('Open now', 'अभी खुली है') : L('Closed now', 'अभी बंद है')}</p>
+        <p className="mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium">{st.open ? openLine(L, st) : L('Closed now', 'अभी बंद है')}</p>
         <img src="./art/shop.webp" alt="" className="absolute -bottom-3 -end-6 w-[158px] min-[390px]:-end-4 min-[390px]:w-[176px]" />
       </div>
       <div className="space-y-3 px-4 py-1">
@@ -624,7 +630,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, open, theme, 
         <ShareApp L={L} />
         <section className="panel p-4">
           <p dir="ltr" className="text-start">{SHOP.addressFull}</p>
-          <p className="num mt-1.5 text-soft">{L('Every day, 10:00 AM to 11:30 PM', 'रोज़, सुबह 10:00 से रात 11:30')}</p>
+          <div className="num mt-1.5 text-soft">{!st.open && <p className="font-semibold text-ink">{opensLine(L, st, now)}</p>}{hoursLines(L, settings.hours, now).map((t) => <p key={t}>{t}</p>)}</div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <a className="btn-main" href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer"><MapPin size={18} />{L('Directions', 'रास्ता')}</a>
             <a className="btn-line" href={buildWhatsAppUrl(SHOP.phones[0].raw, '')} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />WhatsApp</a>

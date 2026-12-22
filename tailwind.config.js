@@ -10,7 +10,7 @@ export default {
       colors: {
         page: v('page'), paper: v('paper'), ink: v('ink'), soft: v('soft'), line: v('line'),
         board: v('board'), tint: v('tint'), act: v('act'), onact: v('onact'), ok: v('ok'), bad: v('bad'),
-        mango: v('pop'), letter: v('deep'), violet: v('violet'), brand: '#5B3DF5', sun: '#FFC21A',
+        mango: v('pop'), letter: v('deep'), violet: v('violet'), brand: '#5B3DF5', sun: '#FFC21A', night: '#1C1548',
         c1: '#FFC266', c2: '#A5CCFF', c3: '#FFB0EA', c4: '#FFE08A', c5: '#B3EDB8', c6: '#B9A8FF',
       },
       fontFamily: { sans: ['Poppins', '"Noto Nastaliq Urdu"', 'system-ui', 'sans-serif'] },

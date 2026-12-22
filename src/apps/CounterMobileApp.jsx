@@ -18,7 +18,9 @@ import ShopSettings from '../components/ShopSettings';
 import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
-import { mergeSettings, shopIsOpen } from '../lib/shop';
+import { mergeSettings } from '../lib/shop';
+import { shopState } from '../lib/hours';
+import ShopHours, { ShopSwitch } from '../components/ShopHours';
 import { changePrice, fetchOffers, fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus, withoutAddress, setPayState } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
@@ -214,7 +216,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     <div className="min-h-[100dvh] bg-page pb-32 lg:pb-6">
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
-        <TopBar counter over={shopIsOpen(settings) ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
+        <TopBar counter over={shopState(settings).open ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
           <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}{id === 'customers' && asks.length > 0 && <span className="num rounded-full bg-c1 px-2 text-[13px] font-semibold text-letter">{asks.length}</span>}</button>)}</nav>
           <button type="button" className={roundBtn} onClick={() => setSound(!sound)} aria-label={sound ? 'Turn order sound off' : 'Turn order sound on'}>{sound ? <Bell size={20} /> : <BellOff size={20} />}</button>
           <button type="button" className={roundBtn} onClick={load} aria-label="Refresh orders"><RefreshCw size={20} className={loading ? 'animate-spin' : ''} /></button>
@@ -236,6 +238,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         </div>
       )}
       <main className="px-4 py-2 lg:p-5">
+        {tab === 'orders' && !found && <div className="mb-3 lg:max-w-md"><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /></div>}
         {tab === 'orders' && (found ? (
           <section>
             <h1 className="mb-3 text-2xl">{found.length ? `${found.length} found` : `No order matches "${q}"`}</h1>
@@ -268,6 +271,8 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
               {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
             </div>
             <div className="mx-auto mb-4 max-w-3xl space-y-4">
+              <ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
+              <ShopHours settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
               <Offers onChange={setOffers} />
               <ShopPhones />
               <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>

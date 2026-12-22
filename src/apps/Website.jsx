@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, MapPin, MessageCircle, Phone, Play } from 'lucide-react';
 import { SHOP } from '../data/shopData';
 import { Steps, android, chrome, iPhone, inside } from '../components/InstallApp';
-import { mergeSettings, saleAt, shopIsOpen } from '../lib/shop';
+import { mergeSettings, saleAt } from '../lib/shop';
+import { hoursLines, openLine, opensLine, shopState } from '../lib/hours';
 import { fetchOffers, fetchSettings } from '../lib/supabase';
 import { Modal } from '../ui';
 import { formatINR } from '../utils/pdfUtils';
@@ -29,6 +30,8 @@ export default function Website() {
     return () => window.removeEventListener('appinstalled', ok);
   }, []);
   const sale = saleAt(offers);
+  const en = (t) => t;
+  const st = shopState(settings);
 
   // Chrome's own install box when it is offered, otherwise the steps and the APK.
   const getAndroid = () => {
@@ -81,7 +84,8 @@ export default function Website() {
       <footer className="mx-auto max-w-5xl border-t border-line px-5 pb-12 pt-7 md:px-8">
         <p className="text-[18px] font-semibold">Najam Cyber Cafe &amp; Xerox</p>
         <p className="mt-1 max-w-[44ch] text-soft">{SHOP.addressFull}</p>
-        <p className="mt-1 text-soft">Every day, 10:00 AM to 11:30 PM. {shopIsOpen(settings) ? 'Open now.' : 'Closed now.'}</p>
+        <p className="num mt-3 font-semibold">{st.open ? openLine(en, st) : `Closed now. ${opensLine(en, st)}`}</p>
+        {hoursLines(en, settings.hours).map((t) => <p key={t} className="num mt-1 text-soft">{t}</p>)}
         <div className="mt-4 flex flex-wrap gap-3">
           <a className="btn-line num" href={`tel:${SHOP.phones[0].tel}`}><Phone size={17} />{SHOP.phones[0].display}</a>
           <a className="btn-line" href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer"><MapPin size={18} />Directions</a>

@@ -3,6 +3,8 @@ import { ChevronDown, ChevronRight, FileUp, Loader2, Lock, MapPin, MessageCircle
 import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { formatINR } from '../utils/pdfUtils';
 import { rateRows } from '../lib/shop';
+import { openLine, opensLine } from '../lib/hours';
+import { ClosedArt, closedTitle } from './ClosedScreen';
 import { fuzzy } from '../lib/places';
 import { Modal, lookOf } from '../ui';
 import LangPicker from './LangPicker';
@@ -36,7 +38,7 @@ const PriceTag = ({ r }) => (
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
 );
 
-export default function Home({ L, bar, offers, settings, open, order, reading, rejected, pick }) {
+export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick }) {
   const [q, setQ] = useState('');
   const [form, setForm] = useState(null);
   const rows = useMemo(() => rateRows(settings, L), [settings, L]);
@@ -51,8 +53,8 @@ export default function Home({ L, bar, offers, settings, open, order, reading, r
           <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative min-h-[176px] pe-[150px]">
               <h1 className="pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
-              <p className="mt-2 text-[15px] text-white/85">{open ? L('Open till 11:30 PM', 'रात 11:30 तक खुली है') : L('Closed now. Prints start after 10 AM', 'अभी बंद है। सुबह 10 के बाद प्रिंट होगा')}</p>
-              <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" />
+              <p className="mt-2 text-[15px] text-white/85">{st.open ? openLine(L, st) : <><b className="block font-semibold text-white">{closedTitle(L, st)}</b><span className="text-sun">{opensLine(L, st, now)}</span></>}</p>
+              {st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" /> : <ClosedArt kind={st.kind} className="absolute -end-2 -top-1 w-[158px]" />}
             </div>
             <button type="button" onClick={() => pick()} disabled={reading} className="btn relative min-h-[60px] w-full bg-sun text-[18px] text-letter">
               {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
