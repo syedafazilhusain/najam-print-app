@@ -62,6 +62,7 @@ function drawFace(x,f,o){ // printed in ink on the page
   const h=S*H/W;x.fillStyle='#FFFFFF';x.fillRect(0,0,S,h);
   x.lineCap='round';x.lineJoin='round';
   x.strokeStyle=C.lav;x.lineWidth=13;[[.2,.8],[.2,.66],[.2,.74]].forEach(([a,b],i)=>{x.beginPath();x.moveTo(a*S,h*(.755+i*.058));x.lineTo(b*S,h*(.755+i*.058));x.stroke()});
+  if(f.ink){x.fillStyle='#1B1838';const K=f.ink;for(const[a,b,r]of[[.1,.12,58],[.03,.2,40],[.22,.05,34],[.9,.52,46],[.97,.6,34],[.14,.86,62],[.05,.78,36],[.3,.93,30],[.78,.9,44],[.62,.66,20],[.36,.7,15],[.52,.08,17],[.86,.72,15],[.2,.6,13]]){x.beginPath();x.arc(a*S,b*h,r*K,0,7);x.fill()}x.fillRect(.13*S-6*K,.86*h,12*K,70*K);x.fillRect(.9*S-5*K,.52*h,10*K,95*K)}
   const cy=h*.405,ex=.185*S;
   if(f.cheek){x.fillStyle=`rgba(255,122,150,${.38*f.cheek})`;for(const s of[-1,1]){x.beginPath();x.ellipse(S/2+s*S*.315,cy+80,40,25,0,0,7);x.fill()}}
   for(const s of[-1,1]){const cx=S/2+s*ex;const e=s>0&&f.eyeR!=null?f.eyeR:f.eye;x.fillStyle=x.strokeStyle=C.ink;
