@@ -1,9 +1,10 @@
 node_modules
 dist
-dist-customer
-dist-counter
 android
-apks
+tools/.web
+capacitor.config.json
+*.jks
+*.keystore
 .env.local
 .DS_Store
 *.log

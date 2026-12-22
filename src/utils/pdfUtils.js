@@ -51,9 +51,8 @@ export const LAMINATION_OPTIONS = [
   { id: 'id-lam', label: 'ID Card Lam.', price: 50, per: 'copy' },
 ];
 
-export const STORAGE_KEY = 'najam_print_orders_v3';
+export const STORAGE_KEY = 'najam_my_orders_v4';
 export const MY_CODES_KEY = 'najam_my_order_codes_v1';
-export const SHOP_COUNTER_PIN = '1234'; // Change your owner PIN here anytime
 
 export function generatePickupCode() {
   const num = Math.floor(1000 + Math.random() * 9000);
@@ -62,29 +61,33 @@ export function generatePickupCode() {
   return `NJM-${num}${letter}`;
 }
 
-export async function detectPdfPages(file) {
+// Opens the PDF for real: exact page count and a small picture of page 1.
+export async function readPdf(file) {
+  const [pdfjs, worker] = await Promise.all([
+    import('pdfjs-dist/legacy/build/pdf.min.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   try {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    const decoder = new TextDecoder('latin1');
-    const text = decoder.decode(bytes);
-
-    const pageMatches = text.match(/\/Type\s*\/Page(?![s\w])/g);
-    if (pageMatches && pageMatches.length > 0 && pageMatches.length <= 2000) {
-      return { count: pageMatches.length, detected: true };
-    }
-
-    const countMatches = [...text.matchAll(/\/Count\s+(\d{1,4})/g)];
-    if (countMatches.length > 0) {
-      const maxCount = Math.max(...countMatches.map((m) => parseInt(m[1], 10) || 1));
-      if (maxCount >= 1 && maxCount <= 2000) {
-        return { count: maxCount, detected: true };
-      }
-    }
-
-    return { count: 1, detected: false };
-  } catch {
-    return { count: 1, detected: false };
+    const doc = await task.promise;
+    const count = doc.numPages;
+    let thumb = null;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 320 / base.width });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+      thumb = canvas.toDataURL('image/jpeg', 0.8);
+    } catch { /* the count still stands without a picture */ }
+    return { count, thumb, problem: null };
+  } catch (e) {
+    return { count: 1, thumb: null, problem: e?.name === 'PasswordException' ? 'locked' : 'unreadable' };
+  } finally {
+    task.destroy();
   }
 }
 
@@ -103,19 +106,20 @@ export function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export function formatDateTime(iso) {
+  return new Date(iso || Date.now()).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
 export function formatINR(amount) {
   const n = Number(amount) || 0;
   return Number.isInteger(n) ? `${n}` : n.toFixed(2).replace(/\.00$/, '');
 }
 
 export const DEFAULT_SHOP_SETTINGS = {
-  id: 'main',
   forceStatus: 'auto', // 'auto' | 'open' | 'closed'
   announcement: '',
-  promoBadge: '50+ A4 B&W = ₹1.5 / PAGE',
   bulkThreshold: 50,
   bulkRate: 1.5,
-  ownerPin: '1234',
   paperSizes: PAPER_SIZES.map((s) => ({ ...s, active: true })),
   addOns: LAMINATION_OPTIONS.map((a) => ({ ...a, active: true })),
 };
@@ -205,6 +209,7 @@ export function calculateItemPricing(item, totalBwA4InOrder = 0, liveSettings = 
 
 export function loadSavedOrders() {
   try {
+    localStorage.removeItem('najam_print_orders_v3'); // old copy held other customers' orders
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -252,7 +257,7 @@ export function getCodeExpiryStatus(order) {
   if (!order || order.status !== 'delivered') {
     return { used: false, expired: false, label: null };
   }
-  const deliveredAt = new Date(order.updatedAt || order.createdAt || Date.now()).getTime();
+  const deliveredAt = new Date(order.deliveredAt || order.createdAt || Date.now()).getTime();
   const expireAt = deliveredAt + 24 * 60 * 60 * 1000;
   const remainingMs = expireAt - Date.now();
 
@@ -316,10 +321,10 @@ export function buildOrderWhatsAppMessage(order) {
   const phoneLine = order.customerPhone ? `\nPhone: ${order.customerPhone}` : '';
   const noteLine = order.notes ? `\nNotes: ${order.notes}` : '';
 
-  return `*NAJAM PRINT — ORDER BILL*
+  return `*NAJAM CYBER CAFE & XEROX: ORDER BILL*
 *PICKUP CODE: ${order.code}*
 Payment Mode: *PAY AT COUNTER (COD)*
-Date: ${order.dateLabel}
+Date: ${formatDateTime(order.createdAt)}
 
 Customer: ${order.customerName || 'Walk-in Customer'}${phoneLine}${noteLine}
 
@@ -329,22 +334,4 @@ ${savingsNote}
 *TOTAL PAYABLE: Rs. ${formatINR(order.totalAmount)}*
 
 Show code *${order.code}* at Syed Mansion, Jameel Colony counter to collect & pay!`;
-}
-
-export function parseWhatsAppOrderText(text) {
-  if (!text || !text.trim()) return null;
-  const codeMatch = text.match(/PICKUP\s*CODE\s*[:\-]?\s*([A-Z0-9\-]{4,14})/i);
-  const totalMatch = text.match(/TOTAL\s*(?:PAYABLE)?\s*[:\-]?\s*(?:₹|Rs\.?)?\s*(\d+(?:\.\d{1,2})?)/i);
-  const nameMatch = text.match(/Customer\s*[:\-]?\s*([^\n\r*]+)/i);
-  const phoneMatch = text.match(/Phone\s*[:\-]?\s*([^\n\r*]+)/i);
-
-  if (!codeMatch && !totalMatch) return null;
-
-  return {
-    code: codeMatch ? codeMatch[1].toUpperCase().trim() : 'UNKNOWN',
-    totalAmount: totalMatch ? parseFloat(totalMatch[1]) : 0,
-    customerName: nameMatch ? nameMatch[1].trim() : 'Customer',
-    customerPhone: phoneMatch ? phoneMatch[1].trim() : '',
-    rawText: text.trim(),
-  };
 }

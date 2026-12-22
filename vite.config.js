@@ -1,11 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Every build gets its own id, so phones notice each update without anyone editing a version number.
+const build = new Date().toISOString();
+const apk = Number(readFileSync('./tools/apk-version.txt', 'utf8'));
+
 export default defineConfig({
   base: './',
-  plugins: [react()],
-  server: {
-    port: 5173,
-    host: true,
-  },
+  define: { __BUILD__: JSON.stringify(build) },
+  plugins: [react(), {
+    name: 'version-json',
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build, apk }) }); },
+  }],
+  server: { port: 5173, host: true },
 });

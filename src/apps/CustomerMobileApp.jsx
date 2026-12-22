@@ -1,1708 +1,548 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowRight,
-  Bell,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Cloud,
-  Copy,
-  Eye,
-  FileImage,
-  FileText,
-  Home,
-  Image as ImageIcon,
-  Layers,
-  Loader2,
-  MapPin,
-  Megaphone,
-  MessageCircle,
-  Minus,
-  Moon,
-  Package,
-  Phone,
-  Plus,
-  Printer,
-  Receipt,
-  RefreshCw,
-  ShoppingBag,
-  Sparkles,
-  Store,
-  Sun,
-  Trash2,
-  UploadCloud,
-  Wallet,
-  X,
-} from 'lucide-react';
-import BillModal from '../components/BillModal';
-import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
-import {
-  formatTime12h,
-  getPickupDateOptions,
-  playChime,
-  requestNotificationPermission,
-  sendDeviceNotification,
-  triggerVibration,
-} from '../utils/notify';
+import { FileUp, Languages, Loader2, Lock, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2 } from 'lucide-react';
+import BillModal, { describeItem } from '../components/BillModal';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
-import {
-  COLOR_MODES,
-  DEFAULT_SHOP_SETTINGS,
-  LAMINATION_OPTIONS,
-  PAPER_SIZES,
-  buildOrderWhatsAppMessage,
-  calculateItemPricing,
-  detectPdfPages,
-  formatBytes,
-  formatINR,
-  generatePickupCode,
-  getCodeExpiryStatus,
-  loadMyOrderCodes,
-  loadSavedOrders,
-  readFileAsDataUrl,
-  removeMyOrderCode,
-  saveMyOrderCode,
-  saveOrders,
-} from '../utils/pdfUtils';
-import {
-  createCloudOrder,
-  fetchCloudOrders,
-  fetchShopSettings,
-  isSupabaseConfigured,
-  mapRowToOrder,
-  subscribeToCloudOrders,
-  subscribeToShopSettings,
-  uploadOrderFile,
-} from '../lib/supabase';
+import { useLang, useTheme } from '../lib/prefs';
+import { isApp } from '../lib/native';
+import { mergeSettings, rateRows, shopIsOpen } from '../lib/shop';
+import { createOrder, ensureCustomer, fetchOrders, fetchSettings, hasSession, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, TopBar, lookOf, roundBtn } from '../ui';
+import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
+import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generatePickupCode, loadSavedOrders, readFileAsDataUrl, readPdf, saveOrders } from '../utils/pdfUtils';
 
-const QUICK_TILES = [
-  {
-    id: 'a4-bw',
-    title: 'A4 B&W Print',
-    price: '₹2 / pg',
-    badge: '50+ = ₹1.5',
-    badgeCls: 'bg-brandgreen-500/20 text-brandgreen-300 border-brandgreen-400/35',
-    icon: FileText,
-    iconBg: 'from-slate-200/15 to-tealbrand-500/15 text-ivory-50',
-    preset: { paperSize: 'A4', colorMode: 'bw', lamination: 'none' },
-  },
-  {
-    id: 'a4-color-text',
-    title: 'Color Text',
-    price: '₹5 / pg',
-    badge: 'Popular',
-    badgeCls: 'bg-tealbrand-500/20 text-tealbrand-400 border-tealbrand-400/35',
-    icon: Printer,
-    iconBg: 'from-tealbrand-500/25 to-gold-500/15 text-tealbrand-400',
-    preset: { paperSize: 'A4', colorMode: 'color-text', lamination: 'none' },
-  },
-  {
-    id: 'a4-color-photo',
-    title: 'Color Photo',
-    price: '₹10 / pg',
-    badge: 'HD Print',
-    badgeCls: 'bg-gold-500/20 text-gold-300 border-gold-400/35',
-    icon: ImageIcon,
-    iconBg: 'from-gold-500/25 to-brandgreen-500/20 text-gold-300',
-    preset: { paperSize: 'A4', colorMode: 'color-photo', lamination: 'none' },
-  },
-  {
-    id: 'a3-bw',
-    title: 'A3 B&W Only',
-    price: '₹5 / pg',
-    badge: 'Large Sheet',
-    badgeCls: 'bg-slate-200 text-slate-700 border-slate-300',
-    icon: Layers,
-    iconBg: 'from-white/10 to-tealbrand-500/10 text-ivory-100',
-    preset: { paperSize: 'A3', colorMode: 'bw', lamination: 'none' },
-  },
-  {
-    id: 'passport',
-    title: 'Passport 4×6',
-    price: '₹50',
-    badge: '8 Copies',
-    badgeCls: 'bg-brandgreen-500/20 text-brandgreen-300 border-brandgreen-400/35',
-    icon: FileImage,
-    iconBg: 'from-brandgreen-500/25 to-tealbrand-500/20 text-brandgreen-300',
-    preset: { paperSize: 'Passport-4x6', colorMode: 'color-photo', lamination: 'none' },
-  },
-  {
-    id: 'lamination',
-    title: 'Lamination',
-    price: '₹15',
-    badge: 'A4 Sheet',
-    badgeCls: 'bg-gold-500/20 text-gold-300 border-gold-400/35',
-    icon: Sparkles,
-    iconBg: 'from-gold-500/25 to-tealbrand-500/15 text-gold-300',
-    preset: { paperSize: 'A4', colorMode: 'color-text', lamination: 'a4-lam' },
-  },
-];
+const MAX_MB = 25;
+const ALLOWED = /\.(pdf|jpe?g|png|webp)$/i;
+const HIDDEN_KEY = 'najam_hidden_orders';
+const loadHidden = () => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []; } catch { return []; } };
 
-function isShopOpenNow() {
-  try {
-    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-    const mins = now.getHours() * 60 + now.getMinutes();
-    return mins >= 600 && mins < 1410; // 10:00 AM - 11:30 PM
-  } catch {
-    return true;
-  }
+function greeting(L) {
+  const h = new Date().getHours();
+  return h < 12 ? L('Good morning', 'सुप्रभात') : h < 17 ? L('Good afternoon', 'नमस्ते') : L('Good evening', 'शुभ संध्या');
 }
 
 export default function CustomerMobileApp() {
-  const fileInputRef = useRef(null);
-  const [tab, setTab] = useState('home'); // 'home' | 'print' | 'orders' | 'shop'
-  const [pendingPreset, setPendingPreset] = useState(null);
+  const [lang, setLang, L] = useLang();
+  const [theme, setTheme] = useTheme();
+  const [tab, setTab] = useState('print');
+  const [settings, setSettings] = useState(() => mergeSettings(null));
+  const [orders, setOrders] = useState(loadSavedOrders);
+  const [hidden, setHidden] = useState(loadHidden);
+  const [signedIn, setSignedIn] = useState(false);
   const [files, setFiles] = useState([]);
-  const [detecting, setDetecting] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [rejected, setRejected] = useState('');
+  const [checkout, setCheckout] = useState(false);
+  const [placed, setPlaced] = useState(null);
+  const [bill, setBill] = useState(null);
+  const [toast, setToast] = useState('');
+  const me = useMemo(() => { try { return (JSON.parse(localStorage.getItem('najam_me')) || {}).name; } catch { return ''; } }, [placed]);
+  const picker = useRef(null);
+  const preset = useRef(null);
+  const known = useRef(orders);
+  known.current = orders;
 
-  // Checkout bottom sheet
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [notes, setNotes] = useState('');
-  const [scheduleEnabled, setScheduleEnabled] = useState(false);
-  const [scheduleDayIdx, setScheduleDayIdx] = useState(0); // 0=Today, 1=Tomorrow, 2=Day After (max 2 days!)
-  const [scheduleTime, setScheduleTime] = useState('17:00');
-  const [pickupCode, setPickupCode] = useState(() => generatePickupCode());
-  const [toast, setToast] = useState(null);
-  const [notifPerm, setNotifPerm] = useState(() =>
-    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
-  );
-  const dateOptions = useMemo(() => getPickupDateOptions(), []);
-  const myCodesRef = useRef([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-  const [copiedCode, setCopiedCode] = useState(null);
-  const [billOrder, setBillOrder] = useState(null);
-  const [previewFile, setPreviewFile] = useState(null);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const say = (msg, ms = 5000) => { setToast(msg); setTimeout(() => setToast((t) => (t === msg ? '' : t)), ms); };
 
-  // Detect soft keyboard focus so sticky bottom bar never clips over keyboard
-  useEffect(() => {
-    const onFocusIn = (e) => {
-      const tag = e.target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea') setKeyboardOpen(true);
-    };
-    const onFocusOut = () => {
-      setTimeout(() => {
-        const tag = document.activeElement?.tagName?.toLowerCase();
-        if (tag !== 'input' && tag !== 'textarea') setKeyboardOpen(false);
-      }, 120);
-    };
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => {
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
-    };
-  }, []);
-
-  // Live orders belonging to this customer device
-  const [myCodes, setMyCodes] = useState(loadMyOrderCodes);
-  myCodesRef.current = myCodes;
-  const [allOrders, setAllOrders] = useState(loadSavedOrders);
-  const [liveSettings, setLiveSettings] = useState(DEFAULT_SHOP_SETTINGS);
-  const [theme, setTheme] = useState(() => localStorage.getItem('najam_app_theme') || 'light');
-  const [refreshing, setRefreshing] = useState(false);
-
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    try {
-      localStorage.setItem('najam_app_theme', next);
-    } catch {
-      // ignore
-    }
-  };
-
-  // Active live services & add-ons controlled remotely from Owner App!
-  const activeSizes = useMemo(() => {
-    const list = liveSettings?.paperSizes?.length > 0 ? liveSettings.paperSizes : PAPER_SIZES;
-    return list.filter((s) => s.active !== false);
-  }, [liveSettings]);
-
-  const activeAddOns = useMemo(() => {
-    const list = liveSettings?.addOns?.length > 0 ? liveSettings.addOns : LAMINATION_OPTIONS;
-    return list.filter((a) => a.active !== false);
-  }, [liveSettings]);
-
-  const bulkMin = Number(liveSettings?.bulkThreshold) || 50;
-  const bulkPrice =
-    liveSettings?.bulkRate !== undefined && liveSettings?.bulkRate !== null
-      ? Number(liveSettings.bulkRate)
-      : 1.5;
-
-  const effectiveIsOpen =
-    liveSettings?.forceStatus === 'open'
-      ? true
-      : liveSettings?.forceStatus === 'closed'
-      ? false
-      : isOpen;
-  const [refreshMsg, setRefreshMsg] = useState('');
-  const [isOpen, setIsOpen] = useState(isShopOpenNow);
-
-  const handleRefreshOrders = async () => {
-    if (!isSupabaseConfigured || refreshing) return;
-    setRefreshing(true);
-    setRefreshMsg('');
-    const { data, error } = await fetchCloudOrders();
-    setRefreshing(false);
-    if (!error && Array.isArray(data)) {
-      setAllOrders(data);
-      setRefreshMsg('Updated!');
-      setTimeout(() => setRefreshMsg(''), 1800);
-    }
-  };
+  useEffect(() => saveOrders(orders), [orders]);
+  useEffect(() => { try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden)); } catch { /* full */ } }, [hidden]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, placed]);
 
   useEffect(() => {
-    const t = setInterval(() => setIsOpen(isShopOpenNow()), 60000);
-    return () => clearInterval(t);
+    hasSession('customer').then((s) => setSignedIn(Boolean(s)));
+    fetchSettings('customer').then((s) => s && setSettings(mergeSettings(s))).catch(() => {});
+    return subscribeSettings('customer', (s) => setSettings((old) => {
+      if (s.announcement && s.announcement !== old.announcement) { playChime('ready'); say(s.announcement); }
+      return mergeSettings(s);
+    }));
   }, []);
 
   useEffect(() => {
-    saveOrders(allOrders);
-  }, [allOrders]);
-
-  // Real-time Supabase sync so customer sees LIVE status ("Ready for Pickup!")
-  useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    let active = true;
-
-    fetchCloudOrders().then(({ data, error }) => {
-      if (!active || error || !Array.isArray(data)) return;
-      setAllOrders(data);
-    });
-
-    fetchShopSettings().then(({ data }) => {
-      if (active && data) setLiveSettings((prev) => ({ ...prev, ...data }));
-    });
-    const unsubSettings = subscribeToShopSettings((updated) => {
-      if (!updated) return;
-      setLiveSettings((prev) => {
-        const newOffer = (updated.announcement || '').trim();
-        const oldOffer = (prev.announcement || '').trim();
-        const newPromo = (updated.promoBadge || '').trim();
-        const oldPromo = (prev.promoBadge || '').trim();
-
-        // Broadcast live notification to Customer App whenever owner posts a new offer / announcement!
-        if (newOffer && newOffer !== oldOffer) {
-          playChime('ready');
-          triggerVibration();
-          sendDeviceNotification('New Offer — Najam Print!', newOffer, `offer-${Date.now()}`);
-          setToast(`🎉 New Offer: ${newOffer}`);
-          setTimeout(() => setToast(null), 7000);
-        } else if (newPromo && newPromo !== oldPromo && prev.updatedAt) {
-          playChime('ready');
-          triggerVibration();
-          sendDeviceNotification('Special Offer Updated!', newPromo, `promo-${Date.now()}`);
-          setToast(`✨ ${newPromo}`);
-          setTimeout(() => setToast(null), 6000);
-        }
-        return { ...prev, ...updated };
-      });
-    });
-
-    const unsub = subscribeToCloudOrders((payload) => {
-      if (payload.eventType === 'INSERT' && payload.new) {
-        const incoming = mapRowToOrder(payload.new);
-        setAllOrders((prev) =>
-          prev.some((o) => o.code === incoming.code) ? prev : [incoming, ...prev]
-        );
-      } else if (payload.eventType === 'UPDATE' && payload.new) {
-        const updated = mapRowToOrder(payload.new);
-        setAllOrders((prev) => {
-          const old = prev.find((o) => o.code === updated.code);
-          // Notify customer INSTANTLY when shop owner marks their order "printed" (Ready!)
-          if (
-            myCodesRef.current.includes(updated.code) &&
-            old?.status !== 'printed' &&
-            updated.status === 'printed'
-          ) {
-            playChime('ready');
-            triggerVibration();
-            sendDeviceNotification(
-              `Print Ready! Code ${updated.code}`,
-              `Show code at Syed Mansion counter & pay Rs. ${formatINR(updated.totalAmount)}.`,
-              `ready-${updated.code}`
-            );
-            setToast(`🎉 Print Ready! Code ${updated.code} — come collect & pay ₹${formatINR(updated.totalAmount)}`);
-            setTimeout(() => setToast(null), 6500);
-          }
-          return prev.map((o) => (o.code === updated.code ? updated : o));
-        });
-      } else if (payload.eventType === 'DELETE' && payload.old) {
-        setAllOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
+    if (!signedIn) return undefined;
+    const load = () => fetchOrders('customer').then(setOrders).catch(() => {});
+    load();
+    const off = subscribeOrders('customer', (row) => {
+      const before = known.current.find((o) => o.id === row.id);
+      if (row.status === 'printed' && before?.status === 'pending') {
+        playChime('ready');
+        triggerVibration();
+        const msg = L(`${row.code} is printed. Come and collect it.`, `${row.code} प्रिंट हो गया। आकर ले जाइए।`);
+        sendDeviceNotification('Najam Print', msg, row.code);
+        say(msg, 8000);
       }
+      setOrders((list) => (list.some((o) => o.id === row.id) ? list.map((o) => (o.id === row.id ? row : o)) : [row, ...list]));
     });
+    const wake = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', wake);
+    return () => { off(); document.removeEventListener('visibilitychange', wake); };
+  }, [signedIn]);
 
-    return () => {
-      active = false;
-      unsub();
-      unsubSettings();
-    };
-  }, []);
+  const sizes = settings.paperSizes.filter((s) => s.active !== false);
+  const addOns = settings.addOns.filter((a) => a.active !== false || a.id === 'none');
 
-  const myOrders = useMemo(() => {
-    if (myCodes.length === 0) return [];
-    const set = new Set(myCodes);
-    return allOrders.filter((o) => set.has(o.code));
-  }, [allOrders, myCodes]);
+  const pick = (p = null) => { preset.current = p; picker.current?.click(); };
 
-  const activeOrder = myOrders.find((o) => o.status === 'pending' || o.status === 'printed');
-  const readyCount = myOrders.filter((o) => o.status === 'printed').length;
-
-  const triggerUploadWithPreset = (preset = null) => {
-    setPendingPreset(preset);
-    setTab('print');
-    setTimeout(() => fileInputRef.current?.click(), 120);
-  };
-
-  const handleFilesAdded = async (fileList) => {
-    const incoming = Array.from(fileList || []).filter((f) => {
-      const t = f.type || '';
-      const n = f.name.toLowerCase();
-      return (
-        t === 'application/pdf' ||
-        n.endsWith('.pdf') ||
-        t.startsWith('image/') ||
-        /\.(jpg|jpeg|png|webp)$/i.test(n)
-      );
-    });
-    if (!incoming.length) return;
-
-    setDetecting(true);
-    const preset = pendingPreset;
-
-    const processed = await Promise.all(
-      incoming.map(async (file) => {
-        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-        const pageInfo = isPdf ? await detectPdfPages(file) : { count: 1, detected: true };
-        const previewUrl = !isPdf ? await readFileAsDataUrl(file) : null;
-
-        return {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: isPdf ? 'pdf' : 'image',
-          rawFile: file,
-          previewUrl,
-          pages: preset?.paperSize === 'Passport-4x6' ? 1 : pageInfo.count,
-          paperSize: preset?.paperSize || 'A4',
-          colorMode: preset?.colorMode || (isPdf ? 'bw' : 'color-photo'),
-          sides: 'single',
-          copies: 1,
-          lamination: preset?.lamination || 'none',
-        };
-      })
-    );
-
-    setFiles((prev) => [...prev, ...processed]);
-    setPendingPreset(null);
-    setDetecting(false);
-    setTab('print');
-  };
-
-  const updateFile = (id, patch) => {
-    setFiles((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const next = { ...item, ...patch };
-        if (patch.paperSize === 'A3') next.colorMode = 'bw';
-        else if (patch.paperSize === 'Passport-4x6') {
-          next.colorMode = 'color-photo';
-          next.sides = 'single';
-          next.pages = 1;
-        }
-        return next;
-      })
-    );
-  };
-
-  const removeFile = (id) => setFiles((prev) => prev.filter((f) => f.id !== id));
-
-  const totalBwA4 = useMemo(
-    () =>
-      files.reduce((sum, f) => {
-        if (f.paperSize === 'A4' && (f.colorMode === 'bw' || !f.colorMode)) {
-          return sum + Math.max(1, parseInt(f.pages, 10) || 1) * Math.max(1, parseInt(f.copies, 10) || 1);
-        }
-        return sum;
-      }, 0),
-    [files]
-  );
-
-  const computedItems = useMemo(
-    () => files.map((f) => ({ ...f, calc: calculateItemPricing(f, totalBwA4, liveSettings) })),
-    [files, totalBwA4, liveSettings]
-  );
-
-  const totals = useMemo(() => {
-    let totalAmount = 0;
-    let totalSavings = 0;
-    let totalImpressions = 0;
-    let totalSheets = 0;
-    computedItems.forEach((it) => {
-      totalAmount += it.calc.lineTotal;
-      totalSavings += it.calc.bulkSavings || 0;
-      totalImpressions += it.calc.totalImpressions;
-      totalSheets += it.calc.totalSheets;
-    });
-    return { totalAmount, totalSavings, totalImpressions, totalSheets };
-  }, [computedItems]);
-
-  const handlePlaceOrder = async () => {
-    if (files.length === 0 || submitting) return;
-    setSubmitError('');
-    setSubmitting(true);
-
-    try {
-      const code = pickupCode;
-      let enrichedItems = computedItems.map(({ previewUrl, rawFile, ...rest }) => rest);
-
-      if (isSupabaseConfigured) {
-        enrichedItems = await Promise.all(
-          computedItems.map(async (item) => {
-            const { previewUrl, rawFile, ...rest } = item;
-            if (!rawFile) return rest;
-            const res = await uploadOrderFile(code, rawFile);
-            return res?.storagePath ? { ...rest, storagePath: res.storagePath } : rest;
-          })
-        );
-      }
-
-      const now = new Date();
-      const chosenDay = dateOptions[scheduleDayIdx] || dateOptions[0];
-      const scheduleTag = scheduleEnabled
-        ? `[Pickup: ${chosenDay.fullLabel} at ${formatTime12h(scheduleTime)}]`
-        : '';
-      const combinedNotes = [scheduleTag, notes.trim()].filter(Boolean).join(' · ');
-
-      let order = {
-        code,
-        customerName: customerName.trim() || 'Customer',
-        customerPhone: customerPhone.trim(),
-        notes: combinedNotes,
-        paymentMode: 'COD',
-        status: 'pending',
-        sentToPhone: SHOP.phones[0].display,
-        items: enrichedItems,
-        dateLabel: now.toLocaleString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        createdAt: now.toISOString(),
-        ...totals,
+  const addFiles = async (list) => {
+    const all = Array.from(list || []);
+    if (!all.length) return;
+    const good = all.filter((f) => ALLOWED.test(f.name) && f.size <= MAX_MB * 1048576);
+    const bad = all.filter((f) => !good.includes(f));
+    setRejected(bad.length ? L(
+      `Not added: ${bad.map((f) => f.name).join(', ')}. Send a PDF, JPG or PNG up to ${MAX_MB} MB. For Word files, save as PDF first.`,
+      `नहीं जुड़ी: ${bad.map((f) => f.name).join(', ')}। ${MAX_MB} MB तक की PDF, JPG या PNG भेजें। Word फ़ाइल को पहले PDF में सेव करें।`) : '');
+    const p = preset.current;
+    preset.current = null;
+    if (!good.length) return;
+    setReading(true);
+    const ready = await Promise.all(good.map(async (file) => {
+      const pdf = /\.pdf$/i.test(file.name);
+      const info = pdf ? await readPdf(file).catch(() => ({ count: 1, thumb: null, problem: 'unreadable' })) : { count: 1, thumb: await readFileAsDataUrl(file), problem: null };
+      const paperSize = p?.paperSize || (sizes.find((s) => s.id === 'A4') || sizes[0]).id;
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        fileName: file.name, fileSize: file.size, fileType: pdf ? 'pdf' : 'image',
+        rawFile: file, thumb: info.thumb, problem: info.problem,
+        pages: info.count, copies: 1, sides: 'single', lamination: 'none',
+        paperSize, colorMode: p?.colorMode || (pdf ? 'bw' : 'color-photo'),
       };
-
-      if (isSupabaseConfigured) {
-        const { data, error } = await createCloudOrder(order);
-        if (error) {
-          setSubmitError(`Could not sync to cloud: ${error}. Please check internet & retry.`);
-          setSubmitting(false);
-          return;
-        }
-        if (data) order = data;
-      }
-
-      saveMyOrderCode(order.code);
-      setMyCodes((prev) => (prev.includes(order.code) ? prev : [order.code, ...prev]));
-      setAllOrders((prev) =>
-        prev.some((o) => o.code === order.code) ? prev : [order, ...prev]
-      );
-
-      // Ask notification permission politely so customer gets notified when print is Ready!
-      requestNotificationPermission().then((p) => setNotifPerm(p));
-
-      // Reset cart cleanly, jump to Live Tracker & auto-open Official Bill receipt!
-      setFiles([]);
-      setNotes('');
-      setScheduleEnabled(false);
-      setScheduleDayIdx(0);
-      setPickupCode(generatePickupCode());
-      setSheetOpen(false);
-      setTab('orders');
-      setBillOrder(order);
-    } finally {
-      setSubmitting(false);
-    }
+    }));
+    setFiles((f) => [...f, ...ready]);
+    setPlaced(null);
+    setReading(false);
   };
 
-  const handleCopy = async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedCode(text);
-      setTimeout(() => setCopiedCode(null), 1800);
-    } catch {
-      // ignore
-    }
-  };
+  const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
 
-  // Clears completed order ONLY from customer's own app history (owner records stay permanent!)
-  const handleRemoveCompletedOrder = (code) => {
-    removeMyOrderCode(code);
-    setMyCodes((prev) => prev.filter((c) => c !== code));
-  };
+  const { items, totals, a4bw } = useMemo(() => {
+    const n = (x) => Math.max(1, parseInt(x, 10) || 1);
+    const bulk = files.reduce((s, f) => s + (f.paperSize === 'A4' && f.colorMode === 'bw' ? n(f.pages) * n(f.copies) : 0), 0);
+    const priced = files.map((f) => ({
+      ...f, pages: f.pages, copies: f.copies,
+      sizeLabel: sizes.find((s) => s.id === f.paperSize)?.label || f.paperSize,
+      calc: calculateItemPricing(f, bulk, settings),
+    }));
+    const sum = (k) => priced.reduce((s, i) => s + (i.calc[k] || 0), 0);
+    return { items: priced, a4bw: bulk, totals: { totalAmount: sum('lineTotal'), totalSavings: sum('bulkSavings'), totalImpressions: sum('totalImpressions'), totalSheets: sum('totalSheets') } };
+  }, [files, settings]);
 
-  const remainingFor50 = Math.max(0, bulkMin - totalBwA4);
-  const progressPct = Math.min(100, (totalBwA4 / bulkMin) * 100);
+  const mine = orders.filter((o) => !hidden.includes(o.id));
+  const active = mine.filter((o) => o.status === 'pending' || o.status === 'printed');
+  const open = shopIsOpen(settings);
+
+  const onPlaced = (order) => {
+    setOrders((l) => [order, ...l.filter((o) => o.id !== order.id)]);
+    setFiles([]);
+    setCheckout(false);
+    setPlaced(order);
+    setSignedIn(true);
+    requestNotificationPermission();
+  };
 
   return (
-    <div className={`${theme === 'light' ? 'genz-app' : 'bg-[#050E14]'} min-h-[100svh] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:shadow-[0_0_60px_rgba(7,43,49,0.12)] sm:border-x sm:border-slate-200/80 relative`}>
-      {/* Hidden shared file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(e) => {
-          handleFilesAdded(e.target.files);
-          e.target.value = '';
-        }}
-      />
-
-      {/* Native Sticky App Bar (with safe-area-inset-top for Android status bar!) */}
-      <header className="sticky top-0 z-40 bg-gradient-to-b from-[#0A2D33]/98 to-[#071D23]/95 backdrop-blur-lg border-b border-tealbrand-400/15 px-4 pb-3 safe-pt">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="logo-dark-pill h-9 w-[96px] shrink-0 overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D]">
-              <img
-                src="./images/shop-logo.png"
-                alt="Najam Online Workshop"
-                className="h-full w-full object-cover object-center scale-[1.28]"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-xs font-bold text-ivory-50 truncate">
-                <MapPin className="w-3.5 h-3.5 text-gold-400 shrink-0" />
-                <span className="truncate">Jameel Colony</span>
-              </div>
-              <p className="text-[10px] text-ivory-200/60 truncate">Syed Mansion · Amravati</p>
-            </div>
-          </div>
-
-          <span
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold border ${
-              effectiveIsOpen
-                ? 'bg-brandgreen-500/15 border-brandgreen-400/35 text-brandgreen-300'
-                : 'bg-rose-500/15 border-rose-400/35 text-rose-600'
-            }`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${effectiveIsOpen ? 'bg-brandgreen-400 animate-pulse' : 'bg-rose-500'}`} />
-            {effectiveIsOpen ? 'OPEN' : 'CLOSED'}
-          </span>
-        </div>
+    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-page sm:border-x sm:border-line">
+      <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" className="hidden"
+        onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+      <Toast toast={toast} />
+      <header className="safe-t sticky top-0 z-30 bg-page">
+        <TopBar over={greeting(L)} name={me || 'Najam Cyber Cafe'}>
+          <button type="button" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className={`${roundBtn} gap-1.5`} aria-label={lang === 'en' ? 'हिंदी में बदलें' : 'Change to English'}>
+            <Languages size={19} />{lang === 'en' ? 'हिं' : 'EN'}
+          </button>
+        </TopBar>
       </header>
 
-      {/* Live In-App Ready Notification Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ y: -60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -60, opacity: 0 }}
-            onClick={() => {
-              setTab('orders');
-              setToast(null);
-            }}
-            className="fixed top-16 inset-x-0 mx-auto w-[calc(100%-24px)] max-w-[424px] z-[80] cursor-pointer rounded-2xl border border-brandgreen-400/60 bg-[#082B24]/95 backdrop-blur-lg px-4 py-3 text-xs font-bold text-brandgreen-200 shadow-2xl flex items-center gap-2.5"
-          >
-            <Bell className="w-4 h-4 text-brandgreen-300 shrink-0 animate-bounce" />
-            <span>{toast}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <main className="flex-1 pb-52">
+        {tab === 'print' && (placed ? (
+          <Placed order={orders.find((o) => o.id === placed.id) || placed} L={L} open={open} onBill={setBill} onNew={() => setPlaced(null)} />
+        ) : files.length === 0 ? (
+          <Start L={L} settings={settings} open={open} active={active} reading={reading} rejected={rejected} pick={pick} toOrders={() => setTab('orders')} />
+        ) : (
+          <div className="space-y-3 px-4 py-1">
+            {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
+            {items.map((it) => (
+              <FileCard key={it.id} item={it} L={L} sizes={sizes} addOns={addOns} settings={settings}
+                patch={(c) => patch(it.id, c)} remove={() => setFiles((l) => l.filter((f) => f.id !== it.id))} />
+            ))}
+            <button type="button" onClick={() => pick()} disabled={reading} className="btn w-full border-2 border-dashed border-soft/40 text-ink">
+              {reading ? <Loader2 size={20} className="animate-spin" /> : <FileUp size={20} />}{L('Add another file', 'एक और फ़ाइल जोड़ें')}
+            </button>
+          </div>
+        ))}
 
-      {/* Scrollable Screen Body */}
-      <main className="flex-1 px-4 pt-4 pb-28 space-y-5 overflow-y-auto">
-        <AnimatePresence mode="wait">
-          {/* ─── TAB 1: HOME (Instamart / Blinkit Style) ─── */}
-          {tab === 'home' && (
-            <motion.div
-              key="home"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-5"
-            >
-              {/* Active Live Order Banner (Swiggy/Zomato Style!) */}
-              {activeOrder && (
-                <button
-                  type="button"
-                  onClick={() => setTab('orders')}
-                  className={`w-full rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left border transition active:scale-[0.98] ${
-                    activeOrder.status === 'printed'
-                      ? 'bg-gradient-to-r from-brandgreen-500/25 to-tealbrand-600/25 border-brandgreen-400/50'
-                      : 'bg-gradient-to-r from-gold-500/20 to-[#0B3338] border-gold-400/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeOrder.status === 'printed'
-                          ? 'bg-brandgreen-500 text-navy-950'
-                          : 'bg-gold-400 text-navy-950'
-                      }`}
-                    >
-                      <Package className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-gold-200">
-                        {activeOrder.status === 'printed'
-                          ? '🎉 Print Ready to Collect!'
-                          : '⏳ Order Sent to Shop'}
-                      </p>
-                      <p className="text-sm font-bold text-ivory-50 truncate">
-                        Code {activeOrder.code} · ₹{formatINR(activeOrder.totalAmount)}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-ivory-200 shrink-0" />
-                </button>
-              )}
-
-              {/* Live Owner Announcement Banner */}
-              {liveSettings.announcement && (
-                <div className="rounded-2xl border border-gold-400/40 bg-gold-500/15 px-3.5 py-2.5 text-xs font-bold text-gold-300 flex items-center gap-2">
-                  <Megaphone className="w-4 h-4 shrink-0" />
-                  <span>{liveSettings.announcement}</span>
-                </div>
-              )}
-
-              {/* Express Print Hero Banner (Vibrant Gen-Z Teal-Emerald Card!) */}
-              <div className="genz-hero-card relative overflow-hidden rounded-3xl p-5 shadow-gold">
-                <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gold-400/20 blur-2xl" />
-                <div className="relative">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brandgreen-500/20 border border-brandgreen-400/35 px-2.5 py-0.5 font-mono text-[10px] font-bold text-brandgreen-300">
-                    <Sparkles className="w-3 h-3" />
-                    {liveSettings.promoBadge || `${bulkMin}+ A4 B&W = ₹${bulkPrice} / PAGE`}
-                  </span>
-                  <h1 className="font-display text-2xl font-extrabold text-ivory-50 leading-tight mt-2.5">
-                    Upload. Print.
-                    <br />
-                    <span className="text-gold-gradient">Pick Up with Code.</span>
-                  </h1>
-                  <p className="text-xs text-ivory-200/75 mt-1.5 max-w-[240px]">
-                    Send PDF or photos straight to Najam Cyber Cafe — no queue, pay Cash/UPI at pickup.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => triggerUploadWithPreset(null)}
-                    className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-gold-400 to-brandgreen-500 px-5 py-3 text-sm font-extrabold text-navy-950 shadow-lg active:scale-95 transition"
-                  >
-                    <UploadCloud className="w-4 h-4" />
-                    Upload PDF / Photo
-                  </button>
-                </div>
+        {tab === 'orders' && (
+          <div className="space-y-3 px-4 py-1">
+            <h1 className="px-1 text-[26px]">{L('Your orders', 'आपके ऑर्डर')}</h1>
+            {mine.length === 0 && (
+              <div className="panel p-6 text-center">
+                <img src="./art/bw.webp" alt="" className="mx-auto mb-3 h-32" />
+                <p className="mb-4">{L('No orders yet. Send a file and its pickup code will show here.', 'अभी कोई ऑर्डर नहीं। फ़ाइल भेजिए, उसका पिकअप कोड यहाँ दिखेगा।')}</p>
+                <button type="button" className="btn-main" onClick={() => setTab('print')}>{L('Send a file', 'फ़ाइल भेजें')}</button>
               </div>
-
-              {/* 2×3 Quick Service Tiles (Blinkit / Instamart Grid) */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-display text-base font-bold text-ivory-50">
-                    Choose Print Service
-                  </h2>
-                  <span className="font-mono text-[10px] text-tealbrand-400 uppercase tracking-wider">
-                    Tap to Upload
-                  </span>
+            )}
+            {mine.map((o) => (
+              <article key={o.id} className="panel p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div><p className="num text-[21px] font-semibold">{o.code}</p><p className="text-[15px] text-soft">{formatDateTime(o.createdAt)}</p></div>
+                  <p className="num text-[21px] font-semibold">₹{formatINR(o.totalAmount)}</p>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {QUICK_TILES.map((tile) => {
-                    const Icon = tile.icon;
-                    return (
-                      <button
-                        key={tile.id}
-                        type="button"
-                        onClick={() => triggerUploadWithPreset(tile.preset)}
-                        className="group relative rounded-2xl border border-white/[0.08] bg-[#081F26]/90 p-3.5 text-left transition-all active:scale-[0.97] hover:border-gold-400/40"
-                      >
-                        <span
-                          className={`inline-block rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide ${tile.badgeCls}`}
-                        >
-                          {tile.badge}
-                        </span>
-                        <div
-                          className={`mt-2.5 h-10 w-10 rounded-xl bg-gradient-to-br ${tile.iconBg} border border-white/10 flex items-center justify-center`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <h3 className="font-display font-bold text-sm text-ivory-50 mt-2.5 leading-snug">
-                          {tile.title}
-                        </h3>
-                        <div className="flex items-center justify-between mt-1">
-                          <span className="font-mono text-sm font-bold text-gold-300">
-                            {tile.price}
-                          </span>
-                          <span className="h-6 w-6 rounded-lg bg-gold-500/15 border border-gold-400/30 text-gold-300 flex items-center justify-center">
-                            <Plus className="w-3.5 h-3.5" />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* COD Trust Strip */}
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { icon: UploadCloud, label: 'Direct Upload' },
-                  { icon: Wallet, label: 'COD / UPI' },
-                  { icon: CheckCircle2, label: 'Live Status' },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={item.label}
-                      className="rounded-2xl border border-white/[0.07] bg-[#071A20] py-3 px-2 text-center"
-                    >
-                      <Icon className="w-4 h-4 text-brandgreen-400 mx-auto mb-1" />
-                      <p className="text-[10px] font-semibold text-ivory-200/80">{item.label}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          )}
-
-          {/* ─── TAB 2: PRINT (Upload & Configure Cart) ─── */}
-          {tab === 'print' && (
-            <motion.div
-              key="print"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-4"
-            >
-              {/* Compact Upload Action Card */}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full rounded-2xl border-2 border-dashed border-tealbrand-400/40 bg-[#082128]/80 px-4 py-5 flex items-center justify-center gap-3 active:scale-[0.98] transition hover:border-gold-400/60"
-              >
-                <div className="h-11 w-11 rounded-xl bg-gold-500/15 border border-gold-400/35 text-gold-300 flex items-center justify-center shrink-0">
-                  <UploadCloud className="w-5 h-5" />
-                </div>
-                <div className="text-left">
-                  <p className="font-display font-bold text-sm text-ivory-50">
-                    {files.length === 0 ? 'Select PDF or Photos' : 'Add More Files'}
-                  </p>
-                  <p className="text-[11px] text-ivory-200/60">
-                    {detecting ? 'Detecting PDF pages…' : 'PDF, JPG, PNG, WEBP · Auto page count'}
-                  </p>
-                </div>
-              </button>
-
-              {/* Blinkit-style Free/Offer Progress Bar */}
-              {totalBwA4 > 0 && (
-                <div
-                  className={`rounded-2xl border p-3.5 ${
-                    remainingFor50 === 0
-                      ? 'bg-brandgreen-500/12 border-brandgreen-400/40'
-                      : 'bg-[#081D24] border-gold-400/25'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold mb-2">
-                    <span className={remainingFor50 === 0 ? 'text-brandgreen-300' : 'text-gold-200'}>
-                      {remainingFor50 === 0
-                        ? `🎉 ₹1.5 Bulk Offer Unlocked! Saved ₹${formatINR(totals.totalSavings)}`
-                        : `Add ${remainingFor50} more A4 B&W pg for ₹1.5/pg!`}
-                    </span>
-                    <span className="font-mono text-[11px] text-ivory-200/70">
-                      {totalBwA4}/50
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-navy-950 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        remainingFor50 === 0
-                          ? 'bg-brandgreen-400'
-                          : 'bg-gradient-to-r from-gold-400 to-brandgreen-400'
-                      }`}
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* File Cards */}
-              {computedItems.length === 0 ? (
-                <div className="py-10 text-center rounded-3xl border border-white/[0.06] bg-[#071A20]">
-                  <ShoppingBag className="w-10 h-10 text-ivory-200/25 mx-auto mb-2.5" />
-                  <p className="font-display font-bold text-sm text-ivory-100">
-                    Your Print Cart is Empty
-                  </p>
-                  <p className="text-xs text-ivory-200/55 mt-1">
-                    Tap above to add a PDF or photo and customize print options.
-                  </p>
-                </div>
-              ) : (
-                computedItems.map((item, idx) => {
-                  const sizeObj = activeSizes.find((s) => s.id === item.paperSize) || activeSizes[0] || PAPER_SIZES[0];
-                  return (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-white/[0.09] bg-[#082027] p-4 space-y-3.5"
-                    >
-                      {/* Top row (tap thumbnail/file to preview full-screen!) */}
-                      <div className="flex items-start justify-between gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewFile({
-                              ...item,
-                              previewUrl:
-                                item.previewUrl ||
-                                (item.rawFile && item.fileType === 'pdf'
-                                  ? URL.createObjectURL(item.rawFile)
-                                  : null),
-                            })
-                          }
-                          className="flex items-center gap-3 min-w-0 text-left group"
-                        >
-                          {item.previewUrl ? (
-                            <img
-                              src={item.previewUrl}
-                              alt={item.fileName}
-                              className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0 group-hover:border-gold-400"
-                            />
-                          ) : (
-                            <div className="h-12 w-12 rounded-xl bg-gold-500/15 border border-gold-400/30 text-gold-300 flex items-center justify-center shrink-0">
-                              <FileText className="w-6 h-6" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-ivory-50 truncate group-hover:text-gold-200">
-                              {item.fileName}
-                            </p>
-                            <p className="font-mono text-[10px] text-ivory-200/55 flex items-center gap-1 flex-wrap">
-                              <Eye className="w-3 h-3 text-tealbrand-400 inline" />
-                              <span>Tap to preview · {formatBytes(item.fileSize)}</span>
-                              {item.calc.bulkOfferApplied && (
-                                <span className="text-brandgreen-300 font-bold">
-                                  · ₹1.5 Offer
-                                </span>
-                              )}
-                            </p>
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono text-base font-extrabold text-gold-300">
-                            ₹{formatINR(item.calc.lineTotal)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeFile(item.id)}
-                            aria-label={`Remove ${item.fileName}`}
-                            className="h-7 w-7 rounded-lg bg-navy-950/70 border border-white/10 text-ivory-200/60 flex items-center justify-center active:scale-90"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Size Pills (Live from Owner App!) */}
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {activeSizes.map((sz) => {
-                          const active = item.paperSize === sz.id;
-                          return (
-                            <button
-                              key={sz.id}
-                              type="button"
-                              onClick={() => updateFile(item.id, { paperSize: sz.id })}
-                              className={`rounded-xl border py-2 px-1 text-center transition ${
-                                active
-                                  ? 'border-gold-400 bg-gold-500/20 text-gold-200 font-bold'
-                                  : 'border-white/10 bg-navy-950/50 text-ivory-200/70'
-                              }`}
-                            >
-                              <div className="text-[11px] font-bold leading-none">{sz.label}</div>
-                              <div className="font-mono text-[9px] opacity-75 mt-1">
-                                {sz.bwOnly
-                                  ? `B&W ₹${sz.bwRate}`
-                                  : sz.flatPerCopy
-                                  ? `₹${sz.bwRate}/sheet`
-                                  : `₹${sz.bwRate}/${sz.colorTextRate}/${sz.colorPhotoRate}`}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Color Mode Pills */}
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {COLOR_MODES.map((cm) => {
-                          const disabled =
-                            (sizeObj.bwOnly && cm.id !== 'bw') ||
-                            (sizeObj.colorForced && cm.id !== sizeObj.colorForced);
-                          const active = item.calc.effectiveMode === cm.id;
-                          return (
-                            <button
-                              key={cm.id}
-                              type="button"
-                              disabled={disabled}
-                              onClick={() => updateFile(item.id, { colorMode: cm.id })}
-                              className={`rounded-xl border py-2 px-1 text-[11px] font-bold transition disabled:opacity-25 ${
-                                active
-                                  ? cm.id === 'bw'
-                                    ? 'border-ivory-50 bg-ivory-50 text-navy-950'
-                                    : cm.id === 'color-text'
-                                    ? 'border-tealbrand-400 bg-tealbrand-500/25 text-ivory-50'
-                                    : 'border-brandgreen-400 bg-gradient-to-r from-gold-400 to-brandgreen-400 text-navy-950'
-                                  : 'border-white/10 bg-navy-950/50 text-ivory-200/70'
-                              }`}
-                            >
-                              {cm.short}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Steppers Row */}
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {!sizeObj.flatPerCopy && (
-                          <div>
-                            <span className="block font-mono text-[9px] uppercase text-ivory-200/55 mb-1">
-                              Pages
-                            </span>
-                            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-950/70 p-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateFile(item.id, {
-                                    pages: Math.max(1, (parseInt(item.pages, 10) || 1) - 1),
-                                  })
-                                }
-                                className="h-7 w-7 rounded-lg bg-white/[0.06] flex items-center justify-center"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={item.pages}
-                                onFocus={(e) => e.target.select()}
-                                onChange={(e) => {
-                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 4);
-                                  updateFile(item.id, { pages: raw === '' ? '' : parseInt(raw, 10) });
-                                }}
-                                onBlur={() => {
-                                  const num = parseInt(item.pages, 10);
-                                  if (!num || num < 1) updateFile(item.id, { pages: 1 });
-                                }}
-                                aria-label="Number of pages"
-                                className="w-12 text-center bg-transparent font-mono text-sm font-bold text-ivory-50 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateFile(item.id, {
-                                    pages: (parseInt(item.pages, 10) || 0) + 1,
-                                  })
-                                }
-                                className="h-7 w-7 rounded-lg bg-gold-500/20 text-gold-300 flex items-center justify-center"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className={sizeObj.flatPerCopy ? 'col-span-2' : ''}>
-                          <span className="block font-mono text-[9px] uppercase text-ivory-200/55 mb-1">
-                            {sizeObj.flatPerCopy ? '4×6 Sheets (×8 Passport Copies)' : 'Copies'}
-                          </span>
-                          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-950/70 p-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateFile(item.id, {
-                                  copies: Math.max(1, (parseInt(item.copies, 10) || 1) - 1),
-                                })
-                              }
-                              className="h-7 w-7 rounded-lg bg-white/[0.06] flex items-center justify-center"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              value={item.copies}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => {
-                                const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
-                                updateFile(item.id, { copies: raw === '' ? '' : parseInt(raw, 10) });
-                              }}
-                              onBlur={() => {
-                                const num = parseInt(item.copies, 10);
-                                if (!num || num < 1) updateFile(item.id, { copies: 1 });
-                              }}
-                              aria-label="Number of copies"
-                              className="w-12 text-center bg-transparent font-mono text-sm font-bold text-ivory-50 focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateFile(item.id, {
-                                  copies: (parseInt(item.copies, 10) || 0) + 1,
-                                })
-                              }
-                              className="h-7 w-7 rounded-lg bg-gold-500/20 text-gold-300 flex items-center justify-center"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Sides & Lamination compact row */}
-                      <div className="flex items-center gap-2">
-                        {!sizeObj.flatPerCopy && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateFile(item.id, {
-                                sides: item.sides === 'single' ? 'double' : 'single',
-                              })
-                            }
-                            className={`rounded-xl border px-3 py-2 text-[11px] font-bold shrink-0 ${
-                              item.sides === 'double'
-                                ? 'border-tealbrand-400 bg-tealbrand-500/20 text-tealbrand-400'
-                                : 'border-white/10 bg-navy-950/60 text-ivory-200/75'
-                            }`}
-                          >
-                            {item.sides === 'double' ? '2-Sided' : '1-Sided'}
-                          </button>
-                        )}
-                        <select
-                          value={item.lamination}
-                          onChange={(e) => updateFile(item.id, { lamination: e.target.value })}
-                          className="flex-1 rounded-xl border border-white/10 bg-navy-950/70 px-3 py-2 text-[11px] text-ivory-50 focus:outline-none focus:border-gold-400"
-                        >
-                          {activeAddOns.map((opt) => (
-                            <option key={opt.id} value={opt.id} className="bg-navy-950">
-                              {opt.label}
-                              {opt.price > 0 ? ` (+₹${opt.price})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </motion.div>
-          )}
-
-          {/* ─── TAB 3: LIVE ORDER TRACKER (Zomato / Swiggy Style!) ─── */}
-          {tab === 'orders' && (
-            <motion.div
-              key="orders"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-bold text-ivory-50">My Orders</h2>
-                <div className="flex items-center gap-1.5">
-                  {notifPerm === 'default' && (
-                    <button
-                      type="button"
-                      onClick={() => requestNotificationPermission().then((p) => setNotifPerm(p))}
-                      className="inline-flex items-center gap-1 rounded-full bg-gold-500/15 border border-gold-400/35 px-2.5 py-0.5 font-mono text-[10px] font-bold text-gold-300"
-                    >
-                      <Bell className="w-3 h-3" /> Alerts
-                    </button>
+                <Progress status={o.status} L={L} />
+                <ul className="mt-3 space-y-1 text-[15px] text-soft">
+                  {o.items.map((it) => <li key={it.id}><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
+                </ul>
+                <div className="mt-3 flex gap-2">
+                  <button type="button" className="btn-line flex-1" onClick={() => setBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
+                  <a className="btn-line flex-1" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>
+                  {(o.status === 'delivered' || o.status === 'cancelled') && (
+                    <button type="button" className="btn-line px-3.5" aria-label={L('Remove from this list', 'सूची से हटाएँ')} onClick={() => setHidden((h) => [...h, o.id])}><Trash2 size={18} /></button>
                   )}
-                  <button
-                    type="button"
-                    onClick={handleRefreshOrders}
-                    disabled={refreshing}
-                    title="Refresh order status"
-                    aria-label="Refresh order status"
-                    className="inline-flex items-center gap-1 rounded-full bg-tealbrand-500/15 border border-tealbrand-400/35 px-2.5 py-1 font-mono text-[10px] font-bold text-tealbrand-400 active:scale-95 transition"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-                    <span>{refreshMsg || 'Refresh'}</span>
-                  </button>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-brandgreen-500/15 border border-brandgreen-400/30 px-2.5 py-1 font-mono text-[10px] font-semibold text-brandgreen-300">
-                    <Cloud className="w-3 h-3" /> Live
-                  </span>
                 </div>
-              </div>
+              </article>
+            ))}
+          </div>
+        )}
 
-              {myOrders.length === 0 ? (
-                <div className="py-12 px-4 text-center rounded-3xl border border-white/[0.06] bg-[#071A20]">
-                  <Package className="w-10 h-10 text-ivory-200/25 mx-auto mb-3" />
-                  <p className="font-display font-bold text-sm text-ivory-100">
-                    No Print Orders Yet
-                  </p>
-                  <p className="text-xs text-ivory-200/55 mt-1">
-                    Once you place an order, track it live here &amp; show your Pickup Code at the shop!
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => triggerUploadWithPreset(null)}
-                    className="mt-4 rounded-xl bg-gold-400 px-5 py-2.5 text-xs font-extrabold text-navy-950"
-                  >
-                    Upload First File
-                  </button>
-                </div>
-              ) : (
-                myOrders.map((ord) => {
-                  const stepIdx =
-                    ord.status === 'delivered' ? 2 : ord.status === 'printed' ? 1 : 0;
-                  return (
-                    <div
-                      key={ord.code}
-                      className={`rounded-3xl border p-4 space-y-4 ${
-                        ord.status === 'printed'
-                          ? 'border-brandgreen-400/50 bg-gradient-to-b from-brandgreen-500/15 to-[#071B22]'
-                          : 'border-white/[0.1] bg-[#082027]'
-                      }`}
-                    >
-                      {/* Code Ticket */}
-                      <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-white/15">
-                        <div>
-                          <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-brandgreen-300">
-                            {ord.status === 'delivered'
-                              ? getCodeExpiryStatus(ord).label
-                              : 'Pickup Code'}
-                          </p>
-                          <div
-                            className={`font-mono text-2xl font-extrabold tracking-wider ${
-                              getCodeExpiryStatus(ord).expired
-                                ? 'line-through text-slate-400'
-                                : 'text-gold-gradient'
-                            }`}
-                          >
-                            {ord.code}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(ord.code)}
-                          className="rounded-xl border border-brandgreen-400/35 bg-brandgreen-500/15 px-3 py-2 font-mono text-[11px] font-bold text-brandgreen-300 inline-flex items-center gap-1"
-                        >
-                          {copiedCode === ord.code ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          {copiedCode === ord.code ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-
-                      {/* Zomato-style 3-Step Live Stepper */}
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        {[
-                          { label: 'Order Sent', done: stepIdx >= 0 },
-                          { label: 'Ready to Pick', done: stepIdx >= 1 },
-                          { label: 'Paid & Done', done: stepIdx >= 2 },
-                        ].map((s, i) => (
-                          <div key={s.label} className="space-y-1.5">
-                            <div
-                              className={`h-1.5 rounded-full transition-all ${
-                                s.done
-                                  ? i === 1 && ord.status === 'printed'
-                                    ? 'bg-brandgreen-400 animate-pulse'
-                                    : 'bg-brandgreen-400'
-                                  : 'bg-white/10'
-                              }`}
-                            />
-                            <p
-                              className={`text-[10px] font-bold ${
-                                s.done ? 'text-brandgreen-300' : 'text-ivory-200/40'
-                              }`}
-                            >
-                              {s.label}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-
-                      {ord.status === 'printed' && (
-                        <div className="rounded-xl bg-brandgreen-500/20 border border-brandgreen-400/40 px-3 py-2 text-xs font-semibold text-brandgreen-200 text-center">
-                          Your print is ready! Show {ord.code} at counter &amp; pay ₹{formatINR(ord.totalAmount)}.
-                        </div>
-                      )}
-
-                      {/* Items & Total */}
-                      <div className="space-y-1 text-xs text-ivory-200/75">
-                        {(ord.items || []).map((it) => (
-                          <div key={it.id} className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewFile(it)}
-                              className="truncate text-left inline-flex items-center gap-1 hover:text-gold-200"
-                            >
-                              {it.storagePath && <Eye className="w-3 h-3 text-tealbrand-400 shrink-0" />}
-                              <span className="truncate">
-                                {it.fileName} ({it.paperSize} · {it.calc?.modeLabel || it.colorMode})
-                              </span>
-                            </button>
-                            <span className="font-mono text-gold-200 shrink-0">
-                              ₹{formatINR(it.calc?.lineTotal ?? 0)}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="pt-2 border-t border-white/[0.08] flex justify-between font-bold text-sm text-ivory-50">
-                          <span>Pay at Counter (COD)</span>
-                          <span className="font-mono text-gold-300">
-                            ₹{formatINR(ord.totalAmount)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setBillOrder(ord)}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-gold-400/35 bg-gold-500/15 py-2.5 text-xs font-bold text-gold-200"
-                        >
-                          <Receipt className="w-3.5 h-3.5" /> Bill
-                        </button>
-                        <a
-                          href={`tel:${SHOP.phones[0].tel}`}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-navy-950/70 py-2.5 text-xs font-semibold text-ivory-100"
-                        >
-                          <Phone className="w-3.5 h-3.5 text-gold-400" /> Call
-                        </a>
-                        <a
-                          href={buildWhatsAppUrl(
-                            SHOP.phones[0].raw,
-                            buildOrderWhatsAppMessage(ord)
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#25D366]/15 border border-[#25D366]/40 py-2.5 text-xs font-bold text-[#6df29c]"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" /> Share
-                        </a>
-                        {ord.status === 'delivered' && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveCompletedOrder(ord.code)}
-                            title="Remove from my history"
-                            aria-label={`Remove completed order ${ord.code} from my app`}
-                            className="h-9 w-9 shrink-0 rounded-xl border border-rose-400/30 bg-rose-500/10 text-rose-300 flex items-center justify-center active:scale-95"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </motion.div>
-          )}
-
-          {/* ─── TAB 4: SHOP & RATES ─── */}
-          {tab === 'shop' && (
-            <motion.div
-              key="shop"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-4"
-            >
-              <div className="relative overflow-hidden rounded-3xl border border-gold-400/25 h-44">
-                <img
-                  src="./images/real-storefront.webp"
-                  alt="Najam Cyber Cafe & Xerox storefront"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#050E14]/90 via-[#050E14]/25 to-transparent" />
-                <div className="photo-scrim-text absolute bottom-3 left-4 right-4">
-                  <p className="font-display font-bold text-base text-ivory-50">
-                    Najam Cyber Cafe &amp; Xerox
-                  </p>
-                  <p className="text-[11px] text-gold-300">Syed Mansion, Gali No. 04 · Amravati</p>
-                </div>
-              </div>
-
-              {/* Appearance Toggle (Light / Dark Mode!) */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-display font-bold text-sm text-ivory-50">App Theme</p>
-                  <p className="text-[11px] text-ivory-200/60">
-                    {theme === 'light' ? 'Bright Gen-Z Mode' : 'Midnight Dark Mode'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/35 bg-gold-500/15 px-3.5 py-2 text-xs font-bold text-gold-300"
-                >
-                  {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-                  {theme === 'light' ? 'Dark' : 'Light'}
-                </button>
-              </div>
-
-              {/* Verified Live Rate Chart (Synced from Owner App!) */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-2.5">
-                <h3 className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold-400">
-                  Live Print Rates
-                </h3>
-                {activeSizes.map((sz) => (
-                  <div
-                    key={sz.id}
-                    className="flex justify-between text-xs py-1.5 border-b border-white/[0.05]"
-                  >
-                    <span className="text-ivory-200/85">
-                      {sz.label} {sz.bwOnly ? '(B&W Only)' : sz.flatPerCopy ? '(8 copies)' : ''}
-                    </span>
-                    <span className="font-mono font-bold text-gold-300">
-                      {sz.bwOnly || sz.flatPerCopy
-                        ? `₹${sz.bwRate}`
-                        : `B&W ₹${sz.bwRate} · C ₹${sz.colorTextRate}/${sz.colorPhotoRate}`}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex justify-between text-xs py-1.5 border-b border-white/[0.05]">
-                  <span className="text-ivory-200/85">{bulkMin}+ A4 B&amp;W Offer</span>
-                  <span className="font-mono font-bold text-brandgreen-300">₹{bulkPrice} / pg</span>
-                </div>
-                {activeAddOns
-                  .filter((a) => a.id !== 'none')
-                  .map((a) => (
-                    <div
-                      key={a.id}
-                      className="flex justify-between text-xs py-1.5 border-b border-white/[0.05] last:border-0"
-                    >
-                      <span className="text-ivory-200/85">{a.label}</span>
-                      <span className="font-mono font-bold text-gold-300">₹{a.price}</span>
-                    </div>
-                  ))}
-              </div>
-
-              {/* Shop Hours & Contact */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-3">
-                <div className="flex items-center gap-2.5 text-xs text-ivory-100">
-                  <Clock className="w-4 h-4 text-gold-400 shrink-0" />
-                  <span>Mon – Sun · 10:00 AM – 11:30 PM</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <a
-                    href={`tel:${SHOP.phones[0].tel}`}
-                    className="rounded-xl border border-white/10 bg-navy-950/70 py-2.5 text-center font-mono text-xs font-bold text-ivory-50"
-                  >
-                    Call {SHOP.phones[0].display.replace('+91 ', '')}
-                  </a>
-                  <a
-                    href={SHOP.mapsShareUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-xl bg-gold-400 py-2.5 text-center text-xs font-extrabold text-navy-950"
-                  >
-                    Google Maps
-                  </a>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {tab === 'shop' && <Shop L={L} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
       </main>
 
-      {/* Sticky Instamart-Style Cart Checkout Bar (flexbox-centered so Framer Motion transform NEVER shifts it!) */}
-      <AnimatePresence>
-        {tab === 'print' && files.length > 0 && !sheetOpen && !keyboardOpen && (
-          <div className="fixed bottom-[82px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
-            <motion.button
-              type="button"
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 40, opacity: 0 }}
-              transition={{ duration: 0.22 }}
-              onClick={() => setSheetOpen(true)}
-              className="pointer-events-auto w-full max-w-[424px] rounded-2xl bg-gradient-to-r from-brandgreen-500 to-tealbrand-500 px-4 py-3.5 text-navy-950 shadow-[0_12px_36px_rgba(34,197,94,0.42)] flex items-center justify-between active:scale-[0.98] transition"
-            >
-              <div className="text-left">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-wider opacity-85">
-                  {files.length} file{files.length > 1 ? 's' : ''} · {totals.totalSheets} sheet
-                  {totals.totalSheets > 1 ? 's' : ''}
-                </p>
-                <p className="font-mono text-lg font-extrabold leading-none">
-                  ₹{formatINR(totals.totalAmount)}
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold">
-                View Bill <ArrowRight className="w-4 h-4" />
-              </span>
-            </motion.button>
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg">
+        {tab === 'print' && files.length > 0 && (
+          <div className="mx-4 rounded-[28px] bg-mango px-5 py-3.5 text-letter shadow-soft">
+            {a4bw > 0 && a4bw < settings.bulkThreshold && settings.bulkRate < (sizes.find((s) => s.id === 'A4')?.bwRate || 0) && settings.bulkThreshold - a4bw <= 25 && (
+              <p className="num mb-1.5 text-[15px]">{L(`${settings.bulkThreshold - a4bw} more A4 pages and every page is ₹${formatINR(settings.bulkRate)}.`, `${settings.bulkThreshold - a4bw} पेज और, फिर हर पेज ₹${formatINR(settings.bulkRate)}।`)}</p>
+            )}
+            <div className="flex items-center justify-between gap-4">
+              <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
+                <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
+              <button type="button" disabled={reading} onClick={() => setCheckout(true)} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
+            </div>
           </div>
         )}
-      </AnimatePresence>
-
-      {/* Slide-Up Checkout Sheet */}
-      <AnimatePresence>
-        {sheetOpen && (
-          <div className="fixed inset-0 z-[70] flex items-end justify-center">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSheetOpen(false)}
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            />
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Bill Summary and Checkout"
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="relative z-10 w-full max-w-md rounded-t-3xl border-t border-gold-400/35 bg-[#071D24] p-5 pb-7 max-h-[88svh] overflow-y-auto space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-brandgreen-300">
-                    Pickup Code: {pickupCode}
-                  </p>
-                  <h3 className="font-display text-xl font-bold text-ivory-50">Bill Summary</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSheetOpen(false)}
-                  aria-label="Close bill summary"
-                  className="h-9 w-9 rounded-xl border border-white/10 bg-navy-950/70 flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Itemized List */}
-              <div className="rounded-2xl border border-white/[0.08] bg-navy-950/60 p-3.5 space-y-2">
-                {computedItems.map((it) => (
-                  <div key={it.id} className="flex justify-between gap-2 text-xs">
-                    <span className="text-ivory-100 truncate">
-                      {it.fileName}{' '}
-                      <span className="text-ivory-200/50 font-mono">
-                        ({it.paperSize} · {it.calc.modeLabel})
-                      </span>
-                    </span>
-                    <span className="font-mono font-bold text-gold-300 shrink-0">
-                      ₹{formatINR(it.calc.lineTotal)}
-                    </span>
-                  </div>
-                ))}
-                {totals.totalSavings > 0 && (
-                  <div className="flex justify-between text-xs text-brandgreen-300 font-semibold pt-2 border-t border-white/[0.06]">
-                    <span>50+ Bulk Offer Discount</span>
-                    <span className="font-mono">-₹{formatINR(totals.totalSavings)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-base font-extrabold text-ivory-50 pt-2 border-t border-white/10">
-                  <span>To Pay at Shop</span>
-                  <span className="font-mono text-gold-300">₹{formatINR(totals.totalAmount)}</span>
-                </div>
-              </div>
-
-              {/* Customer Details */}
-              <div className="space-y-2.5">
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Your Name (e.g. Rohan / Ayesha)"
-                  className="w-full rounded-xl border border-white/10 bg-navy-950/80 px-3.5 py-3 text-sm text-ivory-50 placeholder:text-ivory-200/35 focus:border-gold-400 focus:outline-none"
-                />
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="Mobile Number (Optional)"
-                  className="w-full rounded-xl border border-white/10 bg-navy-950/80 px-3.5 py-3 text-sm text-ivory-50 placeholder:text-ivory-200/35 focus:border-gold-400 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Special note (Optional, e.g. Print page 1–5)"
-                  className="w-full rounded-xl border border-white/10 bg-navy-950/80 px-3.5 py-3 text-sm text-ivory-50 placeholder:text-ivory-200/35 focus:border-gold-400 focus:outline-none"
-                />
-
-                {/* Optional Pickup Scheduler (STRICTLY capped to max 2 days!) */}
-                <div className="rounded-2xl border border-tealbrand-400/25 bg-[#061A20] p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-ivory-50 inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-gold-400" />
-                      Pickup Schedule <span className="text-[10px] text-ivory-200/50 font-normal">(Optional)</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setScheduleEnabled((v) => !v)}
-                      className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold border transition ${
-                        scheduleEnabled
-                          ? 'bg-gold-400 border-gold-400 text-navy-950'
-                          : 'bg-navy-950 border-white/15 text-ivory-200/75'
-                      }`}
-                    >
-                      {scheduleEnabled ? 'Scheduled' : 'ASAP · Set Time'}
-                    </button>
-                  </div>
-
-                  {scheduleEnabled && (
-                    <div className="space-y-2.5 pt-1">
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {dateOptions.map((opt) => (
-                          <button
-                            key={opt.offset}
-                            type="button"
-                            onClick={() => setScheduleDayIdx(opt.offset)}
-                            className={`rounded-xl border py-2 px-1 text-center transition ${
-                              scheduleDayIdx === opt.offset
-                                ? 'border-gold-400 bg-gold-500/20 text-gold-200'
-                                : 'border-white/10 bg-navy-950/60 text-ivory-200/70'
-                            }`}
-                          >
-                            <div className="text-[11px] font-bold leading-none">{opt.label}</div>
-                            <div className="font-mono text-[9px] opacity-80 mt-1">
-                              {opt.shortDate}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="time"
-                          min="10:00"
-                          max="23:30"
-                          value={scheduleTime}
-                          onChange={(e) => setScheduleTime(e.target.value)}
-                          aria-label="Pickup time"
-                          className="flex-1 rounded-xl border border-white/15 bg-navy-950/85 px-3 py-2 font-mono text-xs font-bold text-ivory-50 focus:border-gold-400 focus:outline-none"
-                        />
-                        <div className="flex gap-1">
-                          {['11:00', '17:00', '20:00'].map((slot) => (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => setScheduleTime(slot)}
-                              className={`rounded-lg border px-2 py-2 font-mono text-[10px] font-bold ${
-                                scheduleTime === slot
-                                  ? 'border-tealbrand-400 bg-tealbrand-500/20 text-tealbrand-400'
-                                  : 'border-white/10 bg-navy-950 text-ivory-200/65'
-                              }`}
-                            >
-                              {formatTime12h(slot).replace(':00 ', '')}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-[10px] font-mono text-ivory-200/50">
-                        Shop Hours: 10:00 AM – 11:30 PM · Max 2 days advance booking.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* COD Badge */}
-              <div className="rounded-xl border border-brandgreen-400/30 bg-brandgreen-500/10 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-brandgreen-200">
-                <Wallet className="w-4 h-4 shrink-0 text-brandgreen-300" />
-                <span>
-                  <strong>Cash / UPI at Counter (COD)</strong> — pay when collecting your print.
-                </span>
-              </div>
-
-              {submitError && <p className="text-xs text-rose-300">{submitError}</p>}
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handlePlaceOrder}
-                className="w-full rounded-2xl bg-gradient-to-r from-gold-400 to-brandgreen-500 py-4 text-base font-extrabold text-navy-950 shadow-gold flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Sending to Shop…
-                  </>
-                ) : (
-                  <>
-                    <span>Place Order · ₹{formatINR(totals.totalAmount)}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Official Printable Bill Modal */}
-      {billOrder && <BillModal order={billOrder} onClose={() => setBillOrder(null)} />}
-
-      {/* Customer Full-Screen Image / PDF Preview Modal */}
-      {previewFile && (
-        <FilePreviewEditorModal
-          file={previewFile}
-          ownerMode={false}
-          onClose={() => setPreviewFile(null)}
-        />
-      )}
-
-      {/* Native 4-Tab Bottom Navigation Bar (hidden while keyboard open!) */}
-      {!keyboardOpen && (
-      <nav className="fixed bottom-0 inset-x-0 mx-auto w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 safe-pb">
-        <div className="grid grid-cols-4 gap-1">
-          {[
-            { id: 'home', label: 'Home', icon: Home },
-            { id: 'print', label: 'Print', icon: Printer, badge: files.length },
-            { id: 'orders', label: 'Orders', icon: Package, badge: readyCount, pulse: readyCount > 0 },
-            { id: 'shop', label: 'Shop', icon: Store },
-          ].map((nav) => {
-            const Icon = nav.icon;
-            const active = tab === nav.id;
-            return (
-              <button
-                key={nav.id}
-                type="button"
-                onClick={() => setTab(nav.id)}
-                className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                  active ? 'text-gold-300' : 'text-ivory-200/50 hover:text-ivory-200'
-                }`}
-              >
-                <div className="relative">
-                  <Icon className="w-5 h-5" />
-                  {nav.badge > 0 && (
-                    <span
-                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 rounded-full px-1 font-mono text-[9px] font-extrabold flex items-center justify-center text-navy-950 ${
-                        nav.pulse ? 'bg-brandgreen-400 animate-pulse' : 'bg-gold-400'
-                      }`}
-                    >
-                      {nav.badge}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[10px] font-bold mt-1">{nav.label}</span>
-                {active && (
-                  <span className="h-1 w-4 rounded-full bg-gold-400 mt-0.5" />
-                )}
-              </button>
-            );
-          })}
+        <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
+          <Dock className="pointer-events-auto" active={tab} onChange={setTab} tabs={[['print', Printer, L('Print', 'प्रिंट')], ['orders', ReceiptText, L('Orders', 'ऑर्डर'), active.length], ['shop', Store, L('Shop', 'दुकान')]]} />
         </div>
-      </nav>
+      </div>
+
+      {checkout && <Checkout L={L} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
+    </div>
+  );
+}
+
+function Start({ L, settings, open, active, reading, rejected, pick, toOrders }) {
+  const next = active.find((o) => o.status === 'printed') || active[0];
+  const rows = rateRows(settings, L);
+  const cols = [rows.filter((_, i) => i % 2 === 0), rows.filter((_, i) => i % 2 === 1)];
+  return (
+    <div className="space-y-5 px-4 pt-1">
+      <section className="relative overflow-hidden rounded-[32px] bg-board p-5 text-letter shadow-soft">
+        <img src="./art/printer.webp" alt="" className="absolute -right-5 -top-1 w-[196px]" />
+        <h1 className="relative max-w-[6.2em] text-[29px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
+        <p className="relative mt-2 max-w-[17ch] text-[15px]">{open ? L('Open till 11:30 PM', 'रात 11:30 तक खुली है') : L('Closed now. Prints start after 10 AM', 'अभी बंद है। सुबह 10 के बाद प्रिंट होगा')}</p>
+        <button type="button" onClick={() => pick()} disabled={reading} className="btn relative mt-6 min-h-[58px] w-full bg-letter text-[17px] text-white">
+          {reading ? <Loader2 size={22} className="animate-spin" /> : <FileUp size={22} />}
+          {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : L('Choose PDF or photo', 'PDF या फ़ोटो चुनें')}
+        </button>
+      </section>
+
+      {settings.announcement && <p className="rounded-[22px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
+      {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
+
+      {next && (
+        <button type="button" onClick={toOrders} className="panel flex w-full items-center gap-3.5 p-3.5 text-left">
+          <Ring part={next.status === 'printed' ? 1 : 0.5} />
+          <span className="min-w-0 flex-1"><span className="num block text-[17px] font-semibold">{next.code}</span>
+            <span className={`text-[14px] ${next.status === 'printed' ? 'font-semibold text-ok' : 'text-soft'}`}>{next.status === 'printed' ? L('Ready. Come and collect it', 'तैयार है। ले जाइए') : L('Sent to the shop', 'दुकान को भेज दिया')}</span></span>
+          <span className="num text-xl font-semibold">₹{formatINR(next.totalAmount)}</span>
+        </button>
       )}
+
+      <section>
+        <h2 className="mb-3 text-[21px]">{L('Pick a print', 'क्या प्रिंट करना है?')}</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {cols.map((col, c) => (
+            <div key={c} className="space-y-3">
+              {col.map((r, i) => {
+                const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
+                return (
+                  <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading}
+                    className={`relative block w-full overflow-hidden rounded-[28px] p-4 text-left text-letter transition active:scale-[.98] ${bg} ${(c + i) % 2 === 0 ? 'h-[214px]' : 'h-[178px]'}`}>
+                    <span className="absolute inset-x-4 top-4 z-10"><span className="block text-[17px] font-semibold leading-tight">{r.name}</span>
+                      <span className="num mt-2 inline-block rounded-full bg-white/70 px-2.5 py-1 text-[13px] font-medium"><b className="text-[15px] font-semibold">₹{formatINR(r.rate)}</b> {r.unit}</span></span>
+                    <img src={`./art/${art}.webp`} alt="" loading="lazy" className={`absolute -bottom-3 -right-2 ${(c + i) % 2 === 0 ? 'w-[128px]' : 'w-[92px]'}`} />
+                  </button>
+                );
+              })}
+              {c === cols.length - 1 && (
+                <div className={`flex flex-col justify-between rounded-[28px] bg-letter p-4 text-white ${rows.length % 2 ? 'h-[178px]' : 'min-h-[130px]'}`}>
+                  <p className="num text-[15px] leading-snug text-white/85">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`)}</p>
+                  <p className="num"><b className="text-[30px] font-semibold leading-none text-c1">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px] text-white/85">{L('per page', 'प्रति पेज')}</span></p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <p className="flex gap-3 rounded-[22px] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" />{L(
+        'Only you and the shop can open your files. The shop app clears them after pickup.',
+        'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</p>
+    </div>
+  );
+}
+
+function Ring({ part }) {
+  const full = 2 * Math.PI * 20;
+  return (
+    <svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true" className="shrink-0">
+      <circle cx="27" cy="27" r="20" fill="none" stroke="rgb(var(--tint))" strokeWidth="7" />
+      <circle cx="27" cy="27" r="20" fill="none" stroke={part === 1 ? '#3FBF7F' : 'rgb(var(--violet))'} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${full * part} ${full}`} transform="rotate(-90 27 27)" />
+      {part === 1 && <path d="M20 27.500l5 5 9-10" fill="none" stroke="#3FBF7F" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
+function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
+  const size = sizes.find((s) => s.id === item.paperSize) || sizes[0];
+  const flat = size.flatPerCopy;
+  const setSize = (id) => {
+    const s = sizes.find((x) => x.id === id);
+    const change = { paperSize: id };
+    if (s.bwOnly) change.colorMode = 'bw';
+    if (s.flatPerCopy) { change.colorMode = 'color-photo'; change.sides = 'single'; }
+    patch(change);
+  };
+  const rate = (r) => `₹${formatINR(r)}`;
+  return (
+    <article className="panel p-3">
+      <div className={`relative flex min-h-[196px] items-center justify-center rounded-[22px] text-letter transition-colors ${lookOf(item.paperSize, item.calc.effectiveMode)[0]}`}>
+        <SheetPreview item={item} size={112} />
+        {!flat && <span className="num absolute bottom-3 left-3 rounded-full bg-white/65 px-3 py-1 text-[14px] font-medium">{item.pages || 1} {L(item.pages > 1 ? 'pages' : 'page', 'पेज')}</span>}
+        <button type="button" onClick={remove} aria-label={`${L('Remove', 'हटाएँ')} ${item.fileName}`} className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/65"><Trash2 size={18} /></button>
+      </div>
+      <div className="flex items-start justify-between gap-3 px-1.5 pt-3.5">
+        <div className="min-w-0"><h2 className="line-clamp-2 break-all text-[16px] leading-snug">{item.fileName}</h2>
+          <p className="num mt-0.5 text-[14px] text-soft">{flat ? `${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}` : `${item.pages || 1} × ${item.copies || 1} × ₹${formatINR(item.calc.unitRate)}`}{item.calc.lamCost > 0 && ` + ₹${formatINR(item.calc.lamCost)}`}</p>
+          {item.calc.bulkOfferApplied && <p className="text-[14px] font-semibold text-ok">{L('Bulk rate applied', 'बल्क रेट लगा')}</p>}</div>
+        <p className="num shrink-0 text-[28px] font-semibold leading-none tracking-tight">₹{formatINR(item.calc.lineTotal)}</p>
+      </div>
+      {item.problem && (
+        <p className="mt-3 rounded-2xl bg-mango/30 px-3 py-2.5 text-[15px]">{item.problem === 'locked'
+          ? L('This PDF has a password. Set the page count below, and write the password in the note on the next step so the shop can open it.', 'इस PDF में पासवर्ड है। नीचे पेज की गिनती भरें, और अगले स्टेप के नोट में पासवर्ड लिखें ताकि दुकान इसे खोल सके।')
+          : L('Pages could not be counted. Set the page count below.', 'पेज गिने नहीं जा सके। नीचे पेज की गिनती भरें।')}</p>
+      )}
+      <div className="mt-4 space-y-3 px-1 pb-1.5">
+        {sizes.length <= 4 ? (
+          <Segmented label={L('Paper size', 'पेपर साइज़')} value={item.paperSize} onChange={setSize}
+            options={sizes.map((s) => ({ id: s.id, label: s.id === 'Passport-4x6' ? L('Passport', 'पासपोर्ट') : s.label }))} />
+        ) : (
+          <select className="field font-semibold" aria-label={L('Paper size', 'पेपर साइज़')} value={item.paperSize} onChange={(e) => setSize(e.target.value)}>
+            {sizes.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        )}
+        {!size.bwOnly && !flat && (
+          <Segmented label={L('Colour', 'कलर')} value={item.colorMode} onChange={(colorMode) => patch({ colorMode })} options={[
+            { id: 'bw', label: L('B & W', 'ब्लैक-व्हाइट'), sub: rate(item.colorMode === 'bw' ? item.calc.unitRate : size.bwRate) },
+            { id: 'color-text', label: L('Colour text', 'कलर टेक्स्ट'), sub: rate(size.colorTextRate) },
+            { id: 'color-photo', label: L('Colour photo', 'कलर फ़ोटो'), sub: rate(size.colorPhotoRate) }]} />
+        )}
+        {size.bwOnly && <p className="text-[15px] text-soft">{L(`${size.label} prints in black & white only.`, `${size.label} सिर्फ़ ब्लैक एंड व्हाइट में प्रिंट होता है।`)}</p>}
+        {!flat && item.fileType === 'pdf' && (
+          <Segmented label={L('Sides', 'साइड')} value={item.sides} onChange={(sides) => patch({ sides })}
+            options={[{ id: 'single', label: L('One side', 'एक तरफ़') }, { id: 'double', label: L('Both sides', 'दोनों तरफ़') }]} />
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <Labelled label={flat ? L('Sets', 'सेट') : L('Copies', 'कॉपी')}><Stepper label={L('Copies', 'कॉपी')} value={item.copies} onChange={(copies) => patch({ copies })} /></Labelled>
+          {!flat && item.fileType === 'pdf' && (
+            <Labelled label={L('Pages', 'पेज')}>
+              {item.problem ? <Stepper label={L('Pages', 'पेज')} value={item.pages} max={2000} onChange={(pages) => patch({ pages })} />
+                : <span className="num flex h-[46px] items-center text-lg font-bold">{item.pages}</span>}
+            </Labelled>
+          )}
+        </div>
+        {addOns.length > 1 && !flat && (
+          <Labelled label={L('Lamination and extras', 'लैमिनेशन और बाकी')}>
+            <select className="field" value={item.lamination} onChange={(e) => patch({ lamination: e.target.value })}>
+              {addOns.map((a) => <option key={a.id} value={a.id}>{a.id === 'none' ? L('None', 'नहीं') : `${a.label}, ₹${formatINR(a.price)} ${a.per === 'sheet' ? L('per sheet', 'प्रति शीट') : L('per copy', 'प्रति कॉपी')}`}</option>)}
+            </select>
+          </Labelled>
+        )}
+      </div>
+    </article>
+  );
+}
+
+// Hourly pickup times while the shop is open; past hours of today are left out.
+function slots(day) {
+  const from = day === 0 ? Math.max(10, new Date().getHours() + 1) : 10;
+  return Array.from({ length: Math.max(0, 24 - from) }, (_, i) => `${from + i}:00`);
+}
+
+function Checkout({ L, items, totals, open, patch, onClose, onPlaced }) {
+  const days = useMemo(getPickupDateOptions, []);
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem('najam_me')) || {}; } catch { return {}; } }, []);
+  const [name, setName] = useState(saved.name || '');
+  const [phone, setPhone] = useState(saved.phone || '');
+  const [when, setWhen] = useState('soon');
+  const [day, setDay] = useState(0);
+  const [time, setTime] = useState('');
+  const [note, setNote] = useState('');
+  const [errs, setErrs] = useState({});
+  const [step, setStep] = useState('');
+  const [fail, setFail] = useState('');
+  const paths = useRef({});
+  const locked = items.some((i) => i.problem === 'locked');
+
+  const place = async () => {
+    const digits = phone.replace(/\D/g, '').slice(-10);
+    const e = {};
+    if (!name.trim()) e.name = L('Write your name so the shop can call it out.', 'अपना नाम लिखिए।');
+    if (phone && digits.length !== 10) e.phone = L('Phone number should have 10 digits.', 'फ़ोन नंबर 10 अंकों का होना चाहिए।');
+    if (locked && !note.trim()) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
+    setErrs(e);
+    if (Object.keys(e).length || step) return;
+    setFail('');
+    try { localStorage.setItem('najam_me', JSON.stringify({ name: name.trim(), phone: digits })); } catch { /* full */ }
+    try {
+      setStep(L('Connecting', 'कनेक्ट हो रहा है'));
+      const uid = await ensureCustomer();
+      let code = generatePickupCode();
+      const sent = [];
+      for (let i = 0; i < items.length; i += 1) {
+        const { rawFile, thumb, problem, ...rest } = items[i];
+        setStep(L(`Sending file ${i + 1} of ${items.length}`, `फ़ाइल ${i + 1}/${items.length} भेजी जा रही है`));
+        // An uploaded file is remembered, so trying again does not send it twice.
+        if (!paths.current[rest.id]) paths.current[rest.id] = await uploadOrderFile(uid, code, rawFile);
+        sent.push({ ...rest, pages: rest.calc.pages, copies: rest.calc.copies, locked: problem === 'locked', storagePath: paths.current[rest.id] });
+      }
+      setStep(L('Placing order', 'ऑर्डर हो रहा है'));
+      const pickup = when === 'later' ? `[Pickup: ${days[day].fullLabel} at ${formatTime12h(time)}] ` : '';
+      const order = { customerName: name.trim(), customerPhone: digits, notes: (pickup + note.trim()).trim(), items: sent, ...totals };
+      for (let tries = 0; ; tries += 1) {
+        try { onPlaced(await createOrder(uid, { ...order, code })); return; } catch (err) {
+          if (err.code !== '23505' || tries > 4) throw err;
+          code = generatePickupCode();
+        }
+      }
+    } catch (err) {
+      setStep('');
+      setFail(`${L('Order was not placed. Check your internet and press the button again, or send the file on WhatsApp.', 'ऑर्डर नहीं हुआ। इंटरनेट देखकर बटन फिर दबाइए, या फ़ाइल WhatsApp पर भेजिए।')} (${err.message || err})`);
+    }
+  };
+
+  return (
+    <Modal title={L('Your details', 'आपकी जानकारी')} onClose={() => !step && onClose()} footer={
+      <>
+        {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
+        <button type="button" onClick={place} disabled={Boolean(step)} className="btn-main min-h-[58px] w-full text-[17px]">
+          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : L(`Place order, ₹${formatINR(totals.totalAmount)}`, `ऑर्डर करें, ₹${formatINR(totals.totalAmount)}`)}
+        </button>
+      </>}>
+      <div className="space-y-4">
+        <Labelled label={L('Name', 'नाम')} error={errs.name}><input className="field" autoComplete="name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setErrs((x) => ({ ...x, name: '' })); }} /></Labelled>
+        <Labelled label={L('Phone', 'फ़ोन')} hint={L('optional, if the shop needs to call', 'ज़रूरी नहीं')} error={errs.phone}><input className="field num" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => { setPhone(e.target.value); setErrs((x) => ({ ...x, phone: '' })); }} /></Labelled>
+        <div>
+          <p className="mb-1.5 text-[15px] font-semibold">{L('When will you come?', 'कब आएँगे?')}</p>
+          <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
+            {[{ v: -1, top: L('Soon', 'जल्दी'), low: open ? L('when ready', 'तैयार होते ही') : L('after 10 AM', '10 के बाद') },
+              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i]), off: i === 0 && !slots(0).length }))].map((c) => {
+              const on = when === 'soon' ? c.v === -1 : day === c.v;
+              return (
+                <button key={c.v} type="button" role="radio" aria-checked={on} disabled={c.off} onClick={() => { if (c.v < 0) setWhen('soon'); else { setWhen('later'); setDay(c.v); if (!slots(c.v).includes(time)) setTime(slots(c.v)[0]); } }}
+                  className={`num flex h-[84px] flex-col items-center justify-center rounded-[24px] border text-center transition disabled:opacity-35 ${on ? 'border-act bg-act text-onact' : 'border-line bg-paper'}`}>
+                  <span className={`font-semibold leading-tight ${c.v < 0 ? 'text-[16px]' : 'text-[21px]'}`}>{c.top}</span><span className="mt-0.5 px-1 text-[12px] leading-tight opacity-80">{c.low}</span>
+                </button>
+              );
+            })}
+          </div>
+          {when === 'later' && (
+            <div role="radiogroup" aria-label={L('Time', 'समय')} className="noscroll -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+              {slots(day).map((t) => <button key={t} type="button" role="radio" aria-checked={time === t} onClick={() => setTime(t)} className={`num min-h-[44px] shrink-0 rounded-full px-4 text-[15px] font-medium ${time === t ? 'bg-act text-onact' : 'bg-tint'}`}>{formatTime12h(t)}</button>)}
+            </div>
+          )}
+        </div>
+        <Labelled label={L('Note for the shop', 'दुकान के लिए नोट')} hint={locked ? '' : L('optional', 'ज़रूरी नहीं')} error={errs.note}>
+          <textarea className="field" rows={2} maxLength={400} value={note} onChange={(e) => { setNote(e.target.value); setErrs((x) => ({ ...x, note: '' })); }} placeholder={locked ? L('PDF password', 'PDF का पासवर्ड') : L('Example: staple the pages', 'जैसे: पेज स्टेपल कर दें')} />
+        </Labelled>
+        <p className="text-[15px] text-soft">{L('Pay cash or UPI at the counter when you collect.', 'लेते समय काउंटर पर कैश या UPI से पैसे दें।')}</p>
+      </div>
+    </Modal>
+  );
+}
+
+function Placed({ order, L, open, onBill, onNew }) {
+  const ready = order.status === 'printed';
+  return (
+    <section className="mx-4 rounded-[34px] bg-board px-5 pb-6 pt-4 text-center text-letter">
+      <img src="./art/done.webp" alt="" className="pop mx-auto h-[132px]" />
+      <h1 className="mt-1 text-[27px]">{ready ? L('Your print is ready', 'आपका प्रिंट तैयार है') : L('Sent to the shop', 'दुकान को भेज दिया')}</h1>
+      <p className="mt-1 text-[15px]">{L('Show this code at the counter', 'काउंटर पर यह कोड दिखाइए')}</p>
+      <div className="ticket mt-5 px-6 pb-5 pt-6" style={{ '--cut': '64%' }}>
+        <p className="num text-[37px] font-bold leading-none tracking-tight">{order.code}</p>
+        <p className="mt-2 text-[15px]">{order.customerName}</p>
+        <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
+      </div>
+      {!open && <p className="mt-4 text-[15px] font-medium">{L('The shop opens at 10:00 AM.', 'दुकान सुबह 10:00 बजे खुलेगी।')}</p>}
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
+        <button type="button" className="btn bg-white/55" onClick={onNew}>{L('New order', 'नया ऑर्डर')}</button>
+      </div>
+    </section>
+  );
+}
+
+function Progress({ status, L }) {
+  if (status === 'cancelled') return <p className="mt-3 font-semibold text-bad">{L('Cancelled by the shop. Call them to know why.', 'दुकान ने रद्द किया। कारण जानने के लिए कॉल करें।')}</p>;
+  const at = { pending: 0, printed: 1, delivered: 2 }[status] ?? 0;
+  return (
+    <ol className="mt-3 grid grid-cols-3 gap-1.5">
+      {[L('Sent', 'भेजा'), L('Ready', 'तैयार'), L('Collected', 'ले लिया')].map((s, i) => (
+        <li key={s} aria-current={i === at ? 'step' : undefined}>
+          <span className={`block h-2 rounded-full ${i <= at ? 'bg-violet' : 'bg-line'}`} />
+          <span className={`mt-1 block text-[15px] ${i === at ? 'font-bold' : 'text-soft'}`}>{s}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Shop({ L, settings, open, theme, setTheme, lang, setLang }) {
+  const [install, setInstall] = useState(window.__najamInstall || null);
+  useEffect(() => {
+    const on = () => setInstall(window.__najamInstall);
+    window.addEventListener('najam-install', on);
+    return () => window.removeEventListener('najam-install', on);
+  }, []);
+  const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
+  return (
+    <div>
+      <div className="relative mx-4 h-[190px] overflow-hidden rounded-[32px] bg-c2 p-5 text-letter">
+        <h1 className="max-w-[7em] text-[26px]">{SHOP.name}</h1>
+        <p className="mt-2 inline-block rounded-full bg-white/60 px-3 py-1 text-[14px] font-medium">{open ? L('Open now', 'अभी खुली है') : L('Closed now', 'अभी बंद है')}</p>
+        <img src="./art/shop.webp" alt="" className="absolute -bottom-3 -right-4 w-[190px]" />
+      </div>
+      <div className="space-y-3 px-4 py-1">
+        <section className="panel p-4">
+          <p>{SHOP.addressFull}</p>
+          <p className="num mt-1.5 text-soft">{L('Every day, 10:00 AM to 11:30 PM', 'रोज़, सुबह 10:00 से रात 11:30')}</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <a className="btn-main" href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer"><MapPin size={18} />{L('Directions', 'रास्ता')}</a>
+            <a className="btn-line" href={buildWhatsAppUrl(SHOP.phones[0].raw, '')} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />WhatsApp</a>
+            {SHOP.phones.map((p) => <a key={p.raw} className="btn-line num px-2" href={`tel:${p.tel}`}><Phone size={16} />{p.display.replace('+91 ', '')}</a>)}
+          </div>
+        </section>
+        {extras.length > 0 && (
+          <section className="panel p-4">
+            <h2 className="mb-1 text-xl">{L('Lamination and extras', 'लैमिनेशन और बाकी')}</h2>
+            {extras.map((a) => <p key={a.id} className="num flex justify-between border-b border-line py-2.5 last:border-0"><span>{a.label}</span><span><b>₹{formatINR(a.price)}</b> <span className="text-soft">{a.per === 'sheet' ? L('per sheet', 'प्रति शीट') : L('per copy', 'प्रति कॉपी')}</span></span></p>)}
+          </section>
+        )}
+        <section className="panel space-y-4 p-4">
+          <h2 className="text-xl">{L('Settings', 'सेटिंग')}</h2>
+          <Segmented label={L('Theme', 'थीम')} value={theme} onChange={setTheme} options={[{ id: 'light', label: L('Light', 'लाइट') }, { id: 'dark', label: L('Dark', 'डार्क') }]} />
+          <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }]} />
+          {!isApp() && /Android/.test(navigator.userAgent) && <a className="btn-main w-full" href="./app/NajamPrint.apk" download>{L('Download the Android app', 'Android ऐप डाउनलोड करें')}</a>}
+          {install && !/Android/.test(navigator.userAgent) && <button type="button" className="btn-main w-full" onClick={() => install.prompt()}>{L('Install app on this phone', 'इस फ़ोन में ऐप लगाएँ')}</button>}
+        </section>
+      </div>
     </div>
   );
 }

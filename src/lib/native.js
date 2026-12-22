@@ -1,0 +1,39 @@
+// The Android apps are a thin shell around this website. The shell adds what a
+// WebView cannot do itself: real printing, saving files and phone notifications.
+const N = () => window.NajamNative;
+export const isApp = () => Boolean(N());
+export const appVersion = () => (N() ? Number(N().version()) : 0);
+
+export function printPage(name = 'Najam Print') {
+  if (N()) N().print(name); else window.print();
+}
+
+export function printImage(src, name) {
+  document.querySelector('.print-image')?.remove();
+  const box = document.createElement('div');
+  box.className = 'print-area print-image';
+  const img = new Image();
+  img.onload = () => setTimeout(() => printPage(name), 60);
+  img.src = src;
+  box.append(img);
+  document.body.append(box);
+  // Kept until the next print: Android reads the page after print() returns.
+  window.addEventListener('afterprint', () => box.remove(), { once: true });
+}
+
+export async function saveBlob(blob, name) {
+  if (N()) {
+    const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(blob); });
+    N().save(b64, name, blob.type.split(';')[0]);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+export const nativeNotify = (title, body) => { if (!N()) return false; N().notify(title, body); return true; };
+export const askNotify = () => { if (!N()) return false; N().askNotify(); return true; };
+export const barStyle = (dark) => { try { window.Capacitor?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); } catch { /* web */ } };

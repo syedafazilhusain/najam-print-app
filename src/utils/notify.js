@@ -1,3 +1,5 @@
+import { askNotify, nativeNotify } from '../lib/native';
+
 // Shared in-app chime, vibration & Web Notification helper.
 // Note: Fires instantly while the app/browser tab is open (for closed-screen FCM push, add Firebase later).
 
@@ -35,6 +37,7 @@ export function triggerVibration() {
 }
 
 export async function requestNotificationPermission() {
+  if (askNotify()) return 'granted';
   try {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     if (Notification.permission === 'granted') return 'granted';
@@ -46,13 +49,14 @@ export async function requestNotificationPermission() {
 }
 
 export function sendDeviceNotification(title, body, tag = 'najam-order') {
+  if (nativeNotify(title, body)) return true;
   try {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     if (Notification.permission !== 'granted') return false;
     new Notification(title, {
       body,
-      icon: './images/shop-logo.png',
-      badge: './images/shop-logo.png',
+      icon: './icons/customer-192.png',
+      badge: './icons/customer-192.png',
       tag,
     });
     return true;

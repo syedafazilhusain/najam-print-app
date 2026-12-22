@@ -1,9 +1,9 @@
-const CACHE_NAME = 'najam-cyber-cafe-v2';
+const CACHE_NAME = 'najam-cyber-cafe-v7';
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/images/shop-logo.png',
+  './',
+  './index.html',
+  './manifest.json',
+  './art/printer.webp',
 ];
 
 self.addEventListener('install', (event) => {
@@ -25,6 +25,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || !request.url.startsWith(self.location.origin)) return;
+  if (/\/app\/|version\.json/.test(request.url)) return; // big downloads and the update check always go to the network
 
   event.respondWith(
     fetch(request)
@@ -35,6 +36,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((res) => res || caches.match('/')))
+      .catch(() => caches.match(request).then((res) => res || caches.match('./')))
   );
 });

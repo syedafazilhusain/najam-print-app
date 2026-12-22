@@ -1,285 +1,228 @@
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
-
-export const supabase = isSupabaseConfigured
-  ? createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: false },
-      realtime: { params: { eventsPerSecond: 10 } },
-    })
-  : null;
-
+const URL_ = import.meta.env.VITE_SUPABASE_URL;
+const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const BUCKET = 'print-files';
 
-function sanitizeFileName(name) {
-  return (name || 'file')
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .replace(/_+/g, '_')
-    .slice(0, 80);
+// Owner and customer keep separate sessions, so opening the customer app on the
+// shop PC never signs the owner out (both live on the same web address).
+const clients = {};
+export function db(role) {
+  if (!clients[role]) {
+    clients[role] = createClient(URL_, KEY, {
+      auth: { storageKey: `najam-${role}-session`, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    });
+  }
+  return clients[role];
 }
 
-/**
- * Upload raw PDF or Image File object to Supabase Storage bucket `print-files`
- */
-export async function uploadOrderFile(orderCode, rawFile) {
-  if (!supabase || !rawFile) return null;
-  const safeName = sanitizeFileName(rawFile.name);
-  const path = `orders/${orderCode}/${Date.now()}-${safeName}`;
+/* ---------- sessions ---------- */
 
-  const { data, error } = await supabase.storage.from(BUCKET).upload(path, rawFile, {
-    cacheControl: '3600',
-    contentType: rawFile.type || 'application/octet-stream',
+export async function hasSession(role) {
+  const { data } = await db(role).auth.getSession();
+  return data?.session || null;
+}
+
+// A customer never sees a login. Their phone gets a private id on the first order.
+export async function ensureCustomer() {
+  const existing = await hasSession('customer');
+  if (existing) return existing.user.id;
+  const { data, error } = await db('customer').auth.signInAnonymously();
+  if (error) throw error;
+  return data.user.id;
+}
+
+export async function isOwner() {
+  const { data, error } = await db('owner').rpc('is_owner');
+  if (error) throw error;
+  return data === true;
+}
+
+export async function ownerLogin(email, password) {
+  const { error } = await db('owner').auth.signInWithPassword({ email: email.trim(), password });
+  if (error) {
+    return /invalid/i.test(error.message) ? 'Email or password is wrong.' : `Could not log in: ${error.message}`;
+  }
+  try {
+    if (await isOwner()) return null;
+  } catch (e) {
+    return `Could not check this account: ${e.message}`;
+  }
+  await ownerLogout();
+  return 'This account is not a shop owner account.';
+}
+
+export const ownerLogout = () => db('owner').auth.signOut({ scope: 'local' });
+export const ownerChangePassword = (password) => db('owner').auth.updateUser({ password });
+
+/* ---------- files ---------- */
+
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+export async function uploadOrderFile(uid, code, file) {
+  const safe = (file.name || 'file').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
+  const ext = safe.split('.').pop().toLowerCase();
+  const path = `orders/${uid}/${code}/${Date.now()}-${safe}`;
+  const { data, error } = await db('customer').storage.from(BUCKET).upload(path, file, {
+    contentType: MIME[ext] || file.type,
     upsert: false,
   });
-
-  if (error) {
-    console.error('Supabase file upload failed:', error.message);
-    return { error: error.message };
-  }
-  return { storagePath: data.path };
+  if (error) throw error;
+  return data.path;
 }
 
-/**
- * Generate a 1-hour signed download URL so Shop Counter can open/download customer PDF/Image
- */
-export async function getSignedDownloadUrl(storagePath, downloadFileName) {
-  if (!supabase || !storagePath) return null;
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(storagePath, 3600, downloadFileName ? { download: downloadFileName } : undefined);
-
-  if (error) {
-    console.error('Signed URL error:', error.message);
-    return null;
-  }
-  return data?.signedUrl || null;
+export async function getSignedDownloadUrl(role, storagePath, downloadName) {
+  const { data, error } = await db(role)
+    .storage.from(BUCKET)
+    .createSignedUrl(storagePath, 3600, downloadName ? { download: downloadName } : undefined);
+  return error ? null : data?.signedUrl || null;
 }
 
-/**
- * Convert DB row (snake_case) to UI order object (camelCase)
- */
+// Removes the documents of finished orders. The order and its amount stay for the accounts.
+export async function removeOrderFiles(order) {
+  const paths = order.items.map((i) => i.storagePath).filter(Boolean);
+  if (!paths.length) return true;
+  const { error } = await db('owner').storage.from(BUCKET).remove(paths);
+  if (error) return false;
+  const items = order.items.map(({ storagePath, ...rest }) => ({ ...rest, fileDeleted: true }));
+  // Notes go too: they can hold a PDF password.
+  const res = await db('owner').from('print_orders').update({ items, notes: '' }).eq('id', order.id);
+  return !res.error;
+}
+
+/* ---------- orders ---------- */
+
 export function mapRowToOrder(row) {
-  if (!row) return null;
-  const created = row.created_at ? new Date(row.created_at) : new Date();
   return {
     id: row.id,
     code: row.code,
-    customerName: row.customer_name || 'Walk-in Customer',
+    customerName: row.customer_name || 'Customer',
     customerPhone: row.customer_phone || '',
     notes: row.notes || '',
-    paymentMode: row.payment_mode || 'COD',
     status: row.status || 'pending',
     totalAmount: Number(row.total_amount) || 0,
     totalSavings: Number(row.total_savings) || 0,
-    totalImpressions: Number(row.total_impressions) || 0,
     totalSheets: Number(row.total_sheets) || 0,
-    sentToPhone: row.sent_to_phone || '',
     items: Array.isArray(row.items) ? row.items : [],
     createdAt: row.created_at,
-    updatedAt: row.updated_at || row.created_at,
-    dateLabel: created.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
-    synced: true,
+    deliveredAt: row.delivered_at || (row.status === 'delivered' ? row.updated_at : null),
   };
 }
 
-/**
- * Save a new customer order to Supabase Postgres (`public.print_orders`)
- */
-export async function createCloudOrder(order) {
-  if (!supabase) return { data: null, error: 'Supabase not configured' };
-
-  const payload = {
-    code: order.code,
-    customer_name: order.customerName || 'Walk-in Customer',
-    customer_phone: order.customerPhone || '',
-    notes: order.notes || '',
-    payment_mode: order.paymentMode || 'COD',
-    status: 'pending',
-    total_amount: Number(order.totalAmount) || 0,
-    total_savings: Number(order.totalSavings) || 0,
-    total_impressions: Number(order.totalImpressions) || 0,
-    total_sheets: Number(order.totalSheets) || 0,
-    sent_to_phone: order.sentToPhone || '',
-    items: order.items.map(({ previewUrl, rawFile, ...rest }) => rest),
-  };
-
-  const { data, error } = await supabase
+export async function createOrder(uid, order) {
+  const { data, error } = await db('customer')
     .from('print_orders')
-    .insert(payload)
+    .insert({
+      user_id: uid,
+      code: order.code,
+      customer_name: order.customerName,
+      customer_phone: order.customerPhone,
+      notes: order.notes,
+      payment_mode: 'COD',
+      status: 'pending',
+      total_amount: order.totalAmount,
+      total_savings: order.totalSavings,
+      total_impressions: order.totalImpressions,
+      total_sheets: order.totalSheets,
+      sent_to_phone: '',
+      items: order.items,
+    })
     .select()
     .single();
-
-  if (error) {
-    console.error('Supabase insert order failed:', error.message);
-    return { data: null, error: error.message };
-  }
-  return { data: mapRowToOrder(data), error: null };
+  if (error) throw error;
+  return mapRowToOrder(data);
 }
 
-/**
- * Fetch latest 100 orders for Shop Counter
- */
-export async function fetchCloudOrders() {
-  if (!supabase) return { data: [], error: 'Supabase not configured' };
-
-  const { data, error } = await supabase
-    .from('print_orders')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(100);
-
-  if (error) {
-    console.error('Supabase fetch orders failed:', error.message);
-    return { data: [], error: error.message };
+// The database decides which rows come back: a customer gets only their own.
+export async function fetchOrders(role) {
+  const PAGE = 1000;
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db(role)
+      .from('print_orders')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < PAGE) return all.map(mapRowToOrder);
   }
-  return { data: (data || []).map(mapRowToOrder), error: null };
 }
 
-/**
- * Update order status (`pending` | `printed` | `delivered` | `cancelled`)
- */
-export async function updateCloudOrderStatus(code, status) {
-  if (!supabase) return { error: 'Supabase not configured' };
-
-  const { error } = await supabase
-    .from('print_orders')
-    .update({ status })
-    .eq('code', code);
-
-  if (error) {
-    console.error('Supabase update status failed:', error.message);
-    return { error: error.message };
-  }
-  return { error: null };
+export async function updateOrderStatus(id, status) {
+  const { data, error } = await db('owner').from('print_orders').update({ status }).eq('id', id).select().maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('not allowed');
+  return mapRowToOrder(data);
 }
 
-/**
- * Delete order and any uploaded files from Supabase Storage
- */
-export async function deleteCloudOrder(code, items = []) {
-  if (!supabase) return { error: 'Supabase not configured' };
-
-  const paths = items.map((it) => it?.storagePath).filter(Boolean);
-  if (paths.length > 0) {
-    await supabase.storage.from(BUCKET).remove(paths).catch(() => {});
-  }
-
-  const { error } = await supabase.from('print_orders').delete().eq('code', code);
-  if (error) {
-    console.error('Supabase delete failed:', error.message);
-    return { error: error.message };
-  }
-  return { error: null };
-}
-
-/**
- * Subscribe to real-time INSERT / UPDATE / DELETE changes on `public.print_orders`
- */
-export function subscribeToCloudOrders(onEvent) {
-  if (!supabase) return () => {};
-
-  const channel = supabase
-    .channel('print-orders-live')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'print_orders' },
-      (payload) => {
-        onEvent(payload);
-      }
-    )
-    .subscribe();
-
+export function subscribeOrders(role, onRow, onState) {
+  const client = db(role);
+  let channel;
+  let stopped = false;
+  client.realtime.setAuth().then(() => {
+    if (stopped) return;
+    channel = client
+      .channel(`orders-${role}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'print_orders' }, (p) => {
+        if (p.new?.id) onRow(mapRowToOrder(p.new), p.eventType);
+      })
+      .subscribe((s) => onState?.(s === 'SUBSCRIBED'));
+  });
   return () => {
-    supabase.removeChannel(channel);
+    stopped = true;
+    if (channel) client.removeChannel(channel);
   };
 }
 
-/**
- * Fetch live remote shop settings (rates, services, add-ons, announcements, open/closed override, PIN)
- */
-export async function fetchShopSettings() {
-  if (!supabase) return { data: null, error: 'Supabase not configured' };
-
-  const { data, error } = await supabase
-    .from('shop_settings')
-    .select('*')
-    .eq('id', 'main')
-    .maybeSingle();
-
-  if (error) {
-    console.error('Supabase fetch shop_settings failed:', error.message);
-    return { data: null, error: error.message };
-  }
-  return { data: data ? mapRowToSettings(data) : null, error: null };
-}
+/* ---------- shop settings ---------- */
 
 export function mapRowToSettings(row) {
   return {
-    id: row.id || 'main',
     forceStatus: row.force_status || 'auto',
     announcement: row.announcement || '',
-    promoBadge: row.promo_badge || '50+ A4 B&W = ₹1.5 / PAGE',
     bulkThreshold: Number(row.bulk_threshold) || 50,
     bulkRate: Number(row.bulk_rate ?? 1.5),
-    ownerPin: row.owner_pin || '1234',
     paperSizes: Array.isArray(row.paper_sizes) ? row.paper_sizes : [],
     addOns: Array.isArray(row.add_ons) ? row.add_ons : [],
-    updatedAt: row.updated_at,
   };
 }
 
-export async function saveShopSettings(settings) {
-  if (!supabase) return { data: null, error: 'Supabase not configured' };
+export async function fetchSettings(role) {
+  const { data, error } = await db(role).from('shop_settings').select('*').eq('id', 'main').maybeSingle();
+  if (error) throw error;
+  return data ? mapRowToSettings(data) : null;
+}
 
-  const payload = {
-    id: 'main',
-    force_status: settings.forceStatus || 'auto',
-    announcement: (settings.announcement || '').trim(),
-    promo_badge: (settings.promoBadge || '').trim(),
-    bulk_threshold: Math.max(1, parseInt(settings.bulkThreshold, 10) || 50),
-    bulk_rate: Math.max(0, Number(settings.bulkRate ?? 1.5)),
-    owner_pin: (settings.ownerPin || '1234').trim() || '1234',
-    paper_sizes: Array.isArray(settings.paperSizes) ? settings.paperSizes : [],
-    add_ons: Array.isArray(settings.addOns) ? settings.addOns : [],
-  };
-
-  const { data, error } = await supabase
+export async function saveSettings(s) {
+  const { data, error } = await db('owner')
     .from('shop_settings')
-    .upsert(payload, { onConflict: 'id' })
+    .upsert(
+      {
+        id: 'main',
+        force_status: s.forceStatus,
+        announcement: s.announcement.trim(),
+        bulk_threshold: Math.max(1, parseInt(s.bulkThreshold, 10) || 50),
+        bulk_rate: Math.max(0, Number(s.bulkRate) || 0),
+        paper_sizes: s.paperSizes,
+        add_ons: s.addOns,
+      },
+      { onConflict: 'id' }
+    )
     .select()
     .single();
-
-  if (error) {
-    console.error('Supabase save shop_settings failed:', error.message);
-    return { data: null, error: error.message };
-  }
-  return { data: mapRowToSettings(data), error: null };
+  if (error) throw error;
+  return mapRowToSettings(data);
 }
 
-export function subscribeToShopSettings(onChange) {
-  if (!supabase) return () => {};
-
-  const channel = supabase
-    .channel('shop-settings-live')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'shop_settings', filter: 'id=eq.main' },
-      (payload) => {
-        if (payload.new) onChange(mapRowToSettings(payload.new));
-      }
-    )
+export function subscribeSettings(role, onChange) {
+  const client = db(role);
+  const channel = client
+    .channel(`settings-${role}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_settings' }, (p) => {
+      if (p.new?.id === 'main') onChange(mapRowToSettings(p.new));
+    })
     .subscribe();
-
-  return () => {
-    supabase.removeChannel(channel);
-  };
+  return () => client.removeChannel(channel);
 }

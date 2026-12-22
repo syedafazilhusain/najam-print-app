@@ -39,14 +39,6 @@ export const SHOP = {
     displaySite: 'Open All Days: 10:30 AM – 11:30 PM',
     note: 'Open 7 days a week (Justdial extended timing up to 12:30 AM)',
   },
-  ratings: {
-    google: '5.0',
-    googleLabel: 'Google Review',
-    justdial: '5.0',
-    justdialLabel: 'Justdial Rating',
-    magicpin: '5.0',
-    magicpinCount: '15 Online Ratings',
-  },
   plusCode: 'WPVR+89 Amravati, Maharashtra',
   coordinates: '20.9432558, 77.740937',
   instagramHandle: '@najamcybercafe',
@@ -55,14 +47,6 @@ export const SHOP = {
     'https://magicpin.in/Amravati/Fawwar-Colony-Amravati/Bookstore/Najam-Cyber-Cafe-and-Xerox/store/3b60448',
   ownerDescription:
     'Your one-stop destination in Amravati for digital printing, crisp Xerox, glossy lamination, studio passport photography, online forms, and verified CSC citizen services — backed by attentive service and dependable turnaround.',
-  featuredReview: {
-    author: 'Muzammil Ahmed Khan',
-    source: 'Google Review',
-    rating: 5,
-    quote: 'Great experience',
-    ownerReply:
-      'Thank you for choosing Najam Cyber Cafe! We strive to deliver exceptional service and quality prints every single time.',
-  },
   disclaimers: {
     rates: '* Bulk work rates negotiable. Rates subject to change.',
     csc: 'All services available as per government rules.',
@@ -163,18 +147,6 @@ export const FINISHING_RATES = [
     priceLabel: 'Available',
     unit: '',
   },
-];
-
-export const CALCULATOR_ITEMS = [
-  { id: 'xerox-bw', name: 'Xerox (B&W Walk-in)', price: 1, unit: 'page', group: 'Print & Copy' },
-  { id: 'pdf-bw', name: 'B&W Print (A4 · 50+ = ₹1.5)', price: 2, bulkPrice50: 1.5, unit: 'page', group: 'Print & Copy' },
-  { id: 'pdf-color-text', name: 'Color Print (Text)', price: 5, unit: 'page', group: 'Print & Copy' },
-  { id: 'pdf-color-photo', name: 'Color Print (Photo)', price: 10, unit: 'page', group: 'Print & Copy' },
-  { id: 'a3-bw', name: 'A3 Print (B&W Only)', price: 5, unit: 'page', group: 'Print & Copy' },
-  { id: 'scan', name: 'Document Scanning', price: 10, unit: 'page', group: 'Print & Copy' },
-  { id: 'lam-a4', name: 'Lamination (A4)', price: 15, unit: 'sheet', group: 'Lamination & Photos' },
-  { id: 'lam-id', name: 'ID Card Lamination', price: 50, unit: 'card', group: 'Lamination & Photos' },
-  { id: 'passport-photo', name: 'Passport Photo (4×6 · 8 copies)', price: 50, unit: 'set', group: 'Lamination & Photos' },
 ];
 
 export const CSC_CATEGORIES = [
@@ -311,29 +283,6 @@ export const CSC_SERVICES = [
       'Registered mobile number / DTH subscriber ID',
       'Vehicle number (for FASTag recharge)',
     ],
-  },
-];
-
-export const HIGHLIGHTS = [
-  {
-    title: '₹1 B&W Xerox',
-    subtitle: 'Transparent Amravati pricing',
-    detail: 'No hidden charges. Bulk student notes, office packs & event handouts negotiated fairly.',
-  },
-  {
-    title: 'WhatsApp-to-Print',
-    subtitle: 'Zero USB or email hassle',
-    detail: 'Send your PDF, photo, or Word doc right from your phone and walk in to collect it warm off the press.',
-  },
-  {
-    title: 'Verified CSC Support',
-    subtitle: 'All 8 essential govt. desks',
-    detail: 'Careful form checking, proper photo/signature compression, and official acknowledgement receipts.',
-  },
-  {
-    title: 'Open 7 Days · Late',
-    subtitle: 'Till 11:30 PM every night',
-    detail: 'Conveniently situated at Syed Mansion, Gali No. 04, Jameel Colony for urgent exam & office work.',
   },
 ];
 
