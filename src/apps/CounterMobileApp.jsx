@@ -420,14 +420,17 @@ export default function CounterMobileApp() {
           </span>
         )}
 
-        <button
-          type="button"
-          onClick={() => handleDelete(ord.code)}
-          aria-label={`Delete ${ord.code}`}
-          className="h-11 w-11 shrink-0 rounded-xl border border-white/10 bg-navy-950/80 flex items-center justify-center text-ivory-200/50 hover:text-rose-300"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+        {ord.status !== 'delivered' && (
+          <button
+            type="button"
+            onClick={() => handleDelete(ord.code)}
+            aria-label={`Delete ${ord.code}`}
+            title="Delete uncompleted order"
+            className="h-11 w-11 shrink-0 rounded-xl border border-white/10 bg-navy-950/80 flex items-center justify-center text-ivory-200/50 hover:text-rose-300"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
   );

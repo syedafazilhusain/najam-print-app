@@ -216,6 +216,19 @@ export function saveMyOrderCode(code) {
   }
 }
 
+/**
+ * Removes an order code ONLY from the customer's own device history.
+ * Never deletes from Supabase or the shop owner's sales records!
+ */
+export function removeMyOrderCode(code) {
+  try {
+    const prev = loadMyOrderCodes();
+    localStorage.setItem(MY_CODES_KEY, JSON.stringify(prev.filter((c) => c !== code)));
+  } catch {
+    // ignore
+  }
+}
+
 export function buildOrderWhatsAppMessage(order) {
   const lines = (order.items || [])
     .map((item, idx) => {
