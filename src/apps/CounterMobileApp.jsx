@@ -34,6 +34,7 @@ import {
 import {
   SHOP_COUNTER_PIN,
   formatINR,
+  getCodeExpiryStatus,
   loadSavedOrders,
   parseWhatsAppOrderText,
   saveOrders,
@@ -180,7 +181,10 @@ export default function CounterMobileApp() {
   };
 
   const handleStatusChange = async (code, status) => {
-    setOrders((prev) => prev.map((o) => (o.code === code ? { ...o, status } : o)));
+    const nowIso = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((o) => (o.code === code ? { ...o, status, updatedAt: nowIso } : o))
+    );
     if (isSupabaseConfigured) await updateCloudOrderStatus(code, status);
   };
 
@@ -460,11 +464,21 @@ export default function CounterMobileApp() {
           </button>
         )}
 
-        {ord.status === 'delivered' && (
-          <span className="flex-1 h-10 rounded-xl bg-brandgreen-500/15 border border-brandgreen-400/30 font-mono text-xs font-bold text-brandgreen-300 flex items-center justify-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4" /> Paid &amp; Delivered
-          </span>
-        )}
+        {ord.status === 'delivered' && (() => {
+          const exp = getCodeExpiryStatus(ord);
+          return (
+            <span
+              className={`flex-1 h-10 rounded-xl border font-mono text-[11px] font-bold flex items-center justify-center gap-1.5 px-2 text-center ${
+                exp.expired
+                  ? 'bg-rose-500/15 border-rose-400/40 text-rose-700'
+                  : 'bg-brandgreen-500/15 border-brandgreen-400/35 text-brandgreen-300'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {exp.expired ? 'Code Expired (24h Done)' : `Paid · ${exp.short}`}
+            </span>
+          );
+        })()}
 
         {ord.status !== 'delivered' && (
           <button
@@ -689,7 +703,27 @@ export default function CounterMobileApp() {
                       className="w-full rounded-xl border border-white/10 bg-navy-950/80 pl-10 pr-3 py-3 font-mono text-sm font-bold tracking-wider text-ivory-50 focus:border-gold-400 focus:outline-none"
                     />
                   </div>
-                  {exactMatch && renderOrderCard(exactMatch)}
+                  {exactMatch && (() => {
+                    const exp = getCodeExpiryStatus(exactMatch);
+                    return (
+                      <div className="space-y-2.5">
+                        {exp.used && (
+                          <div
+                            className={`rounded-xl border px-3 py-2 text-xs font-bold ${
+                              exp.expired
+                                ? 'border-rose-400/50 bg-rose-50 text-rose-700'
+                                : 'border-amber-400/50 bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {exp.expired
+                              ? '⛔ REJECT: This code already completed & EXPIRED (24h passed). Do NOT give print again!'
+                              : `⚠️ ALREADY HANDED OVER: Do NOT give print again! (${exp.label})`}
+                          </div>
+                        )}
+                        {renderOrderCard(exactMatch)}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Quick Paste Importer */}

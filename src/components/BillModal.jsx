@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle2, MessageCircle, Printer, X } from 'lucide-react';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
-import { buildOrderWhatsAppMessage, formatINR } from '../utils/pdfUtils';
+import { buildOrderWhatsAppMessage, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
 
 export default function BillModal({ order, onClose }) {
   if (!order) return null;
@@ -83,7 +83,9 @@ export default function BillModal({ order, onClose }) {
             <div className="text-right">
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
-                  isPaid
+                  getCodeExpiryStatus(order).expired
+                    ? 'bg-rose-100 text-rose-700 border border-rose-300'
+                    : isPaid
                     ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
                     : order.status === 'printed'
                     ? 'bg-teal-100 text-teal-800 border border-teal-300'
@@ -91,7 +93,13 @@ export default function BillModal({ order, onClose }) {
                 }`}
               >
                 {isPaid && <CheckCircle2 className="w-3 h-3" />}
-                {isPaid ? 'PAID' : order.status === 'printed' ? 'READY' : 'PENDING'}
+                {getCodeExpiryStatus(order).expired
+                  ? 'EXPIRED'
+                  : isPaid
+                  ? 'PAID · USED'
+                  : order.status === 'printed'
+                  ? 'READY'
+                  : 'PENDING'}
               </span>
               <p className="text-[10px] font-mono text-slate-500 mt-1">{order.dateLabel}</p>
             </div>

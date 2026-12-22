@@ -79,6 +79,7 @@ export function mapRowToOrder(row) {
     sentToPhone: row.sent_to_phone || '',
     items: Array.isArray(row.items) ? row.items : [],
     createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
     dateLabel: created.toLocaleString('en-IN', {
       day: '2-digit',
       month: 'short',

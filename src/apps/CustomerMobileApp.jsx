@@ -55,6 +55,7 @@ import {
   formatBytes,
   formatINR,
   generatePickupCode,
+  getCodeExpiryStatus,
   loadMyOrderCodes,
   loadSavedOrders,
   readFileAsDataUrl,
@@ -1093,9 +1094,17 @@ export default function CustomerMobileApp() {
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-white/15">
                         <div>
                           <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-brandgreen-300">
-                            Pickup Code
+                            {ord.status === 'delivered'
+                              ? getCodeExpiryStatus(ord).label
+                              : 'Pickup Code'}
                           </p>
-                          <div className="font-mono text-2xl font-extrabold text-gold-gradient tracking-wider">
+                          <div
+                            className={`font-mono text-2xl font-extrabold tracking-wider ${
+                              getCodeExpiryStatus(ord).expired
+                                ? 'line-through text-slate-400'
+                                : 'text-gold-gradient'
+                            }`}
+                          >
                             {ord.code}
                           </div>
                         </div>

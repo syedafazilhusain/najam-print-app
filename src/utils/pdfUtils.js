@@ -217,6 +217,37 @@ export function saveMyOrderCode(code) {
 }
 
 /**
+ * Checks 24-hour pickup code expiry after an order is marked delivered/handed over.
+ * Prevents any customer from reusing the same pickup code twice!
+ */
+export function getCodeExpiryStatus(order) {
+  if (!order || order.status !== 'delivered') {
+    return { used: false, expired: false, label: null };
+  }
+  const deliveredAt = new Date(order.updatedAt || order.createdAt || Date.now()).getTime();
+  const expireAt = deliveredAt + 24 * 60 * 60 * 1000;
+  const remainingMs = expireAt - Date.now();
+
+  if (remainingMs <= 0) {
+    return {
+      used: true,
+      expired: true,
+      label: 'CODE EXPIRED (24h after pickup)',
+      short: 'EXPIRED',
+    };
+  }
+
+  const hrs = Math.floor(remainingMs / (60 * 60 * 1000));
+  const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
+  return {
+    used: true,
+    expired: false,
+    label: `USED · Expires in ${hrs}h ${mins}m`,
+    short: `USED · ${hrs}h ${mins}m left`,
+  };
+}
+
+/**
  * Removes an order code ONLY from the customer's own device history.
  * Never deletes from Supabase or the shop owner's sales records!
  */
