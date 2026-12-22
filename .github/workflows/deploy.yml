@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: test -f public/places.json || node tools/places.mjs
+        continue-on-error: true
       - run: npm run build
       - uses: peaceiris/actions-gh-pages@v4
         with:
