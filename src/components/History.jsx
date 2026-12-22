@@ -7,7 +7,7 @@ import { getSignedDownloadUrl } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, uid, orders, onBill, toPrint, Progress }) {
+export default function History({ L, uid, waiting, orders, onBill, toPrint, Progress }) {
   const now = orders.filter((o) => ['pending', 'accepted', 'printed'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
@@ -16,6 +16,12 @@ export default function History({ L, uid, orders, onBill, toPrint, Progress }) {
   return (
     <div className="space-y-3 px-4 py-1">
       <h1 className="px-1 text-[26px]">{L('Your orders', 'आपके ऑर्डर')}</h1>
+      {waiting && (
+        <div className="flex items-center gap-3 rounded-[26px] bg-c4 p-4 text-letter">
+          <p className="flex-1 text-[15px] font-medium">{L('Your old orders return once the shop confirms your number.', 'दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।')}</p>
+          <a className="btn min-h-[46px] shrink-0 bg-letter px-4 text-white" href={`tel:${SHOP.phones[0].tel}`}><Phone size={17} />{L('Call shop', 'कॉल करें')}</a>
+        </div>
+      )}
       <div className="num grid grid-cols-2 gap-3 text-letter">
         <div className="rounded-[26px] bg-c2 p-4"><p className="text-[14px] font-medium">{L('Orders collected', 'ले लिए ऑर्डर')}</p><p className="mt-3 text-[28px] font-semibold leading-none">{paid.length}</p></div>
         <div className="rounded-[26px] bg-c5 p-4"><p className="text-[14px] font-medium">{L('Total paid', 'कुल दिए')}</p><p className="mt-3 text-[28px] font-semibold leading-none">₹{formatINR(paid.reduce((s, o) => s + o.totalAmount, 0))}</p></div>

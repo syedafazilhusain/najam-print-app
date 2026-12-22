@@ -101,17 +101,21 @@ export const ownerChangePassword = (password) => db('owner').auth.updateUser({ p
 
 /* ---------- customer details ---------- */
 
-// 'new': first time, the PIN is saved. 'ok': right PIN, the number's old orders are back.
-// Otherwise 'wrong', 'locked', 'ask_shop' or 'weak', and nothing was saved.
-export async function customerLogin({ name, phone, pin }) {
+// 'asked': this number has orders from another phone, and the shop now decides if this phone may see them.
+export async function customerLogin({ name, phone }) {
   await ensureCustomer();
-  const { data, error } = await db('customer').rpc('customer_login', { p_name: name, p_phone: phone, p_pin: pin });
+  const { data, error } = await db('customer').rpc('customer_login', { p_name: name, p_phone: phone });
   if (error) throw error;
   return data;
 }
 
-export async function resetCustomerPin(phone) {
-  const { error } = await db('owner').rpc('reset_customer_pin', { p_phone: phone });
+export async function fetchRestoreAsks() {
+  const { data, error } = await db('owner').from('customers').select('user_id,name,phone,asked_at').not('asked_at', 'is', null).order('asked_at');
+  if (error) throw error;
+  return data.map((c) => ({ userId: c.user_id, name: c.name, phone: c.phone, askedAt: c.asked_at }));
+}
+export async function answerRestore(userId, allow) {
+  const { error } = await db('owner').rpc('answer_restore', { p_user: userId, p_allow: allow });
   if (error) throw error;
 }
 
@@ -124,6 +128,12 @@ export async function fetchCustomers() {
     all.push(...data.map((c) => ({ userId: c.user_id, name: c.name, phone: c.phone, createdAt: c.created_at })));
     if (data.length < PAGE) return all;
   }
+}
+
+export function subscribeAsks(onChange) {
+  const client = db('owner');
+  const channel = client.channel('customers-owner').on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, onChange).subscribe();
+  return () => client.removeChannel(channel);
 }
 
 /* ---------- files ---------- */

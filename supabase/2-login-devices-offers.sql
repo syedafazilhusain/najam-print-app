@@ -86,59 +86,45 @@ begin
   return now_is;
 end $$;
 
--- ---------- customer login: mobile number + a 4-digit PIN they choose ----------
--- joined: this phone's orders belong to the number's history. linked: this phone may see that history.
+-- ---------- customer login: name and mobile number, no PIN ----------
+-- Anyone can type any number, so a number alone never opens old orders. When the number has orders
+-- from another phone, the shop sees a request and allows it (or not) after a call.
+-- joined: this phone's orders belong to the number's history. linked: the shop let this phone see that history.
 alter table public.customers add column if not exists joined boolean not null default false;
 alter table public.customers add column if not exists linked boolean not null default false;
+alter table public.customers add column if not exists asked_at timestamptz;
 create index if not exists customers_phone_idx on public.customers (phone);
-create table if not exists public.customer_pins (
-  phone text primary key,
-  salt text not null,
-  pin_hash text not null,
-  fails integer not null default 0,
-  locked_until timestamptz
-);
-alter table public.customer_pins enable row level security;
-revoke all on public.customer_pins from anon, authenticated; -- no policy: only the functions below use it
+drop function if exists public.customer_login(text, text, text);
+drop function if exists public.reset_customer_pin(text);
 
-create or replace function public.customer_login(p_name text, p_phone text, p_pin text) returns text
+create or replace function public.customer_login(p_name text, p_phone text) returns text
 language plpgsql security definer set search_path = ''
 as $$
-declare uid uuid := auth.uid(); r public.customer_pins; s text; result text := 'ok';
+declare uid uuid := auth.uid(); same boolean; older boolean;
 begin
   if uid is null then raise exception 'Not logged in'; end if;
-  if p_phone !~ '^[6-9][0-9]{9}$' or p_pin !~ '^[0-9]{4}$' or char_length(btrim(p_name)) not between 1 and 60 then raise exception 'Bad details'; end if;
-  perform pg_advisory_xact_lock(hashtext(p_phone));
-  select * into r from public.customer_pins where phone = p_phone;
-  if not found then
-    if p_pin ~ '^(.)\1{3}$' or p_pin in ('1234', '4321') then return 'weak'; end if;
-    s := gen_random_uuid()::text;
-    insert into public.customer_pins (phone, salt, pin_hash) values (p_phone, s, encode(sha256(convert_to(s || p_pin, 'UTF8')), 'hex'));
-    result := 'new';
-  else
-    if r.fails >= 15 then return 'ask_shop'; end if;
-    if r.locked_until > now() then return 'locked'; end if;
-    if r.pin_hash <> encode(sha256(convert_to(r.salt || p_pin, 'UTF8')), 'hex') then
-      update public.customer_pins set fails = fails + 1,
-        locked_until = case when (fails + 1) % 5 = 0 then now() + case when fails + 1 >= 10 then interval '1 day' else interval '15 minutes' end end
-        where phone = p_phone;
-      return 'wrong';
-    end if;
-    update public.customer_pins set fails = 0, locked_until = null where phone = p_phone;
-  end if;
-  insert into public.customers (user_id, name, phone, joined, linked) values (uid, btrim(p_name), p_phone, true, true)
-    on conflict (user_id) do update set name = excluded.name, phone = excluded.phone, joined = true, linked = true, updated_at = now();
-  return result;
+  if p_phone !~ '^[6-9][0-9]{9}$' or char_length(btrim(p_name)) not between 1 and 60 then raise exception 'Bad details'; end if;
+  same := exists (select 1 from public.customers where user_id = uid and phone = p_phone and linked);
+  older := not same and exists (select 1 from public.customers c join public.print_orders o on o.user_id = c.user_id
+                                where c.phone = p_phone and c.user_id <> uid);
+  insert into public.customers (user_id, name, phone, joined, linked, asked_at)
+    values (uid, btrim(p_name), p_phone, true, false, case when older then now() end)
+    on conflict (user_id) do update set name = excluded.name, phone = excluded.phone, joined = true, linked = same,
+      asked_at = excluded.asked_at, updated_at = now();
+  return case when older then 'asked' else 'ok' end;
 end $$;
 
--- Forgotten PIN: the shop clears it, every phone on that number has to log in again, the orders stay.
-create or replace function public.reset_customer_pin(p_phone text) returns void
+-- Only the newest phone the shop allowed sees the whole history; the others keep their own orders.
+create or replace function public.answer_restore(p_user uuid, p_allow boolean) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   if not public.is_owner() then raise exception 'Not allowed'; end if;
-  delete from public.customer_pins where phone = p_phone;
-  update public.customers set linked = false where phone = p_phone;
+  if p_allow then
+    update public.customers set linked = (user_id = p_user)
+      where phone = (select phone from public.customers where user_id = p_user and asked_at is not null);
+  end if;
+  update public.customers set asked_at = null where user_id = p_user;
 end $$;
 
 create or replace function public.my_history() returns setof uuid
@@ -180,8 +166,8 @@ do $$ begin
   end if;
 end $$;
 
-revoke all on function public.owner_checkin(text, text, text), public.remove_owner_device(uuid), public.customer_login(text, text, text),
-  public.reset_customer_pin(text), public.my_history() from public, anon;
-grant execute on function public.owner_checkin(text, text, text), public.remove_owner_device(uuid), public.customer_login(text, text, text),
-  public.reset_customer_pin(text), public.my_history() to authenticated;
+revoke all on function public.owner_checkin(text, text, text), public.remove_owner_device(uuid), public.customer_login(text, text),
+  public.answer_restore(uuid, boolean), public.my_history() from public, anon;
+grant execute on function public.owner_checkin(text, text, text), public.remove_owner_device(uuid), public.customer_login(text, text),
+  public.answer_restore(uuid, boolean), public.my_history() to authenticated;
 commit;

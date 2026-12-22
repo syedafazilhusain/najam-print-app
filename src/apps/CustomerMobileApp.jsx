@@ -37,7 +37,7 @@ export default function CustomerMobileApp() {
   const [settings, setSettings] = useState(() => mergeSettings(null));
   const [orders, setOrders] = useState(loadSavedOrders);
   const [me, setMe] = useState(loadMe);
-  const [login, setLogin] = useState(() => { const m = loadMe(); return !m ? 'welcome' : m.pin ? null : 'pin'; }); // welcome | pin | order | edit
+  const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
   const [signedIn, setSignedIn] = useState(false);
@@ -198,7 +198,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
+        {tab === 'orders' && <History L={L} uid={uid} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
       </main>
@@ -223,9 +223,10 @@ export default function CustomerMobileApp() {
 
       {login && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
-          onSaved={(m, result) => {
+          onSaved={(m) => {
             setMe(m); setSignedIn(true); requestNotificationPermission();
-            fetchOrders('customer').then((l) => { setOrders(l); if (result === 'ok' && l.length > orders.length) say(L('Welcome back. Your old orders are here.', 'फिर स्वागत है। आपके पुराने ऑर्डर आ गए।')); }).catch(() => {});
+            fetchOrders('customer').then(setOrders).catch(() => {});
+            if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
       {checkout && me && <Checkout L={L} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} open={open} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}

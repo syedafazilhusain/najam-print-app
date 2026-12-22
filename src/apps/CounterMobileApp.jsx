@@ -15,7 +15,7 @@ import { useTheme } from '../lib/prefs';
 import { bioReady, isApp } from '../lib/native';
 import { alertState, canWatch, clearAlert, fixAlerts, startAlerts, stopAlerts, testAlert } from '../lib/alerts';
 import { mergeSettings, shopIsOpen } from '../lib/shop';
-import { fetchOrders, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeOrders, subscribeSettings, updateOrderStatus } from '../lib/supabase';
+import { fetchOrders, fetchRestoreAsks, fetchSettings, getSignedDownloadUrl, hasSession, isOwner, ownerLogin, ownerLogout, removeOrderFiles, subscribeAsks, subscribeOrders, subscribeSettings, updateOrderStatus } from '../lib/supabase';
 import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
@@ -99,6 +99,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [, tick] = useState(0);
   const seen = useRef(null); // order ids already announced; null until the first load
   const [later, setLater] = useState([]); // orders put off with "Decide later"
+  const [asks, setAsks] = useState([]); // customers who want their old orders on a new phone
   const [bio, setBio] = useState(lockHasBio);
   const [alerts, setAlerts] = useState(() => alertState());
 
@@ -107,6 +108,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
 
   const load = async () => {
     setLoading(true);
+    fetchRestoreAsks().then(setAsks).catch(() => {});
     try {
       const list = await fetchOrders('owner');
       const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
@@ -138,8 +140,9 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     const wake = () => { if (document.visibilityState === 'visible') { isOwner().then((ok) => { if (!ok) onLogout(); }).catch(() => {}); load(); setAlerts(alertState()); } };
     document.addEventListener('visibilitychange', wake);
     startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`));
+    const offAsks = subscribeAsks(() => fetchRestoreAsks().then(setAsks).catch(() => {}));
     const timer = setInterval(() => tick((n) => n + 1), 30000);
-    return () => { off(); offSettings(); document.removeEventListener('visibilitychange', wake); clearInterval(timer); };
+    return () => { off(); offAsks(); offSettings(); document.removeEventListener('visibilitychange', wake); clearInterval(timer); };
   }, []);
 
   // If the live link drops, look for new orders every 30 seconds instead.
@@ -190,7 +193,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
         <TopBar counter over={shopIsOpen(settings) ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
-          <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}</button>)}</nav>
+          <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}{id === 'customers' && asks.length > 0 && <span className="num rounded-full bg-c1 px-2 text-[13px] font-semibold text-letter">{asks.length}</span>}</button>)}</nav>
           <button type="button" className={roundBtn} onClick={() => setSound(!sound)} aria-label={sound ? 'Turn order sound off' : 'Turn order sound on'}>{sound ? <Bell size={20} /> : <BellOff size={20} />}</button>
           <button type="button" className={roundBtn} onClick={load} aria-label="Refresh orders"><RefreshCw size={20} className={loading ? 'animate-spin' : ''} /></button>
         </TopBar>
@@ -235,7 +238,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
             </div>
           </>
         ))}
-        {tab === 'customers' && <Customers orders={orders} onBill={setBill} />}
+        {tab === 'customers' && <Customers orders={orders} onBill={setBill} asks={asks} onAnswered={(id) => setAsks((l) => l.filter((a) => a.userId !== id))} />}
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
@@ -263,7 +266,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         </div>
       )}
       <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg bg-gradient-to-t from-page from-55% to-transparent pt-3 lg:hidden">
-        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : 0])} />
+        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
       </div>
       {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
