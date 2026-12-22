@@ -8,7 +8,7 @@ import DeliveryBox from './DeliveryBox';
 import { VoicePlayer } from './Voice';
 
 /* Full-screen question for each new order. It rings until someone answers, for up to a minute. */
-export default function Incoming({ order: o, count, sound, decide, later, pickup, note }) {
+export default function Incoming({ order: o, count, should, sound, decide, later, pickup, note }) {
   const box = useRef(null);
   useEffect(() => { box.current?.focus(); }, [o.id]);
   useEffect(() => {
@@ -33,6 +33,7 @@ export default function Incoming({ order: o, count, sound, decide, later, pickup
             <div className="min-w-0"><p className="break-words text-[21px] font-semibold leading-tight" dir="auto">{o.customerName}</p><p className="num mt-1 text-[15px]">{o.code}</p></div>
             <p className="num shrink-0 text-[34px] font-semibold leading-none">₹{formatINR(o.totalAmount)}</p>
           </div>
+          {should != null && <p className="num mt-3 rounded-2xl bg-c1 px-3 py-2 font-semibold">By your rates this should be ₹{formatINR(should)}. You can change the price after you approve.</p>}
           <ul className="mt-4 space-y-2 border-t border-letter/15 pt-3">
             {o.items.map((it) => <li key={it.id}><p className="font-semibold leading-snug">{describeItem(it)}</p><p className="truncate text-[14px] opacity-70">{it.fileName}</p></li>)}
           </ul>

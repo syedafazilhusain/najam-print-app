@@ -139,7 +139,10 @@ export function subscribeAsks(onChange) {
 
 /* ---------- files ---------- */
 
-const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg' };
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 
 export async function uploadOrderFile(uid, code, file) {
   const safe = (file.name || 'file').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
@@ -189,6 +192,8 @@ export function mapRowToOrder(row) {
     delivery: row.delivery || null, // { lat, lng, km, address, charge, handling }
     status: row.status || 'pending',
     totalAmount: Number(row.total_amount) || 0,
+    priceWas: row.price_was == null ? null : Number(row.price_was),
+    priceNote: row.price_note || '',
     totalSavings: Number(row.total_savings) || 0,
     totalSheets: Number(row.total_sheets) || 0,
     items: Array.isArray(row.items) ? row.items : [],
@@ -247,6 +252,12 @@ export async function updateOrderStatus(id, status) {
   return mapRowToOrder(data);
 }
 
+export async function changePrice(order, amount, note) {
+  const { data, error } = await db('owner').from('print_orders').update({ total_amount: amount, price_was: order.priceWas ?? order.totalAmount, price_note: note || null }).eq('id', order.id).select().single();
+  if (error) throw error;
+  return mapRowToOrder(data);
+}
+
 export function subscribeOrders(role, onRow, onState) {
   const client = db(role);
   let channel;
@@ -277,6 +288,7 @@ export function mapRowToSettings(row) {
     paperSizes: Array.isArray(row.paper_sizes) ? row.paper_sizes : [],
     addOns: Array.isArray(row.add_ons) ? row.add_ons : [],
     delivery: { ...DELIVERY, ...row.delivery },
+    upi: row.upi || '',
   };
 }
 
@@ -299,6 +311,7 @@ export async function saveSettings(s) {
         paper_sizes: s.paperSizes,
         add_ons: s.addOns,
         delivery: s.delivery,
+        upi: s.upi.trim() || null,
       },
       { onConflict: 'id' }
     )

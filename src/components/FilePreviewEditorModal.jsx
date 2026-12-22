@@ -37,12 +37,14 @@ export default function FilePreviewEditorModal({
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [bwMode, setBwMode] = useState(false);
-  const [cropPreset, setCropPreset] = useState('full');
+  const [cropPreset, setCropPreset] = useState(ownerMode && file?.paperSize === 'Passport-4x6' ? 'passport' : 'full');
   const [trimTop, setTrimTop] = useState(0);
   const [trimBottom, setTrimBottom] = useState(0);
   const [trimLeft, setTrimLeft] = useState(0);
   const [trimRight, setTrimRight] = useState(0);
 
+  const isPassport = file?.paperSize === 'Passport-4x6';
+  const isDoc = /\.(docx?|xlsx?|pptx?)$/i.test(file?.fileName || '');
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -162,7 +164,7 @@ export default function FilePreviewEditorModal({
   };
 
   const handleDownloadEdited = () => {
-    if (isPdf) {
+    if (isPdf || isDoc) {
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
@@ -172,11 +174,33 @@ export default function FilePreviewEditorModal({
       return;
     }
     try {
+      if (sheetReady) { passportSheet().toBlob((blob) => saveBlob(blob, `8-photos-${(file.fileName || 'photo').replace(/\.[^.]+$/, '')}.jpg`), 'image/jpeg', 0.95); return; }
       canvas.toBlob((blob) => saveBlob(blob, `edited-${(file.fileName || 'image').replace(/\.[^.]+$/, '')}.jpg`), 'image/jpeg', 0.94);
     } catch {
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
     }
   };
+
+  // Eight photos of 35 x 45 mm on a 6 x 4 inch sheet, with thin lines to cut along.
+  const passportSheet = () => {
+    const s = document.createElement('canvas');
+    s.width = 1800;
+    s.height = 1200;
+    const g = s.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 1800, 1200);
+    const w = 413;
+    const h = 531;
+    for (let i = 0; i < 8; i += 1) {
+      const x = 38 + (i % 4) * (w + 24);
+      const y = 56 + Math.floor(i / 4) * (h + 26);
+      g.drawImage(canvasRef.current, x, y, w, h);
+      g.strokeStyle = '#c9c9c9';
+      g.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+    }
+    return s;
+  };
+  const sheetReady = ownerMode && isPassport && !isPdf && imgLoaded && cropPreset === 'passport';
 
   const handlePrintNow = () => {
     if (isPdf) {
@@ -186,6 +210,7 @@ export default function FilePreviewEditorModal({
 
     let imgDataUrl = url;
     try {
+      if (sheetReady) { printImage(passportSheet().toDataURL('image/jpeg', 0.95), '8 passport photos', '152.4mm'); return; }
       if (canvasRef.current && imgLoaded) {
         imgDataUrl = canvasRef.current.toDataURL('image/jpeg', 0.95);
       }
@@ -207,13 +232,13 @@ export default function FilePreviewEditorModal({
               {file?.fileName || 'Preview'}
             </p>
             <p className="num text-sm text-board">
-              {isPdf ? 'PDF Document' : ownerMode ? 'Image Preview & Editor' : 'Image Preview'}
+              {isDoc ? 'Office file' : isPdf ? 'PDF Document' : ownerMode ? 'Image Preview & Editor' : 'Image Preview'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {ownerMode && !isPdf && url && (
+          {ownerMode && !isPdf && !isDoc && url && (
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}
@@ -247,8 +272,11 @@ export default function FilePreviewEditorModal({
           </div>
         ) : error || !url ? (
           <p className="text-sm text-rose-300 text-center max-w-xs">{error || 'Preview unavailable'}</p>
+        ) : isDoc ? (
+          <p className="max-w-xs text-center text-white/85">Press Download and open this file on the computer to print it. Count the pages: if they are different, use Change price on the order.</p>
         ) : isPdf ? (
           <div className="w-full h-full flex flex-col items-center gap-3">
+            {file?.range && <p className="num rounded-full bg-mango px-5 py-2 font-semibold text-letter">Print only pages {file.range}</p>}
             {isApp() ? <p className="flex flex-1 items-center text-center text-white/80">PDF opens in your phone's PDF viewer.<br />Print it from there.</p> : <iframe
               src={url}
               title={file?.fileName || 'PDF Preview'}
@@ -446,18 +474,18 @@ export default function FilePreviewEditorModal({
           >
             <Download className="w-4 h-4" />
             {ownerMode && !isPdf && (rotation || bwMode || cropPreset !== 'full' || brightness !== 100 || contrast !== 100 || trimTop || trimBottom || trimLeft || trimRight)
-              ? 'Save Edited'
+              ? (sheetReady ? 'Save 8-photo sheet' : 'Save Edited')
               : 'Download'}
           </button>
         )}
-        {ownerMode && url && (
+        {ownerMode && url && !isDoc && (
           <button
             type="button"
             onClick={handlePrintNow}
             className="flex-1 h-11 rounded-lg bg-mango text-letter text-[15px] font-bold inline-flex items-center justify-center gap-1.5"
           >
             <Printer className="w-4 h-4" />
-            {isPdf ? 'Open & Print PDF' : 'Print'}
+            {isPdf ? 'Open & Print PDF' : sheetReady ? 'Print 8 photos' : 'Print'}
           </button>
         )}
         {!ownerMode && (

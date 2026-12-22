@@ -25,12 +25,13 @@ export function printPage(name = 'Najam Print') {
   if (N()) N().print(name); else window.print();
 }
 
-export function printImage(src, name) {
+export function printImage(src, name, width) {
   document.querySelector('.print-image')?.remove();
   const box = document.createElement('div');
   box.className = 'print-area print-image';
   const img = new Image();
   img.onload = () => setTimeout(() => printPage(name), 60);
+  if (width) img.style.width = width;
   img.src = src;
   box.append(img);
   document.body.append(box);

@@ -25,7 +25,7 @@ export default function Website() {
       <section className="px-4 md:px-5">
         <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[40px] bg-board px-6 pt-9 text-letter md:min-h-[520px] md:px-14 md:pt-20">
           <h1 className="relative z-10 max-w-[8.5em] text-[42px] leading-[1.05] md:text-[64px]">Send it. We print it.</h1>
-          <p className="relative z-10 mt-4 max-w-[34ch] text-[17px] md:text-[19px]">Upload a PDF or photo from your phone, see the price, and collect it with a code at our counter.</p>
+          <p className="relative z-10 mt-4 max-w-[34ch] text-[17px] md:text-[19px]">Upload a PDF, Word file or photo from your phone, see the price, and collect it with a code at our counter.</p>
           <div className="relative z-10 mt-7 flex flex-wrap gap-3">
             <a href={APP} className="btn min-h-[58px] bg-letter px-8 text-[17px] text-white">Send a file</a>
             <a href="./app/NajamPrint.apk" download className="btn min-h-[58px] bg-white/60 text-[17px]"><Download size={20} />Android app</a>

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Bike, FileUp, Loader2, Lock, MapPin, Megaphone, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import { Bike, FileUp, Loader2, Lock, MapPin, Megaphone, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound, Wallet } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -11,6 +11,9 @@ import { useLang, useTheme } from '../lib/prefs';
 import { isApp } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
+import { countRange, officePages } from '../lib/files';
+import { goodUpi, upiLink } from '../lib/upi';
+import OtherServices from '../components/OtherServices';
 import { readJson } from '../lib/hash';
 import { mergeSettings, rateRows, shopIsOpen, sizeName } from '../lib/shop';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
@@ -19,7 +22,9 @@ import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPerm
 import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generatePickupCode, loadSavedOrders, readFileAsDataUrl, readPdf, saveOrders } from '../utils/pdfUtils';
 
 const MAX_MB = 25;
-const ALLOWED = /\.(pdf|jpe?g|png|webp)$/i;
+const ALLOWED = /\.(pdf|jpe?g|png|webp|docx?|xlsx?|pptx?)$/i;
+
+const badRange = (f) => f.range != null && f.fileType === 'pdf' && !countRange(f.range, f.filePages);
 
 function greeting(L) {
   const h = new Date().getHours();
@@ -118,24 +123,25 @@ export default function CustomerMobileApp() {
     const good = all.filter((f) => ALLOWED.test(f.name) && f.size <= MAX_MB * 1048576);
     const bad = all.filter((f) => !good.includes(f));
     setRejected(bad.length ? L(
-      `Not added: ${bad.map((f) => f.name).join(', ')}. Send a PDF, JPG or PNG up to ${MAX_MB} MB. For Word files, save as PDF first.`,
-      `नहीं जुड़ी: ${bad.map((f) => f.name).join(', ')}। ${MAX_MB} MB तक की PDF, JPG या PNG भेजें। Word फ़ाइल को पहले PDF में सेव करें।`,
-      `نہیں جڑی: ${bad.map((f) => f.name).join(', ')}۔ ${MAX_MB} MB تک کی PDF، JPG یا PNG بھیجیں۔ Word فائل کو پہلے PDF میں محفوظ کریں۔`) : '');
+      `Not added: ${bad.map((f) => f.name).join(', ')}. Send a PDF, photo, Word, Excel or PowerPoint file up to ${MAX_MB} MB.`,
+      `नहीं जुड़ी: ${bad.map((f) => f.name).join(', ')}। ${MAX_MB} MB तक की PDF, फ़ोटो, Word, Excel या PowerPoint फ़ाइल भेजें।`,
+      `نہیں جڑی: ${bad.map((f) => f.name).join(', ')}۔ ${MAX_MB} MB تک کی PDF، فوٹو، Word، Excel یا PowerPoint فائل بھیجیں۔`) : '');
     const p = preset.current;
     preset.current = null;
     if (!good.length) return;
     setReading(true);
     const ready = await Promise.all(good.map(async (file) => {
       const pdf = /\.pdf$/i.test(file.name);
-      const info = pdf ? await readPdf(file).catch(() => ({ count: 1, thumb: null, problem: 'unreadable' })) : { count: 1, thumb: await readFileAsDataUrl(file), problem: null };
+      const photo = /\.(jpe?g|png|webp)$/i.test(file.name);
+      const info = !pdf && !photo ? { count: (await officePages(file)) || 1, thumb: null, problem: 'office' } : pdf ? await readPdf(file).catch(() => ({ count: 1, thumb: null, problem: 'unreadable' })) : { count: 1, thumb: await readFileAsDataUrl(file), problem: null };
       const paperSize = p?.paperSize || (sizes.find((s) => s.id === 'A4') || sizes[0]).id;
       const plain = sizes.find((s) => s.id === paperSize)?.oneColour;
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        fileName: file.name, fileSize: file.size, fileType: pdf ? 'pdf' : 'image',
+        fileName: file.name, fileSize: file.size, fileType: pdf ? 'pdf' : photo ? 'image' : 'doc',
         rawFile: file, thumb: info.thumb, problem: info.problem,
-        pages: info.count, copies: 1, sides: 'single', lamination: 'none',
-        paperSize, colorMode: (plain ? '' : p?.colorMode) || (pdf ? 'bw' : 'color-photo'),
+        pages: info.count, filePages: info.count, copies: 1, sides: 'single', lamination: 'none',
+        paperSize, colorMode: (plain ? '' : p?.colorMode) || (photo ? 'color-photo' : 'bw'),
       };
     }));
     // Photos of an ID card usually come as front, back, front, back.
@@ -178,7 +184,7 @@ export default function CustomerMobileApp() {
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-page sm:border-x sm:border-line">
-      <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" className="hidden"
+      <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf,image/*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden"
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
       <header className="safe-t sticky top-0 z-30 bg-page">
@@ -189,7 +195,7 @@ export default function CustomerMobileApp() {
 
       <main className="flex-1 pb-52">
         {tab === 'print' && (placed ? (
-          <Placed order={orders.find((o) => o.id === placed.id) || placed} L={L} open={open} onBill={setBill} onNew={() => setPlaced(null)} />
+          <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} open={open} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
           <Start L={L} offers={offers} settings={settings} open={open} active={active} reading={reading} rejected={rejected} pick={pick} toOrders={() => setTab('orders')} />
         ) : (
@@ -205,7 +211,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} />}
+        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onBill={setBill} toPrint={() => setTab('print')} Progress={Progress} PriceNews={PriceNews} PayUpi={PayUpi} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} open={open} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} />}
       </main>
@@ -219,7 +225,7 @@ export default function CustomerMobileApp() {
             <div className="flex items-center justify-between gap-4">
               <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
                 <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`, `₹${formatINR(totals.totalSavings)} کی بچت`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
-              <button type="button" disabled={reading} onClick={() => (me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
+              <button type="button" disabled={reading || files.some(badRange)} onClick={() => (me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white">{L('Continue', 'आगे बढ़ें')}</button>
             </div>
           </div>
         )}
@@ -254,7 +260,7 @@ function Start({ L, offers, settings, open, active, reading, rejected, pick, toO
         <p className="relative mt-2 max-w-[17ch] text-[15px]">{open ? L('Open till 11:30 PM', 'रात 11:30 तक खुली है') : L('Closed now. Prints start after 10 AM', 'अभी बंद है। सुबह 10 के बाद प्रिंट होगा')}</p>
         <button type="button" onClick={() => pick()} disabled={reading} className="btn relative mt-6 min-h-[58px] w-full bg-letter text-[17px] text-white">
           {reading ? <Loader2 size={22} className="animate-spin" /> : <FileUp size={22} />}
-          {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : L('Choose PDF or photo', 'PDF या फ़ोटो चुनें')}
+          {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : L('Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}
         </button>
       </section>
 
@@ -335,7 +341,7 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
     const s = sizes.find((x) => x.id === id);
     const change = { paperSize: id, idSide: id === 'ID-card' && item.fileType === 'image' ? item.idSide || 'front' : undefined };
     // Leaving a colour-only paper: a document goes back to black & white, never silently to the dearer rate.
-    if (size.colorForced && item.fileType === 'pdf') change.colorMode = 'bw';
+    if (size.colorForced && item.fileType !== 'image') change.colorMode = 'bw';
     if (s.bwOnly) change.colorMode = 'bw';
     if (s.oneColour && item.colorMode === 'color-text') change.colorMode = 'color-photo';
     if (s.colorForced || s.flatPerCopy) change.colorMode = 'color-photo';
@@ -360,6 +366,7 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
       {item.problem && (
         <p className="mt-3 rounded-2xl bg-mango/30 px-3 py-2.5 text-[15px]">{item.problem === 'locked'
           ? L('This PDF has a password. Set the page count below, and write the password in the note on the next step so the shop can open it.', 'इस PDF में पासवर्ड है। नीचे पेज की गिनती भरें, और अगले स्टेप के नोट में पासवर्ड लिखें ताकि दुकान इसे खोल सके।')
+          : item.problem === 'office' ? L('Check the page count below. If it is different when the shop opens the file, they will correct the price and you will see it.', 'नीचे पेज की गिनती देख लें। दुकान में खोलने पर अलग निकली तो वे रेट ठीक करेंगे और आपको दिखेगा।')
           : L('Pages could not be counted. Set the page count below.', 'पेज गिने नहीं जा सके। नीचे पेज की गिनती भरें।')}</p>
       )}
       <div className="mt-4 space-y-3 px-1 pb-1.5">
@@ -393,19 +400,30 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
             { id: 'color-photo', label: L('Colour photo', 'कलर फ़ोटो'), sub: rate(size.colorPhotoRate) }]} />
         )}
         {size.bwOnly && <p className="text-[15px] text-soft">{L(`${size.label} prints in black & white only.`, `${size.label} सिर्फ़ ब्लैक एंड व्हाइट में प्रिंट होता है।`, `${size.label} صرف بلیک اینڈ وائٹ میں پرنٹ ہوتا ہے۔`)}</p>}
-        {!flat && !size.oneSide && item.fileType === 'pdf' && (
+        {!flat && !size.oneSide && item.fileType !== 'image' && (
           <Segmented label={L('Sides', 'साइड')} value={item.sides} onChange={(sides) => patch({ sides })}
             options={[{ id: 'single', label: L('One side', 'एक तरफ़') }, { id: 'double', label: L('Both sides', 'दोनों तरफ़') }]} />
         )}
         <div className="grid grid-cols-2 gap-3">
           {!(card && item.idSide === 'back') && <Labelled group label={card ? L('Cards', 'कार्ड') : flat ? L('Sets', 'सेट') : L('Copies', 'कॉपी')}><Stepper label={L('Copies', 'कॉपी')} value={item.copies} onChange={(copies) => patch({ copies })} /></Labelled>}
-          {!flat && item.fileType === 'pdf' && (
+          {!flat && item.fileType !== 'image' && (
             <Labelled group label={L('Pages', 'पेज')}>
               {item.problem ? <Stepper label={L('Pages', 'पेज')} value={item.pages} max={2000} onChange={(pages) => patch({ pages })} />
                 : <span className="num flex h-[46px] items-center text-lg font-bold">{item.pages}</span>}
             </Labelled>
           )}
         </div>
+        {!flat && item.fileType === 'pdf' && !item.problem && item.filePages > 1 && (
+          <div>
+            <Segmented label={L('Which pages', 'कौन से पेज')} value={item.range != null} onChange={(some) => patch(some ? { range: '', pages: item.filePages } : { range: undefined, pages: item.filePages })}
+              options={[{ id: false, label: L('All pages', 'सारे पेज') }, { id: true, label: L('Some pages', 'कुछ पेज') }]} />
+            {item.range != null && (
+              <div className="mt-2.5"><Labelled label={L('Page numbers', 'पेज नंबर')} error={item.range && !countRange(item.range, item.filePages) ? L(`Write it like 1-5, 8. The file has ${item.filePages} pages.`, `ऐसे लिखें: 1-5, 8। फ़ाइल में ${item.filePages} पेज हैं।`, `ایسے لکھیں: 1-5, 8۔ فائل میں ${item.filePages} صفحے ہیں۔`) : ''}>
+                <input dir="ltr" className="field num font-semibold" inputMode="text" maxLength={80} value={item.range} placeholder="1-5, 8" onChange={(e) => { const range = e.target.value.replace(/[–—]/g, '-').replace(/[^\d,\s-]/g, ''); patch({ range, pages: countRange(range, item.filePages) || item.filePages }); }} />
+              </Labelled></div>
+            )}
+          </div>
+        )}
         {addOns.length > 1 && !flat && (
           <Labelled label={L('Lamination and extras', 'लैमिनेशन और बाकी')}>
             <select className="field" value={item.lamination} onChange={(e) => patch({ lamination: e.target.value })}>
@@ -562,7 +580,7 @@ function Checkout({ L, ship, me, onEdit, items, totals, open, patch, onClose, on
   );
 }
 
-function Placed({ order, L, open, onBill, onNew }) {
+function Placed({ upi, order, L, open, onBill, onNew }) {
   const ready = order.status === 'printed';
   const home = Boolean(order.delivery);
   return (
@@ -575,12 +593,28 @@ function Placed({ order, L, open, onBill, onNew }) {
         <p className="mt-2 text-[15px]">{order.customerName}</p>
         <div className="num mt-6 flex items-center justify-between border-t-2 border-dashed border-letter/20 pt-4"><span className="text-[15px]">{home ? L('Pay on delivery', 'मिलने पर दें') : L('Pay at counter', 'काउंटर पर दें')}</span><b className="text-[22px] font-semibold">₹{formatINR(order.totalAmount)}</b></div>
       </div>
+      <PriceNews order={order} L={L} />
+      {goodUpi(upi) && ['accepted', 'printed', 'out'].includes(order.status) && <PayUpi upi={upi} order={order} L={L} />}
       {!open && <p className="mt-4 text-[15px] font-medium">{L('The shop opens at 10:00 AM.', 'दुकान सुबह 10:00 बजे खुलेगी।')}</p>}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <button type="button" className="btn bg-letter text-white" onClick={() => onBill(order)}><ReceiptText size={18} />{L('See bill', 'बिल देखें')}</button>
         <button type="button" className="btn bg-white/55" onClick={onNew}>{L('New order', 'नया ऑर्डर')}</button>
       </div>
     </section>
+  );
+}
+
+function PriceNews({ order, L }) {
+  if (order.priceWas == null) return null;
+  return <p className="num mt-3 rounded-[20px] bg-c1 px-4 py-3 text-start text-[15px] font-medium text-letter">{L(`The shop changed the price from ₹${formatINR(order.priceWas)} to ₹${formatINR(order.totalAmount)}.`, `दुकान ने रेट ₹${formatINR(order.priceWas)} से ₹${formatINR(order.totalAmount)} किया।`, `دکان نے ریٹ ₹${formatINR(order.priceWas)} سے ₹${formatINR(order.totalAmount)} کیا۔`)}{order.priceNote && <> <span dir="auto">{order.priceNote}</span></>}</p>;
+}
+
+function PayUpi({ upi, order, L }) {
+  return (
+    <div className="mt-3">
+      <a className="btn min-h-[52px] w-full bg-c5 text-letter" href={upiLink(upi, order)}><Wallet size={19} />{L(`Pay ₹${formatINR(order.totalAmount)} by UPI`, `UPI से ₹${formatINR(order.totalAmount)} दें`, `UPI سے ₹${formatINR(order.totalAmount)} دیں`)}</a>
+      <p className="mt-1.5 text-center text-[14px] opacity-80">{L('Opens your UPI app. Show the payment to the shop.', 'आपका UPI ऐप खुलेगा। पेमेंट दुकान को दिखाएँ।')}</p>
+    </div>
   );
 }
 
@@ -631,6 +665,7 @@ function Shop({ L, me, count, onLogin, settings, open, theme, setTheme, lang, se
             {SHOP.phones.map((p) => <a key={p.raw} className="btn-line num px-2" href={`tel:${p.tel}`}><Phone size={16} /><bdi dir="ltr">{p.display.replace('+91 ', '')}</bdi></a>)}
           </div>
         </section>
+        <OtherServices L={L} />
         {extras.length > 0 && (
           <section className="panel p-4">
             <h2 className="mb-1 text-xl">{L('Lamination and extras', 'लैमिनेशन और बाकी')}</h2>

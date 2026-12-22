@@ -39,6 +39,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
           <p className="num mt-2 flex justify-between"><span>Home delivery, {order.delivery.km} km</span><span>{order.delivery.charge ? `₹${formatINR(order.delivery.charge)}` : 'Free'}</span></p>
           {order.delivery.handling > 0 && <p className="num mt-1 flex justify-between"><span>Handling fee</span><span>₹{formatINR(order.delivery.handling)}</span></p>}
         </>}
+        {order.priceWas != null && <p className="num mt-2">Price changed by the shop from ₹{formatINR(order.priceWas)}{order.priceNote && `: ${order.priceNote}`}</p>}
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span><span>₹{formatINR(order.totalAmount)}</span></p>
       </div>
     </Modal></div>
@@ -51,7 +52,7 @@ export function describeItem(it) {
   if (it.paperSize === 'ID-card') parts.push(it.idSide === 'back' ? 'back side' : `${it.idSide === 'front' ? 'front side, ' : ''}${it.copies} ${it.copies > 1 ? 'cards' : 'card'}`);
   else if (c.flatPerCopy) parts.push(`${it.copies} ${it.copies > 1 ? 'sheets' : 'sheet'}`);
   else {
-    parts.push(c.modeLabel || it.colorMode, `${it.pages} ${it.pages > 1 ? 'pages' : 'page'}`, `${it.copies} ${it.copies > 1 ? 'copies' : 'copy'}`);
+    parts.push(c.modeLabel || it.colorMode, it.range ? `ONLY page ${it.range.trim().replace(/\s*,\s*/g, ' and ')} (total ${it.pages})` : `${it.pages} ${it.pages > 1 ? 'pages' : 'page'}`, `${it.copies} ${it.copies > 1 ? 'copies' : 'copy'}`);
     parts.push(it.sides === 'double' ? 'both sides' : 'one side');
   }
   if (it.lamination !== 'none' && c.lamLabel) parts.push(c.lamLabel);

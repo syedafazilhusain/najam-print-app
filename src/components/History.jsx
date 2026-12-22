@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { Phone, ReceiptText } from 'lucide-react';
+import { Phone, ReceiptText, Star } from 'lucide-react';
 import { SHOP } from '../data/shopData';
+import { goodUpi } from '../lib/upi';
 import { Segmented } from '../ui';
 import { formatDateTime, formatINR } from '../utils/pdfUtils';
 import { getSignedDownloadUrl } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, uid, waiting, orders, onBill, toPrint, Progress }) {
+export default function History({ L, uid, upi, waiting, orders, onBill, toPrint, Progress, PriceNews, PayUpi }) {
   const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
   const paid = orders.filter((o) => o.status === 'delivered');
@@ -35,6 +36,10 @@ export default function History({ L, uid, waiting, orders, onBill, toPrint, Prog
           <button type="button" className="btn-main" onClick={toPrint}>{L('Send a file', 'फ़ाइल भेजें')}</button>
         </div>
       )}
+      {view === 'past' && paid.length > 0 && (
+        <a href={SHOP.mapsShareUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3.5 rounded-[26px] bg-c4 p-4 text-letter"><Star size={25} className="shrink-0" />
+          <span><span className="block font-semibold">{L('Happy with your print?', 'प्रिंट पसंद आया?')}</span><span className="text-[15px]">{L('Write a Google review for the shop.', 'दुकान के लिए Google पर रिव्यू लिखें।')}</span></span></a>
+      )}
       {list.map((o) => (
         <article key={o.id} className="panel p-4">
           <div className="flex items-start justify-between gap-3">
@@ -44,6 +49,8 @@ export default function History({ L, uid, waiting, orders, onBill, toPrint, Prog
           {o.status === 'delivered'
             ? <p className="mt-2 text-[15px] font-semibold text-ok">{o.delivery ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')}, <bdi dir="ltr">{formatDateTime(o.deliveredAt)}</bdi></p>
             : <Progress status={o.status} home={Boolean(o.delivery)} L={L} />}
+          <PriceNews order={o} L={L} />
+          {goodUpi(upi) && ['accepted', 'printed', 'out'].includes(o.status) && <PayUpi upi={upi} order={o} L={L} />}
           <ul className="mt-3 space-y-1 text-[15px] text-soft">
             {o.items.map((it) => <li key={it.id} dir="ltr" className="text-start"><span className="break-all font-semibold text-ink">{it.fileName}</span><br />{describeItem(it)}</li>)}
             {o.delivery && <li>{L('Home delivery', 'होम डिलीवरी')}{o.delivery.address && <>, <span dir="auto">{o.delivery.address}</span></>}</li>}

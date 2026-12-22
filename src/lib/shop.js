@@ -14,6 +14,7 @@ export function shopIsOpen(settings) {
 export const mergeSettings = (s) => ({
   ...DEFAULT_SHOP_SETTINGS,
   delivery: DELIVERY,
+  upi: '',
   ...s,
   paperSizes: s?.paperSizes?.length ? s.paperSizes : DEFAULT_SHOP_SETTINGS.paperSizes,
   addOns: s?.addOns?.length ? s.addOns : DEFAULT_SHOP_SETTINGS.addOns,
