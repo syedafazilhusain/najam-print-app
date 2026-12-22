@@ -3,6 +3,7 @@ dist
 dist-customer
 dist-counter
 android
+apks
 .env.local
 .DS_Store
 *.log

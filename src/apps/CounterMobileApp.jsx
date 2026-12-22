@@ -10,16 +10,19 @@ import {
   CloudOff,
   Delete,
   Download,
-  IndianRupee,
   Inbox,
   Loader2,
   Lock,
   PackageCheck,
   Phone,
   Printer,
+  Receipt,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
+import BillModal from '../components/BillModal';
+import SalesReportPanel from '../components/SalesReportPanel';
 import {
   SHOP_COUNTER_PIN,
   formatINR,
@@ -72,7 +75,10 @@ export default function CounterMobileApp() {
   const [orders, setOrders] = useState(loadSavedOrders);
   const [cloudLive, setCloudLive] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMsg, setRefreshMsg] = useState('');
   const [downloadingPath, setDownloadingPath] = useState(null);
+  const [billOrder, setBillOrder] = useState(null);
 
   // Search & WhatsApp paste inside Stats tab
   const [searchCode, setSearchCode] = useState('');
@@ -135,6 +141,20 @@ export default function CounterMobileApp() {
         setPinError(true);
         setTimeout(() => setPin(''), 450);
       }
+    }
+  };
+
+  const handleRefresh = async () => {
+    if (!isSupabaseConfigured || refreshing) return;
+    setRefreshing(true);
+    setRefreshMsg('');
+    const { data, error } = await fetchCloudOrders();
+    setRefreshing(false);
+    if (!error && Array.isArray(data)) {
+      setCloudLive(true);
+      setOrders(data);
+      setRefreshMsg('Updated!');
+      setTimeout(() => setRefreshMsg(''), 1800);
     }
   };
 
@@ -204,10 +224,10 @@ export default function CounterMobileApp() {
   // ─── NATIVE MOBILE PIN LOCK SCREEN ───
   if (!unlocked) {
     return (
-      <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col items-center justify-center px-6 mx-auto max-w-md sm:border-x sm:border-white/[0.06]">
+      <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col items-center justify-center px-6 safe-pt safe-pb mx-auto max-w-md sm:border-x sm:border-white/[0.06]">
         <div className="h-14 w-36 overflow-hidden rounded-2xl border border-tealbrand-400/30 bg-[#061D23] mb-6 shadow-teal">
           <img
-            src="/images/shop-logo.png"
+            src="./images/shop-logo.png"
             alt="Najam Counter"
             className="h-full w-full object-cover object-center scale-[1.28]"
           />
@@ -351,6 +371,17 @@ export default function CounterMobileApp() {
 
       {/* Big Partner Action Buttons */}
       <div className="flex items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => setBillOrder(ord)}
+          title="View / Print Bill"
+          aria-label={`View bill for ${ord.code}`}
+          className="h-11 px-3 shrink-0 rounded-xl border border-gold-400/35 bg-gold-500/15 flex items-center justify-center gap-1 text-xs font-bold text-gold-200"
+        >
+          <Receipt className="w-4 h-4" />
+          <span>Bill</span>
+        </button>
+
         {ord.customerPhone && (
           <a
             href={`tel:${ord.customerPhone}`}
@@ -402,13 +433,13 @@ export default function CounterMobileApp() {
   );
 
   return (
-    <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg sm:border-x sm:border-white/[0.06]">
-      {/* Partner Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-tealbrand-400/15 bg-[#061A20]/95 backdrop-blur-lg px-4 py-3 flex items-center justify-between gap-2">
+    <div className="min-h-[100svh] bg-[#040D13] text-ivory-50 flex flex-col mx-auto max-w-md sm:max-w-lg lg:max-w-6xl sm:border-x sm:border-white/[0.06]">
+      {/* Partner Sticky Header (Safe-area fixed for Android status bar + PC desktop tabs!) */}
+      <header className="sticky top-0 z-40 border-b border-tealbrand-400/15 bg-[#061A20]/96 backdrop-blur-lg px-4 lg:px-6 pb-3 safe-pt flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="h-9 w-[92px] overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D] shrink-0">
             <img
-              src="/images/shop-logo.png"
+              src="./images/shop-logo.png"
               alt="Najam Counter"
               className="h-full w-full object-cover object-center scale-[1.28]"
             />
@@ -421,11 +452,45 @@ export default function CounterMobileApp() {
             }`}
           >
             {cloudLive ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
-            {cloudLive ? 'LIVE' : 'LOCAL'}
+            {refreshMsg || (cloudLive ? 'LIVE' : 'LOCAL')}
           </span>
         </div>
 
+        {/* Desktop PC Navigation Tabs */}
+        <div className="hidden lg:flex items-center gap-1 rounded-xl border border-white/10 bg-navy-950/70 p-1">
+          {[
+            { id: 'new', label: `New (${pendingOrders.length})` },
+            { id: 'ready', label: `Ready (${readyOrders.length})` },
+            { id: 'done', label: `Done (${doneOrders.length})` },
+            { id: 'stats', label: 'Sales & Reports' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                tab === t.id
+                  ? 'bg-gold-400 text-navy-950'
+                  : 'text-ivory-200/70 hover:text-ivory-50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            title="Refresh live orders"
+            aria-label="Refresh orders"
+            className="h-9 px-2.5 rounded-xl border border-tealbrand-400/35 bg-tealbrand-500/15 text-tealbrand-400 flex items-center gap-1 text-[11px] font-bold active:scale-95 transition"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
           <button
             type="button"
             onClick={() => setSoundOn((v) => !v)}
@@ -449,7 +514,7 @@ export default function CounterMobileApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 pt-4 pb-24 space-y-4">
+      <main className="flex-1 px-4 lg:px-6 pt-4 pb-24 lg:pb-10 space-y-4">
         <AnimatePresence mode="wait">
           {tab === 'new' && (
             <motion.div
@@ -474,7 +539,9 @@ export default function CounterMobileApp() {
                   </p>
                 </div>
               ) : (
-                pendingOrders.map(renderOrderCard)
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {pendingOrders.map(renderOrderCard)}
+                </div>
               )}
             </motion.div>
           )}
@@ -496,7 +563,9 @@ export default function CounterMobileApp() {
                   <p className="text-sm font-bold text-ivory-200/70">All Clear</p>
                 </div>
               ) : (
-                readyOrders.map(renderOrderCard)
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {readyOrders.map(renderOrderCard)}
+                </div>
               )}
             </motion.div>
           )}
@@ -518,7 +587,9 @@ export default function CounterMobileApp() {
                   <p className="text-sm font-bold text-ivory-200/70">No Completed Orders Yet</p>
                 </div>
               ) : (
-                doneOrders.map(renderOrderCard)
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {doneOrders.map(renderOrderCard)}
+                </div>
               )}
             </motion.div>
           )}
@@ -529,75 +600,62 @@ export default function CounterMobileApp() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="space-y-4"
+              className="space-y-5"
             >
-              {/* Revenue KPIs */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2 rounded-3xl border border-brandgreen-400/35 bg-gradient-to-br from-brandgreen-500/20 to-[#071C22] p-5">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-brandgreen-300">
-                    Collected (COD)
-                  </p>
-                  <p className="font-mono text-4xl font-extrabold text-ivory-50 mt-1 flex items-center">
-                    <IndianRupee className="w-7 h-7 text-brandgreen-400" />
-                    {formatINR(collectedTotal)}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4">
-                  <p className="font-mono text-[10px] uppercase text-gold-300">Pending</p>
-                  <p className="font-mono text-2xl font-bold mt-1">{pendingOrders.length}</p>
-                </div>
-                <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4">
-                  <p className="font-mono text-[10px] uppercase text-tealbrand-400">Ready</p>
-                  <p className="font-mono text-2xl font-bold mt-1">{readyOrders.length}</p>
-                </div>
-              </div>
+              {/* Complete Today / Day-wise / Monthly / Yearly Sales Reports + Export CSV */}
+              <SalesReportPanel orders={orders} />
 
-              {/* Exact Pickup Code Matcher */}
-              <div className="rounded-2xl border border-gold-400/30 bg-[#082027] p-4 space-y-3">
-                <p className="font-mono text-[10px] uppercase tracking-widest text-gold-400">
-                  Match Pickup Code
-                </p>
-                <div className="relative">
-                  <Search className="w-4 h-4 text-gold-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchCode}
-                    onChange={(e) => setSearchCode(e.target.value.toUpperCase())}
-                    placeholder="NJM-XXXX"
-                    className="w-full rounded-xl border border-white/10 bg-navy-950/80 pl-10 pr-3 py-3 font-mono text-sm font-bold tracking-wider text-ivory-50 focus:border-gold-400 focus:outline-none"
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Exact Pickup Code Matcher */}
+                <div className="rounded-2xl border border-gold-400/30 bg-[#082027] p-4 space-y-3">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-gold-400">
+                    Match Pickup Code
+                  </p>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-gold-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchCode}
+                      onChange={(e) => setSearchCode(e.target.value.toUpperCase())}
+                      placeholder="NJM-XXXX"
+                      className="w-full rounded-xl border border-white/10 bg-navy-950/80 pl-10 pr-3 py-3 font-mono text-sm font-bold tracking-wider text-ivory-50 focus:border-gold-400 focus:outline-none"
+                    />
+                  </div>
+                  {exactMatch && renderOrderCard(exactMatch)}
+                </div>
+
+                {/* Quick Paste Importer */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-tealbrand-400 flex items-center gap-1.5">
+                    <ClipboardPaste className="w-3.5 h-3.5" /> Paste WhatsApp Bill
+                  </p>
+                  <textarea
+                    rows={3}
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    placeholder="Paste WhatsApp bill with PICKUP CODE..."
+                    className="w-full rounded-xl border border-white/10 bg-navy-950/80 p-3 text-xs text-ivory-50 focus:outline-none focus:border-tealbrand-400"
                   />
+                  <button
+                    type="button"
+                    onClick={handleImportPaste}
+                    className="w-full rounded-xl bg-tealbrand-600 py-2.5 text-xs font-bold text-ivory-50"
+                  >
+                    Match Code
+                  </button>
+                  {pasteMsg && <p className="text-xs text-brandgreen-300">{pasteMsg}</p>}
                 </div>
-                {exactMatch && renderOrderCard(exactMatch)}
-              </div>
-
-              {/* Quick Paste Importer */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#082027] p-4 space-y-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-widest text-tealbrand-400 flex items-center gap-1.5">
-                  <ClipboardPaste className="w-3.5 h-3.5" /> Paste WhatsApp Bill
-                </p>
-                <textarea
-                  rows={3}
-                  value={pasteText}
-                  onChange={(e) => setPasteText(e.target.value)}
-                  placeholder="Paste WhatsApp bill with PICKUP CODE..."
-                  className="w-full rounded-xl border border-white/10 bg-navy-950/80 p-3 text-xs text-ivory-50 focus:outline-none focus:border-tealbrand-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleImportPaste}
-                  className="w-full rounded-xl bg-tealbrand-600 py-2.5 text-xs font-bold text-ivory-50"
-                >
-                  Match Code
-                </button>
-                {pasteMsg && <p className="text-xs text-brandgreen-300">{pasteMsg}</p>}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </main>
 
-      {/* Partner 4-Tab Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
+      {/* Printable Invoice / Bill Modal */}
+      {billOrder && <BillModal order={billOrder} onClose={() => setBillOrder(null)} />}
+
+      {/* Mobile Partner 4-Tab Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 mx-auto w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 safe-pb">
         <div className="grid grid-cols-4 gap-1">
           {[
             { id: 'new', label: 'New', icon: Inbox, badge: pendingOrders.length, hot: true },

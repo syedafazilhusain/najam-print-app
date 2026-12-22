@@ -112,7 +112,15 @@ input[type='number'] {
   -moz-appearance: textfield;
 }
 
-/* Thermal receipt print support */
+/* Safe area helpers for Android/iOS status bars & gesture bars */
+.safe-pt {
+  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+}
+.safe-pb {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px);
+}
+
+/* Thermal / Invoice print support — ONLY print the BillModal! */
 @media print {
   body {
     background: white !important;
@@ -120,5 +128,19 @@ input[type='number'] {
   }
   body::before {
     display: none !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .bill-print-area,
+  .bill-print-area * {
+    visibility: visible;
+  }
+  .bill-print-area {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
   }
 }

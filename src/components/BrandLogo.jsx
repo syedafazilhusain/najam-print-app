@@ -14,7 +14,7 @@ export default function BrandLogo({ className = 'h-10', showWordmark = false, si
         className={`inline-flex items-center overflow-hidden rounded-xl border border-tealbrand-400/25 bg-gradient-to-br from-[#0B3338] to-[#040B14] shadow-teal ${className}`}
       >
         <img
-          src="/images/shop-logo.png"
+          src="./images/shop-logo.png"
           alt="Najam Online Workshop — Najam Cyber Cafe & Xerox logo"
           className="h-full w-full object-contain scale-[1.08]"
         />
@@ -30,7 +30,7 @@ export default function BrandLogo({ className = 'h-10', showWordmark = false, si
         }`}
       >
         <img
-          src="/images/shop-logo.png"
+          src="./images/shop-logo.png"
           alt="Najam Online Workshop logo"
           className="h-full w-full object-cover object-center scale-[1.28]"
         />

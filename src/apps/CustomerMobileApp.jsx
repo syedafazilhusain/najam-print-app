@@ -21,6 +21,7 @@ import {
   Phone,
   Plus,
   Printer,
+  Receipt,
   ShoppingBag,
   Sparkles,
   Store,
@@ -29,6 +30,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import BillModal from '../components/BillModal';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import {
   COLOR_MODES,
@@ -144,6 +146,28 @@ export default function CustomerMobileApp() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [copiedCode, setCopiedCode] = useState(null);
+  const [billOrder, setBillOrder] = useState(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  // Detect soft keyboard focus so sticky bottom bar never clips over keyboard
+  useEffect(() => {
+    const onFocusIn = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') setKeyboardOpen(true);
+    };
+    const onFocusOut = () => {
+      setTimeout(() => {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') setKeyboardOpen(false);
+      }, 120);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
 
   // Live orders belonging to this customer device
   const [myCodes, setMyCodes] = useState(loadMyOrderCodes);
@@ -353,12 +377,13 @@ export default function CustomerMobileApp() {
         prev.some((o) => o.code === order.code) ? prev : [order, ...prev]
       );
 
-      // Reset cart cleanly & jump to Zomato-style LIVE Order Tracker!
+      // Reset cart cleanly, jump to Live Tracker & auto-open Official Bill receipt!
       setFiles([]);
       setNotes('');
       setPickupCode(generatePickupCode());
       setSheetOpen(false);
       setTab('orders');
+      setBillOrder(order);
     } finally {
       setSubmitting(false);
     }
@@ -392,13 +417,13 @@ export default function CustomerMobileApp() {
         }}
       />
 
-      {/* Native Sticky App Bar */}
-      <header className="sticky top-0 z-40 bg-gradient-to-b from-[#0A2D33]/98 to-[#071D23]/95 backdrop-blur-lg border-b border-tealbrand-400/15 px-4 pt-3 pb-3">
+      {/* Native Sticky App Bar (with safe-area-inset-top for Android status bar!) */}
+      <header className="sticky top-0 z-40 bg-gradient-to-b from-[#0A2D33]/98 to-[#071D23]/95 backdrop-blur-lg border-b border-tealbrand-400/15 px-4 pb-3 safe-pt">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-9 w-[96px] shrink-0 overflow-hidden rounded-xl border border-tealbrand-400/30 bg-[#05181D]">
               <img
-                src="/images/shop-logo.png"
+                src="./images/shop-logo.png"
                 alt="Najam Online Workshop"
                 className="h-full w-full object-cover object-center scale-[1.28]"
               />
@@ -759,25 +784,38 @@ export default function CustomerMobileApp() {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  updateFile(item.id, { pages: Math.max(1, item.pages - 1) })
+                                  updateFile(item.id, {
+                                    pages: Math.max(1, (parseInt(item.pages, 10) || 1) - 1),
+                                  })
                                 }
                                 className="h-7 w-7 rounded-lg bg-white/[0.06] flex items-center justify-center"
                               >
                                 <Minus className="w-3.5 h-3.5" />
                               </button>
                               <input
-                                type="number"
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
                                 value={item.pages}
-                                onChange={(e) =>
-                                  updateFile(item.id, {
-                                    pages: Math.max(1, parseInt(e.target.value, 10) || 1),
-                                  })
-                                }
-                                className="w-10 text-center bg-transparent font-mono text-sm font-bold text-ivory-50 focus:outline-none"
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  const raw = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                  updateFile(item.id, { pages: raw === '' ? '' : parseInt(raw, 10) });
+                                }}
+                                onBlur={() => {
+                                  const num = parseInt(item.pages, 10);
+                                  if (!num || num < 1) updateFile(item.id, { pages: 1 });
+                                }}
+                                aria-label="Number of pages"
+                                className="w-12 text-center bg-transparent font-mono text-sm font-bold text-ivory-50 focus:outline-none"
                               />
                               <button
                                 type="button"
-                                onClick={() => updateFile(item.id, { pages: item.pages + 1 })}
+                                onClick={() =>
+                                  updateFile(item.id, {
+                                    pages: (parseInt(item.pages, 10) || 0) + 1,
+                                  })
+                                }
                                 className="h-7 w-7 rounded-lg bg-gold-500/20 text-gold-300 flex items-center justify-center"
                               >
                                 <Plus className="w-3.5 h-3.5" />
@@ -794,25 +832,38 @@ export default function CustomerMobileApp() {
                             <button
                               type="button"
                               onClick={() =>
-                                updateFile(item.id, { copies: Math.max(1, item.copies - 1) })
+                                updateFile(item.id, {
+                                  copies: Math.max(1, (parseInt(item.copies, 10) || 1) - 1),
+                                })
                               }
                               className="h-7 w-7 rounded-lg bg-white/[0.06] flex items-center justify-center"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               value={item.copies}
-                              onChange={(e) =>
-                                updateFile(item.id, {
-                                  copies: Math.max(1, parseInt(e.target.value, 10) || 1),
-                                })
-                              }
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+                                updateFile(item.id, { copies: raw === '' ? '' : parseInt(raw, 10) });
+                              }}
+                              onBlur={() => {
+                                const num = parseInt(item.copies, 10);
+                                if (!num || num < 1) updateFile(item.id, { copies: 1 });
+                              }}
+                              aria-label="Number of copies"
                               className="w-12 text-center bg-transparent font-mono text-sm font-bold text-ivory-50 focus:outline-none"
                             />
                             <button
                               type="button"
-                              onClick={() => updateFile(item.id, { copies: item.copies + 1 })}
+                              onClick={() =>
+                                updateFile(item.id, {
+                                  copies: (parseInt(item.copies, 10) || 0) + 1,
+                                })
+                              }
                               className="h-7 w-7 rounded-lg bg-gold-500/20 text-gold-300 flex items-center justify-center"
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -985,12 +1036,19 @@ export default function CustomerMobileApp() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBillOrder(ord)}
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-gold-400/35 bg-gold-500/15 py-2.5 text-xs font-bold text-gold-200"
+                        >
+                          <Receipt className="w-3.5 h-3.5" /> Bill
+                        </button>
                         <a
                           href={`tel:${SHOP.phones[0].tel}`}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-navy-950/70 py-2.5 text-xs font-semibold text-ivory-100"
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-navy-950/70 py-2.5 text-xs font-semibold text-ivory-100"
                         >
-                          <Phone className="w-3.5 h-3.5 text-gold-400" /> Call Shop
+                          <Phone className="w-3.5 h-3.5 text-gold-400" /> Call
                         </a>
                         <a
                           href={buildWhatsAppUrl(
@@ -999,9 +1057,9 @@ export default function CustomerMobileApp() {
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366]/15 border border-[#25D366]/40 py-2.5 text-xs font-bold text-[#6df29c]"
+                          className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#25D366]/15 border border-[#25D366]/40 py-2.5 text-xs font-bold text-[#6df29c]"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                          <MessageCircle className="w-3.5 h-3.5" /> Share
                         </a>
                       </div>
                     </div>
@@ -1023,7 +1081,7 @@ export default function CustomerMobileApp() {
             >
               <div className="relative overflow-hidden rounded-3xl border border-gold-400/25 h-44">
                 <img
-                  src="/images/real-storefront.webp"
+                  src="./images/real-storefront.webp"
                   alt="Najam Cyber Cafe & Xerox storefront"
                   className="h-full w-full object-cover"
                 />
@@ -1089,22 +1147,21 @@ export default function CustomerMobileApp() {
         </AnimatePresence>
       </main>
 
-      {/* Sticky Instamart-Style Cart Checkout Bar (only on Print tab when cart has files) */}
+      {/* Sticky Instamart-Style Cart Checkout Bar (flexbox-centered so Framer Motion transform NEVER shifts it!) */}
       <AnimatePresence>
-        {tab === 'print' && files.length > 0 && !sheetOpen && (
-          <motion.div
-            initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 60, opacity: 0 }}
-            className="fixed bottom-[74px] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[424px] z-40"
-          >
-            <button
+        {tab === 'print' && files.length > 0 && !sheetOpen && !keyboardOpen && (
+          <div className="fixed bottom-[74px] inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+            <motion.button
               type="button"
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              transition={{ duration: 0.22 }}
               onClick={() => setSheetOpen(true)}
-              className="w-full rounded-2xl bg-gradient-to-r from-brandgreen-500 to-tealbrand-500 px-4 py-3.5 text-navy-950 shadow-[0_12px_36px_rgba(34,197,94,0.38)] flex items-center justify-between active:scale-[0.98] transition"
+              className="pointer-events-auto w-full max-w-[424px] rounded-2xl bg-gradient-to-r from-brandgreen-500 to-tealbrand-500 px-4 py-3.5 text-navy-950 shadow-[0_12px_36px_rgba(34,197,94,0.42)] flex items-center justify-between active:scale-[0.98] transition"
             >
               <div className="text-left">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-wider opacity-80">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-wider opacity-85">
                   {files.length} file{files.length > 1 ? 's' : ''} · {totals.totalSheets} sheet
                   {totals.totalSheets > 1 ? 's' : ''}
                 </p>
@@ -1115,8 +1172,8 @@ export default function CustomerMobileApp() {
               <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold">
                 View Bill <ArrowRight className="w-4 h-4" />
               </span>
-            </button>
-          </motion.div>
+            </motion.button>
+          </div>
         )}
       </AnimatePresence>
 
@@ -1243,8 +1300,12 @@ export default function CustomerMobileApp() {
         )}
       </AnimatePresence>
 
-      {/* Native 4-Tab Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))]">
+      {/* Official Printable Bill Modal */}
+      {billOrder && <BillModal order={billOrder} onClose={() => setBillOrder(null)} />}
+
+      {/* Native 4-Tab Bottom Navigation Bar (hidden while keyboard open!) */}
+      {!keyboardOpen && (
+      <nav className="fixed bottom-0 inset-x-0 mx-auto w-full max-w-md sm:max-w-lg z-40 border-t border-tealbrand-400/15 bg-[#06181E]/96 backdrop-blur-xl px-2 pt-2 safe-pb">
         <div className="grid grid-cols-4 gap-1">
           {[
             { id: 'home', label: 'Home', icon: Home },
@@ -1284,6 +1345,7 @@ export default function CustomerMobileApp() {
           })}
         </div>
       </nav>
+      )}
     </div>
   );
 }
