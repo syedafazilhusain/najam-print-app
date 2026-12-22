@@ -77,4 +77,7 @@
     .print-image img { width: 100%; max-height: 270mm; object-fit: contain; }
   .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; max-height: none !important; overflow: visible !important; }
   .no-print { display: none !important; }
+  /* a bill: only the pop-up, from the top of the page */
+  body:has(> .sheet .print-area) > :is(#root, .print-image) { display: none !important; }
+  .sheet, .sheet *:has(.print-area) { display: block !important; position: static !important; max-width: none !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
 }

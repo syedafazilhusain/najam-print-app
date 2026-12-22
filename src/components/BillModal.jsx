@@ -11,7 +11,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
   const paid = order.status === 'delivered';
   const cancelled = order.status === 'cancelled';
   return (
-    <div dir="ltr" lang="en"><Modal title="Bill" onClose={onClose} footer={
+    <Modal dir="ltr" lang="en" title="Bill" onClose={onClose} footer={
       <div className="flex gap-3">
         <button type="button" className="btn-main flex-1" onClick={() => printPage(`Bill ${order.code}`)}><Printer size={18} /> Print</button>
         <a className="btn-line flex-1" target="_blank" rel="noopener noreferrer" href={buildWhatsAppUrl(to, buildOrderWhatsAppMessage(order))}><MessageCircle size={18} /> WhatsApp</a>
@@ -45,7 +45,7 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span>{cancelled ? <s className="font-normal">₹{formatINR(order.totalAmount)}</s> : <span>₹{formatINR(order.totalAmount)}</span>}</p>
         {cancelled && <p className="num mt-1 flex justify-between text-xl font-bold text-[#BE1E34]"><span>To pay</span><span>₹0</span></p>}
       </div>
-    </Modal></div>
+    </Modal>
   );
 }
 

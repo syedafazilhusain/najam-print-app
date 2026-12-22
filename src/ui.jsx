@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Minus, Plus, X } from 'lucide-react';
 
 export function Logo({ size = 44, counter = false }) {
@@ -111,7 +112,8 @@ export function SheetPreview({ item, size = 104 }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer }) {
+// Drawn straight into <body>: inside the sticky header it would sit under the bottom bar.
+export function Modal({ title, onClose, children, footer, ...page }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -123,8 +125,8 @@ export function Modal({ title, onClose, children, footer }) {
     document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = ''; back?.focus?.(); };
   }, []);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+  return createPortal(
+    <div {...page} className="sheet fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="no-print absolute inset-0 bg-[#15132B]/60" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
         className="rise relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-paper outline-none sm:rounded-[28px]">
@@ -132,11 +134,10 @@ export function Modal({ title, onClose, children, footer }) {
           <h2 className="text-xl">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center"><X size={22} /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}{!footer && <div className="safe-b" />}</div>
         {footer && <div className="no-print safe-b border-t border-line px-5 pt-3">{footer}</div>}
       </div>
-    </div>
-  );
+    </div>, document.body);
 }
 
 // group: several buttons inside, so a tap on the words must not press the first one.
