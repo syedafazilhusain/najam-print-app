@@ -302,4 +302,12 @@ const SC=[
 const QR=await new Promise(k=>{const i=new Image();i.onload=()=>k(i);i.src='/g/qr.svg'});
 function lerp3(a,b,k){return a.map((v,i)=>lerp(v,b[i],k))}
 for(const c of clouds)c.children.forEach(m=>{m.material.emissive=new T.Color('#fff');m.material.emissiveIntensity=.35});const clean=()=>{hideA3();s.environmentIntensity=.72;for(const c of cast){c.root.removeFromParent();s.add(c.root)}Ch.root.visible=false;sheet.scale.set(1,1,1);sheet.rotation.set(0,0,0);dark.scale.setScalar(1);fl.position.y=0};
-window.END=56.4;window.frame=t=>{clean();P.body.material.color.set('#fff');sun.intensity=1.9;const[a,b,f]=SC.find(([a,b])=>t>=a&&t<b)||SC[SC.length-1];o.clearRect(0,0,W,H);f(t-a);return out.toDataURL('image/jpeg',.93)};window.ready=1;
+window.END=56.4;window.frame=t=>{clean();P.body.material.color.set('#fff');sun.intensity=1.9;const[a,b,f]=SC.find(([a,b])=>t>=a&&t<b)||SC[SC.length-1];o.clearRect(0,0,W,H);f(t-a);return out.toDataURL('image/jpeg',.93)};
+window.dp=(k)=>{clean();o.clearRect(0,0,W,H);sun.intensity=1.9;fl.visible=false;const V_={
+ a:{bg:['#FF8A6B','#F2553D'],p:{ry:.1,side:-.07,hl:[-1.0,.7,.35],hr:[.98,.72,.35],er:[1,-.2,0],face:{eye:.72,look:[.85,-.05],brow:.55,browY:.35,smile:1,open:0,mw:1.15,mx:.5,cheek:1.2}}},
+ b:{bg:['#6FD0FF','#1E9BE8'],p:{ry:0,side:.03,hl:[-.74,1.32,.42],hr:[.74,1.32,.42],el:[-1,-.5,0],er:[1,-.5,0],face:{eye:1.9,look:[.35,-.1],open:.75,mw:.62,smile:.05,browY:1,cheek:1.3}}},
+ c:{bg:['#7BE3A6','#22B56C'],p:{ry:-.08,side:.08,hl:[-1.0,.7,.35],hr:[1.0,1.85,.45],er:[1,-.5,0],face:{mode:'happy',open:.95,smile:1,mw:1.25,browY:.6,cheek:1.4}}}}[k];
+ const g=o.createRadialGradient(W/2,900,60,W/2,960,760);g.addColorStop(0,V_.bg[0]);g.addColorStop(1,V_.bg[1]);o.fillStyle=g;o.fillRect(0,0,W,H);
+ show(P);P.pose({...foot,hy:.72,...V_.p});view([0,1.86,10.3],[0,1.68,0]);sun.position.set(-3,8,8);
+ o.save();o.shadowColor='rgba(60,20,0,.28)';o.shadowBlur=46;o.shadowOffsetX=16;o.shadowOffsetY=20;paint();o.restore();
+ const c=document.createElement('canvas');c.width=c.height=1080;c.getContext('2d').drawImage(out,0,-420);fl.visible=true;return c.toDataURL('image/png')};window.ready=1;

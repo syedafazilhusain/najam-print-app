@@ -62,6 +62,10 @@ function drawFace(x,f,o){ // printed in ink on the page
   const h=S*H/W;x.fillStyle='#FFFFFF';x.fillRect(0,0,S,h);
   x.lineCap='round';x.lineJoin='round';
   x.strokeStyle=C.lav;x.lineWidth=13;[[.2,.8],[.2,.66],[.2,.74]].forEach(([a,b],i)=>{x.beginPath();x.moveTo(a*S,h*(.755+i*.058));x.lineTo(b*S,h*(.755+i*.058));x.stroke()});
+  if(f.tape){x.fillStyle='rgba(255,236,196,.75)';x.fillRect(S*.41,0,S*.18,h*.17);x.fillRect(S*.41,h*.93,S*.18,h*.07)}
+  if(f.band){x.fillStyle=f.band;x.fillRect(0,h*.125,S,h*.06);x.fillStyle='rgba(255,255,255,.85)';x.fillRect(0,h*.148,S,h*.012)}
+  if(f.abs>0){x.fillStyle='#fff';x.globalAlpha=Math.min(1,f.abs*4);x.fillRect(S*.14,h*.7,S*.72,h*.22);x.globalAlpha=1;const sm=f.smear||0;x.strokeStyle=C.ink;x.lineWidth=11;let n=f.abs*6;for(let i=0;i<6;i++){const k=clamp(n-i);if(k<=0)break;const cx=S*(i%2?.605:.395),cy_=h*(.725+(i>>1)*.075);x.save();x.globalAlpha=1-.55*sm;x.setLineDash([420*k,1000]);x.beginPath();x.roundRect(cx-46+sm*Math.sin(i*2.3)*10,cy_-24+sm*(8+i*2),92,48*(1+sm*.25),20);x.stroke();x.restore()}
+    if(sm>0){for(let i=0;i<15;i++){const X=S*(.29+.42*((i*37%15)/15)),Y=h*(.72+.13*((i*53%15)/15)),L=sm*(60+((i*29)%7)*24);const g=x.createLinearGradient(0,Y,0,Y+L);g.addColorStop(0,'rgba(27,24,56,.75)');g.addColorStop(1,'rgba(27,24,56,.25)');x.fillStyle=g;x.beginPath();x.roundRect(X-5,Y,10+(i%3)*3,L,7);x.fill()}x.fillStyle=`rgba(60,54,110,${.2*sm})`;x.beginPath();x.ellipse(S/2,h*.82,150,95*sm,0,0,7);x.fill()}}
   if(f.ink){x.fillStyle='#1B1838';const K=f.ink;for(const[a,b,r]of[[.1,.12,58],[.03,.2,40],[.22,.05,34],[.9,.52,46],[.97,.6,34],[.14,.86,62],[.05,.78,36],[.3,.93,30],[.78,.9,44],[.62,.66,20],[.36,.7,15],[.52,.08,17],[.86,.72,15],[.2,.6,13]]){x.beginPath();x.arc(a*S,b*h,r*K,0,7);x.fill()}x.fillRect(.13*S-6*K,.86*h,12*K,70*K);x.fillRect(.9*S-5*K,.52*h,10*K,95*K)}
   const cy=h*.405,ex=.185*S;
   if(f.cheek){x.fillStyle=`rgba(255,122,150,${.38*f.cheek})`;for(const s of[-1,1]){x.beginPath();x.ellipse(S/2+s*S*.315,cy+80,40,25,0,0,7);x.fill()}}
