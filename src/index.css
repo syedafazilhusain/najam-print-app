@@ -69,6 +69,24 @@
 @keyframes hello { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(2.2deg) translateY(-3px); } }
 .printu { animation: hello 2.6s ease-in-out infinite; transform-origin: 50% 96%; }
 
+/* Rings that go out from the little town while the phone's place is looked for */
+@keyframes radar { from { transform: translate(-50%, -50%) scale(.25); opacity: .5; } to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+.radar { position: absolute; inset: 0; }
+.radar i { position: absolute; left: 50%; top: 62%; width: 150%; aspect-ratio: 1.55; border-radius: 50%; background: rgb(255 255 255 / .22); animation: radar 6s linear infinite; }
+.radar i:nth-child(2) { animation-delay: -2s; }
+.radar i:nth-child(3) { animation-delay: -4s; }
+.radar-on i { animation-duration: 2.4s; }
+.radar-on i:nth-child(2) { animation-delay: -.8s; }
+.radar-on i:nth-child(3) { animation-delay: -1.6s; }
+
+/* Slow clouds over the town */
+@keyframes drift { from { transform: translateX(-10px); } to { transform: translateX(22px); } }
+.sky i { position: absolute; width: 74px; height: 22px; border-radius: 99px; background: rgb(255 255 255 / .16); animation: drift 7s ease-in-out infinite alternate; }
+.sky i::before { content: ''; position: absolute; left: 17px; bottom: 5px; width: 34px; height: 34px; border-radius: 50%; background: inherit; clip-path: inset(0 0 17px 0); }
+.sky i:nth-child(1) { left: 7%; top: 21%; }
+.sky i:nth-child(2) { right: 8%; top: 17%; scale: .8; animation-duration: 9s; }
+.sky i:nth-child(3) { right: 12%; bottom: 5%; scale: .65; animation-duration: 11s; }
+
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 .rise { animation: rise .22s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

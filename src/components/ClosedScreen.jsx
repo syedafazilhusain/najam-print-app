@@ -4,7 +4,7 @@ import { isNight, opensLine, timeLeft } from '../lib/hours';
 import { useLine } from '../lib/lines';
 
 const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-function Moving({ name, className, ...size }) {
+export function Moving({ name, className, ...size }) {
   // the still picture shows until the moving one has loaded
   return <img src={`./art/${name}${still ? '-still' : ''}.webp`} alt="" {...size} style={{ background: `url(./art/${name}-still.webp) center/contain no-repeat` }} onLoad={(e) => { e.currentTarget.style.background = 'none'; }} className={className} />;
 }

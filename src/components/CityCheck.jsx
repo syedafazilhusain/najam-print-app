@@ -6,15 +6,42 @@ import { SHOP } from '../data/shopData';
 import { parseSpot, placeAt, searchIndia } from '../lib/places';
 import { Labelled } from '../ui';
 import { LANGS } from './LangPicker';
+import { Moving } from './ClosedScreen';
 import { loadMe } from './Login';
 
 const STATE = { pending: ['Sent to the shop', 'दुकान को भेज दिया', 'دکان کو بھیج دیا'], accepted: ['Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा', 'منظور ہوا۔ جلدی پرنٹ ہوگا'], printed: ['Ready', 'तैयार है', 'تیار ہے'], out: ['On the way', 'रास्ते में है', 'راستے میں ہے'] };
+
+// What Kagzu says while he looks for the person.
+const SAY = {
+  wait: [['Bolo bhai, kidhar ho?', 'बोलो भाई, किधर हो?', 'بولو بھائی، کدھر ہو؟'], ['Main lens leke ready hu!', 'मैं लेंस लेके रेडी हूँ!', 'میں لینس لے کے ریڈی ہوں!'], ['Ek tap, aur main dhoondh lunga!', 'एक टैप, और मैं ढूँढ लूँगा!', 'ایک ٹیپ، اور میں ڈھونڈ لوں گا!']],
+  look: [['Dhoondh raha hu...', 'ढूँढ रहा हूँ...', 'ڈھونڈ رہا ہوں...'], ['Ped ke peeche to nahi ho?', 'पेड़ के पीछे तो नहीं हो?', 'پیڑ کے پیچھے تو نہیں ہو؟'], ['Is gali me dekhta hu...', 'इस गली में देखता हूँ...', 'اس گلی میں دیکھتا ہوں...'], ['Chai ki tapri pe ho kya?', 'चाय की टपरी पे हो क्या?', 'چائے کی ٹپری پہ ہو کیا؟']],
+  lost: [['Arre, kahan chhup gaye?', 'अरे, कहाँ छुप गए?', 'ارے، کہاں چھپ گئے؟']],
+  found: [['Mil gaye! Aa jao!', 'मिल गए! आ जाओ!', 'مل گئے! آ جاؤ!']],
+};
+function Scene({ L, mood, children }) {
+  const [i, setI] = useState(0);
+  useEffect(() => { setI(0); const t = setInterval(() => setI((n) => n + 1), mood === 'look' ? 2400 : 4200); return () => clearInterval(t); }, [mood]);
+  useEffect(() => { new Image().src = './art/found.webp'; }, []); // ready for the moment it is needed
+  const line = L(...SAY[mood][i % SAY[mood].length]);
+  return (
+    <div className="relative flex min-h-[330px] flex-1 flex-col overflow-hidden rounded-[34px] bg-brand pt-[68px]">
+      {children}
+      <div aria-hidden="true" className="sky"><i /><i /><i /></div>
+      <div aria-hidden="true" className={`radar ${mood === 'look' ? 'radar-on' : ''}`}><i /><i /><i /></div>
+      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center pb-3">
+        <p key={line} dir="auto" className="pop relative max-w-[88%] rounded-[22px] bg-white px-5 py-2.5 text-center text-[18px] font-semibold leading-snug text-letter after:absolute after:left-1/2 after:top-full after:-ml-2.5 after:-mt-px after:border-x-[10px] after:border-t-[12px] after:border-x-transparent after:border-t-white [[lang=ur]_&]:leading-[1.9]">{line}</p>
+        <Moving key={mood === 'found' ? 'f' : 's'} name={mood === 'found' ? 'found' : 'seek'} width="680" height="540" className="mt-3 h-auto w-[min(104%,440px)] max-w-none" />
+      </div>
+    </div>
+  );
+}
 
 /* The app stays shut until the phone's location is known. Outside Amravati there is only the survey. */
 export default function CityCheck({ L, lang, setLang, active, onIn }) {
   const [step, setStep] = useState(() => { const p = loadSpot(); return p && !isNear(p) ? (interestSent() ? 'thanks' : 'survey') : 'ask'; });
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState('');
+  const [found, setFound] = useState(false);
   const box = useRef(null);
   useEffect(() => { box.current?.scrollTo(0, 0); box.current?.focus(); }, [step]);
 
@@ -26,7 +53,7 @@ export default function CityCheck({ L, lang, setLang, active, onIn }) {
     setFinding(true); setError('');
     try {
       const p = await findPhone();
-      if (isNear(p)) { onIn(); return; }
+      if (isNear(p)) { setFound(true); setTimeout(onIn, 1500); return; } // Kagzu gets his moment first
       if (step === 'ask') setStep(interestSent() ? 'thanks' : 'survey');
       else setError(L('You are still outside Amravati.', 'आप अभी भी अमरावती से बाहर हैं।', 'آپ ابھی بھی امراوتی سے باہر ہیں۔'));
     } catch (e) {
@@ -39,17 +66,22 @@ export default function CityCheck({ L, lang, setLang, active, onIn }) {
   // Someone who came back to Amravati gets in without pressing anything.
   useEffect(() => { let on = true; if (step !== 'ask') findPhone().then((p) => on && isNear(p) && onIn()).catch(() => {}); return () => { on = false; }; }, []);
   const Again = <button type="button" onClick={find} disabled={finding} className="btn w-full text-ink">{finding ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}{L('Check my location again', 'मेरी लोकेशन फिर से देखें', 'میری لوکیشن پھر سے دیکھیں')}</button>;
+  const Langs = (
+    <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
+      {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
+    </div>
+  );
   const Problem = error && <p role="alert" className="mt-3 rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-medium text-letter">{error}</p>;
 
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Your location', 'आपकी लोकेशन', 'آپ کی لوکیشن')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page outline-none">
       <div className="mx-auto flex min-h-full max-w-lg flex-col p-4">
-        <div className={`relative flex shrink-0 items-end justify-center rounded-[34px] bg-brand pb-2 ${step === 'survey' ? 'h-[186px]' : 'h-[236px]'}`}>
-          <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
-            {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
+        {step === 'ask' ? <Scene L={L} mood={found ? 'found' : finding ? 'look' : error ? 'lost' : 'wait'}>{Langs}</Scene> : (
+          <div className={`relative flex shrink-0 items-end justify-center rounded-[34px] bg-brand pb-2 ${step === 'survey' ? 'h-[186px]' : 'h-[236px]'}`}>
+            {Langs}
+            <img src={`./art/${step === 'thanks' ? 'printu-jump' : 'printu-hi'}.webp`} alt="" className={step === 'survey' ? 'h-[122px]' : 'printu h-[166px]'} />
           </div>
-          <img src={`./art/${step === 'thanks' ? 'printu-jump' : 'printu-hi'}.webp`} alt="" className={step === 'survey' ? 'h-[122px]' : 'printu h-[166px]'} />
-        </div>
+        )}
 
         {active.length > 0 && (
           <section className="mt-4 rounded-[24px] bg-c4 p-4 text-letter">
@@ -61,12 +93,12 @@ export default function CityCheck({ L, lang, setLang, active, onIn }) {
 
         {step === 'ask' && (
           <>
-            <h1 className="mt-5 text-[26px]">{L('First, set your location', 'पहले अपनी लोकेशन सेट करें', 'پہلے اپنی لوکیشن سیٹ کریں')}</h1>
-            <p className="mt-2 text-soft">{L('The app works only in Amravati. It opens as soon as we see that you are here.', 'ऐप सिर्फ़ अमरावती में चलती है। आप यहीं हैं, यह दिखते ही खुल जाएगी।', 'ایپ صرف امراوتی میں چلتی ہے۔ آپ یہیں ہیں، یہ دکھتے ہی کھل جائے گی۔')}</p>
+            <h1 className="mt-4 text-[26px]">{L('First, set your location', 'पहले अपनी लोकेशन सेट करें', 'پہلے اپنی لوکیشن سیٹ کریں')}</h1>
+            <p className="mt-1.5 text-soft">{L('The app works only in Amravati. It opens as soon as we see that you are here.', 'ऐप सिर्फ़ अमरावती में चलती है। आप यहीं हैं, यह दिखते ही खुल जाएगी।', 'ایپ صرف امراوتی میں چلتی ہے۔ آپ یہیں ہیں، یہ دکھتے ہی کھل جائے گی۔')}</p>
             {Problem}
-            <div className="safe-b mt-auto space-y-2 pt-6">
+            <div className="safe-b space-y-2 pt-3">
               <p className="text-[14px] text-soft">{L('The shop sees only whether you are in Amravati, not your exact place.', 'दुकान को सिर्फ़ यह दिखता है कि आप अमरावती में हैं या नहीं, आपकी सही जगह नहीं।', 'دکان کو صرف یہ دکھتا ہے کہ آپ امراوتی میں ہیں یا نہیں، آپ کی صحیح جگہ نہیں۔')} <a href="./privacy.html" className="underline underline-offset-4">{L('Privacy', 'प्राइवेसी')}</a></p>
-              <button type="button" onClick={find} disabled={finding} className="btn-main min-h-[62px] w-full text-[18px]">{finding ? <Loader2 size={21} className="animate-spin" /> : <LocateFixed size={21} />}{finding ? L('Finding you', 'लोकेशन देख रहे हैं', 'لوکیشن دیکھ رہے ہیں') : L('Use my current location', 'मेरी अभी की लोकेशन लें', 'میری ابھی کی لوکیشن لیں')}</button>
+              <button type="button" onClick={find} disabled={finding || found} className="btn-main min-h-[62px] w-full text-[18px]">{found ? <Check size={21} /> : finding ? <Loader2 size={21} className="animate-spin" /> : <LocateFixed size={21} />}{found ? L('Found you', 'मिल गए', 'مل گئے') : finding ? L('Finding you', 'लोकेशन देख रहे हैं', 'لوکیشن دیکھ رہے ہیں') : L('Use my current location', 'मेरी अभी की लोकेशन लें', 'میری ابھی کی لوکیشن لیں')}</button>
             </div>
           </>
         )}
