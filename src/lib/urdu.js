@@ -1,6 +1,7 @@
 // Urdu for every fixed sentence in the customer app, looked up by its English text.
 // Sentences with a number or name inside carry their Urdu where they are written.
 export default {
+  'Printu’s videos': 'پرنٹو کی ویڈیوز', 'Saved videos play without internet too.': 'محفوظ ویڈیوز بغیر انٹرنیٹ کے بھی چلتی ہیں۔', 'Saved on this phone': 'فون میں محفوظ ہے', 'All videos are saved on this phone': 'ساری ویڈیوز فون میں محفوظ ہیں', 'Some videos were not saved. Check your internet and try again.': 'کچھ ویڈیوز محفوظ نہیں ہوئیں۔ انٹرنیٹ دیکھ کر دوبارہ دبائیں۔', 'This video is not saved on your phone yet. Connect to the internet once to watch it.': 'یہ ویڈیو ابھی فون میں محفوظ نہیں ہے۔ ایک بار انٹرنیٹ چلا کر دیکھیں۔', 'Previous video': 'پچھلی ویڈیو', 'Next video': 'اگلی ویڈیو', 'Downloaded': 'ڈاؤن لوڈ ہو گئی', 'Not saved. Try again': 'محفوظ نہیں ہوئی۔ دوبارہ دبائیں', 'Download video': 'ویڈیو ڈاؤن لوڈ کریں', 'Close': 'بند کریں', 'Try again': 'دوبارہ کوشش کریں',
   'Good morning': 'صبح بخیر', 'Good afternoon': 'السلام علیکم', 'Good evening': 'شام بخیر',
   'Print': 'پرنٹ', 'Orders': 'آرڈر', 'Shop': 'دکان', 'order': 'آرڈر', 'orders': 'آرڈر', 'page': 'صفحہ', 'pages': 'صفحے',
   'Saved': 'محفوظ ہو گیا', 'Add another file': 'ایک اور فائل جوڑیں', 'Pay at the shop': 'دکان پر دیں', 'Continue': 'آگے بڑھیں',

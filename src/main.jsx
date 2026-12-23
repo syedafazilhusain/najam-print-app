@@ -7,6 +7,7 @@ import './index.css';
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.ready.then((r) => setTimeout(() => r.active?.postMessage({ keep: performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]) }), 3000));
   });
 }
 

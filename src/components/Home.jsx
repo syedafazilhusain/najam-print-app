@@ -11,6 +11,7 @@ import { Modal, lookOf } from '../ui';
 import LangPicker from './LangPicker';
 import Addresses, { kindName } from './Addresses';
 import { FormInfo } from './OtherServices';
+import Videos from './Videos';
 
 /* Violet strip behind the phone's clock, so the page never shows through it. */
 export const ClockStrip = () => <div aria-hidden="true" className="safe-t fixed inset-x-0 top-0 z-[31] mx-auto max-w-lg bg-brand" />;
@@ -97,6 +98,8 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
                 )}
               </div>
             </section>
+
+            <Videos L={L} now={now} />
 
             <section>
               <h2 className="px-4 text-[21px]">{L('Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>

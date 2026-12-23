@@ -107,7 +107,7 @@ SC.push([25.0,31.6,(t)=>{bgc(C.violet);show(P);const j=ss(.05,.55,t);const h=Mat
   if(t>1.2){const q=back(1.2,1.55,t),f=ss(1.2,1.32,t);o.save();o.translate(W/2,480);o.scale(lerp(2.2,1,f)*(f<1?1:lerp(.94,1,q)),lerp(2.2,1,f)*(f<1?1:lerp(.94,1,q)));o.globalAlpha=f;o.font='800 330px P';o.textAlign='center';o.textBaseline='middle';o.fillStyle=C.yellow;o.fillText('₹1',0,10);o.restore()}
   words(t,1.6,99,'per page, 28 February tak',662,56);
   if(t>2.3){const q=back(2.3,2.65,t);o.save();o.translate(W/2,1478);o.scale(q*(1+.02*Math.sin(t*6)),q*(1+.02*Math.sin(t*6)));o.fillStyle=C.yellow;o.beginPath();o.roundRect(-395,-62,790,124,62);o.fill();o.fillStyle=C.ink;o.font='800 54px P';o.textAlign='center';o.textBaseline='middle';o.fillText('App ka link neeche hai',0,3);o.restore()}
-  if(t>2.7){o.save();o.globalAlpha=ss(2.7,3,t);o.fillStyle='#fff';o.font='600 40px P';o.textAlign='center';o.fillText('Najam Cyber Cafe & Xerox',W/2,1612);o.fillText('Jameel Colony, Amravati',W/2,1668);o.restore()}}]);
+  if(t>2.7){o.save();o.globalAlpha=ss(2.7,3,t);o.fillStyle='#fff';o.font='600 40px P';o.textAlign='center';o.fillText('Najam Cyber Cafe & Xerox',W/2,1612);o.fillText('Jameel Colony',W/2,1668);o.restore()}}]);
 export const END=31.6;window.END=END;
 window.frame=t=>{hide();sun.intensity=1.9;const[a,b,f]=SC.find(([a,b])=>t>=a&&t<b)||SC[SC.length-1];o.clearRect(0,0,W,H);
   // text is drawn over the picture: draw into a second pass

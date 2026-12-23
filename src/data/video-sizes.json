@@ -1,0 +1,34 @@
+{
+ "chacha-1": {
+  "bytes": 1864251,
+  "secs": 43
+ },
+ "comedy-1": {
+  "bytes": 3449886,
+  "secs": 56
+ },
+ "delivery-1": {
+  "bytes": 3433149,
+  "secs": 32
+ },
+ "guide-1": {
+  "bytes": 3253504,
+  "secs": 48
+ },
+ "knock-1": {
+  "bytes": 3171166,
+  "secs": 41
+ },
+ "line-1": {
+  "bytes": 2130987,
+  "secs": 32
+ },
+ "raat-1": {
+  "bytes": 2515292,
+  "secs": 32
+ },
+ "suno-1": {
+  "bytes": 1791797,
+  "secs": 35
+ }
+}
