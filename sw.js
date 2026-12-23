@@ -1,4 +1,5 @@
-const CACHE_NAME = 'najam-cyber-cafe-v8';
+const CACHE_NAME = 'najam-cyber-cafe-v9';
+const KEEP = [CACHE_NAME, 'najam-videos']; // films saved for offline stay through updates
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -16,7 +17,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => !KEEP.includes(k)).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -38,4 +39,10 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => caches.match(request).then((res) => res || caches.match('./')))
   );
+});
+
+// The first visit loads its files before this worker is in charge. The page sends their names, so the app opens offline from then on.
+self.addEventListener('message', (event) => {
+  const urls = (event.data?.keep || []).filter((u) => u.startsWith(self.location.origin) && !/\/app\/|version\.json|\.mp4/.test(u));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(urls.map((u) => cache.match(u).then((hit) => hit || cache.add(u)).catch(() => {})))));
 });
