@@ -21,6 +21,8 @@ import { NEWS_PIC, newsLine, useLine } from '../lib/lines';
 import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudgesOn } from '../lib/nudge';
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import CityCheck from '../components/CityCheck';
+import { checkin, interestSent, loadArea } from '../lib/area';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar } from '../components/Home';
@@ -53,6 +55,8 @@ export default function CustomerMobileApp() {
   const places = savedPlaces || loadPlaces(orders);
   const keepPlaces = (p) => setPlaces(savePlaces(p));
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
+  // Asked once on a new phone. Someone who has ordered or saved an address is known to be from here.
+  const [cityAsk, setCityAsk] = useState(() => { const a = loadArea(); return a === 'other' ? !interestSent() : (!a && !loadSavedOrders().length && !loadPlaces().home && !loadPlaces().office); });
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
@@ -80,6 +84,7 @@ export default function CustomerMobileApp() {
 
   useEffect(() => {
     hasSession('customer').then((s) => setSignedIn(Boolean(s)));
+    checkin();
     const news = () => fetchOffers('customer').then((l) => { setOffers(l); return l; });
     news().then((l) => watchOffers(l[0]?.id || 0)).catch(() => {});
     const offOffers = subscribeOffers('customer', (o) => {
@@ -218,18 +223,20 @@ export default function CustomerMobileApp() {
     setCheckout(false);
     setPlaced(order);
     setSignedIn(true);
+    checkin();
     requestNotificationPermission();
   };
 
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
-    const dark = !login || theme === 'dark';
+    const light = login || cityAsk;
+    const dark = !light || theme === 'dark';
     barStyle(dark);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', !login ? '#5B3DF5' : dark ? '#100E20' : '#F5F4FA');
-  }, [login, theme]);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? '#5B3DF5' : dark ? '#100E20' : '#F5F4FA');
+  }, [login, cityAsk, theme]);
 
   const start = tab === 'print' && !placed && files.length === 0;
-  const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
+  const shut = hasTimes && !open && !login && !cityAsk && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
@@ -262,7 +269,7 @@ export default function CustomerMobileApp() {
 
         {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && holds && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
 
-        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
+        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} onCity={() => setCityAsk(true)} />}
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg">
@@ -284,10 +291,10 @@ export default function CustomerMobileApp() {
         </div>
       </div>
 
-      {login && (
+      {cityAsk ? <CityCheck L={L} lang={lang} setLang={setLang} onDone={(a) => { setCityAsk(false); if (a === 'other') setLogin(null); }} /> : login && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
           onSaved={(m) => {
-            setMe(m); setSignedIn(true); requestNotificationPermission();
+            setMe(m); setSignedIn(true); checkin(); requestNotificationPermission();
             fetchOrders('customer').then(setOrders).catch(() => {});
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
@@ -639,7 +646,7 @@ function Progress({ status, home, wait, L }) {
   );
 }
 
-function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang }) {
+function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang, onCity }) {
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   const [tips, setTips] = useState(nudgesOn);
   return (
@@ -680,6 +687,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, them
           <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
           {canNudge() && <Segmented label={L('Tips and reminders', 'टिप्स और रिमाइंडर', 'ٹپس اور ریمائنڈر')} value={tips} onChange={(v) => { setTips(v); setNudgesOn(v); }} options={[{ id: true, label: L('Reminders on', 'रिमाइंडर चालू', 'ریمائنڈر چالو') }, { id: false, label: L('Off', 'बंद', 'بند') }]} />}
           <InstallApp L={L} />
+          {loadArea() === 'other' && <button type="button" onClick={onCity} className="btn-line w-full">{L('Bring this service to my city', 'यह सर्विस मेरे शहर में लाओ', 'یہ سروس میرے شہر میں لاؤ')}</button>}
           <Account L={L} me={me} />
         </section>
       </div>

@@ -155,6 +155,36 @@ export async function fetchCustomers() {
   }
 }
 
+/* ---------- phones that use the app, and the survey for other cities ---------- */
+
+export async function phoneCheckin({ id, device, app, version, area }) {
+  await hasSession('customer'); // a fresh login goes along with it
+  const { error } = await db('customer').rpc('phone_checkin', { p_id: id, p_device: device, p_app: app, p_version: version, p_area: area || null });
+  if (error) throw error;
+}
+export async function submitInterest({ id, name, city, address, lat, lng }) {
+  const { error } = await db('customer').rpc('submit_interest', { p_id: id, p_name: name, p_city: city, p_address: address, p_lat: lat ?? null, p_lng: lng ?? null });
+  if (error) throw error;
+}
+async function allRows(table, columns, order) {
+  const PAGE = 1000;
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db('owner').from(table).select(columns).order(order[0], { ascending: false }).order(order[1]).range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < PAGE) return all;
+  }
+}
+export const fetchPhones = async () => (await allRows('app_phones', 'id,user_id,device,app,version,area,first_seen,last_seen', ['last_seen', 'id']))
+  .map((p) => ({ id: p.id, userId: p.user_id, device: p.device, app: p.app, version: p.version, area: p.area, firstSeen: p.first_seen, lastSeen: p.last_seen }));
+export const fetchInterest = async () => (await allRows('city_interest', 'phone_id,name,city,address,lat,lng,created_at', ['created_at', 'phone_id']))
+  .map((r) => ({ id: r.phone_id, name: r.name, city: r.city, address: r.address, lat: r.lat, lng: r.lng, createdAt: r.created_at }));
+export async function removeInterest(id) {
+  const { error } = await db('owner').from('city_interest').delete().eq('phone_id', id);
+  if (error) throw error;
+}
+
 export function subscribeAsks(onChange) {
   const client = db('owner');
   const channel = client.channel('customers-owner').on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, onChange).subscribe();

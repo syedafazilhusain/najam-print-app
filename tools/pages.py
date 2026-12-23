@@ -3,7 +3,7 @@ import re
 S = open('src/data/shopData.js').read()
 addr = re.search(r"addressFull:\s*'([^']+)'", S)[1]
 phones = re.findall(r"display: '([^']+)'", S)[:2]
-DATE = '22 December 2026'
+DATE = '23 December 2026'
 CSS = '''*{box-sizing:border-box}body{margin:0;background:#F5F4FA;color:#15132B;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:#5B3DF5;color:#fff}header div,main,footer{max-width:680px;margin:0 auto;padding:20px}header a{color:#fff;font-weight:700;text-decoration:none}
 h1{font-size:32px;line-height:1.2;margin:8px 0 0}h2{font-size:21px;line-height:1.3;margin:32px 0 6px}p,ul{margin:0 0 12px}ul{padding-left:22px}li{margin:4px 0}a{color:#4327D9}
@@ -26,7 +26,9 @@ page('privacy', 'Privacy policy', f'''
 <li><b>The files you send</b>, and any note or voice note you add, so we can print them the way you want.</li>
 <li><b>Your orders</b>: what was printed, the amount, the time and the order code.</li>
 <li><b>A UPI transaction number</b>, only if you choose to enter it. We never see your UPI PIN, card or bank login.</li>
-<li><b>Your address and its place on the map</b>, only if you ask for home delivery. The app reads your phone's location only when you press the location button.</li></ul>
+<li><b>Your address and its place on the map</b>, only if you ask for home delivery. The app reads your phone's location only when you press the location button.</li>
+<li><b>Your phone's model</b>, such as "Samsung SM-A156E", the app version, the city you choose, and when the app was first and last opened, so the shop knows how many phones use the app. This is kept even if you do not log in. It goes with a random number made by the app, not your phone's own ID.</li>
+<li><b>Survey answers</b>, only if you are in another city and send them: your name, city, address and its place on the map. We use them to choose which city to open in next.</li></ul>
 <p>There are no ads in the app, and we do not track you across other apps or websites.</p>
 <h2>Who sees it</h2>
 <p>Only the shop sees your files and details. We do not sell them or give them to advertisers. These services work for us in the background:</p>
@@ -38,13 +40,15 @@ page('privacy', 'Privacy policy', f'''
 <ul><li><b>Files, notes and voice notes</b> are cleared from about one day after you collect the print, or after an order is cancelled.</li>
 <li><b>Your delivery address</b> is cleared from the order at the same time. Addresses you save for next time stay on your own phone.</li>
 <li><b>Your name, number and order list</b> stay until you delete your account. You can clear old orders from your own list at any time; the shop keeps its record of them.</li>
-<li><b>Order codes, print details and amounts</b> are kept for the shop's accounts, without your name after you delete your account.</li></ul>
+<li><b>Order codes, print details and amounts</b> are kept for the shop's accounts, without your name after you delete your account.</li>
+<li><b>Your phone's model</b> is deleted with your account. If you never logged in, it is cleared after a year without opening the app.</li>
+<li><b>Survey answers</b> stay until we open in new cities, or until you ask us to remove them.</li></ul>
 <h2>How it is protected</h2>
 <p>Everything travels over an encrypted connection. Files are kept in private storage. Other customers cannot open your files or orders, even if they know your number.</p>
 <h2>Permissions the app asks for</h2>
 <ul><li><b>Notifications</b>: to tell you when your print is ready, and about offers.</li>
 <li><b>Microphone</b>: only while you record a voice note.</li>
-<li><b>Location</b>: only when you ask it to find your place for home delivery.</li></ul>
+<li><b>Location</b>: only when you ask it to find your city, or your place for home delivery or the survey.</li></ul>
 <p>The app works without any of them.</p>
 <h2>Your choices</h2>
 <p>You can change your name and number in the app at any time. You can also <a href="delete.html">delete your account</a>. To see or correct what we hold about you, call us.</p>
@@ -74,7 +78,7 @@ page('delete', 'Delete your account', f'''
 <h2>No longer have the app?</h2>
 <p>Call {tel} from the number you used in the app and ask us to delete your account. We will do it within 7 days.</p>
 <h2>What is deleted</h2>
-<ul><li>Your name and mobile number</li><li>Your notes, delivery addresses and UPI transaction numbers</li><li>Your order list in the app</li></ul>
+<ul><li>Your name and mobile number</li><li>Your notes, delivery addresses and UPI transaction numbers</li><li>Your order list in the app</li><li>Your phone's model and any survey answer from that phone</li></ul>
 <p>Files you sent are cleared from about one day after the order is collected or cancelled.</p>
 <h2>What stays</h2>
 <p>The order code, what was printed, the date and the amount stay for the shop's accounts, without your name or number.</p>''')

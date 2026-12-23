@@ -71,7 +71,7 @@ export default function MapPicker({ L, value, onChange }) {
   return (
     <div>
       <div className="relative mb-2.5">
-        <input type="search" className="field !pe-16" dir="auto" enterKeyHint="search" autoComplete="off" maxLength={300} value={q} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }}
+        <input type="search" className="field !pe-16" enterKeyHint="search" autoComplete="off" maxLength={300} value={q} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }}
           aria-label={L('Search a place', 'जगह खोजें')} placeholder={L('Area, chowk or 20.94, 77.74', 'इलाका, चौक या 20.94, 77.74')} />
         <button type="button" onClick={search} disabled={busy} aria-label={L('Search', 'खोजें')} className="absolute end-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-2xl bg-act text-onact">{busy ? <Loader2 size={19} className="animate-spin" /> : <Search size={19} />}</button>
       </div>

@@ -13,7 +13,7 @@ export const ClosedArt = ({ st, now, className }) => <Moving name={st.kind !== '
 
 export const closedTitle = (L, st) => (st.kind === 'break' ? L('Short break', 'छोटा सा ब्रेक', 'چھوٹا سا بریک') : st.kind === 'holiday' ? L('Shop holiday', 'आज छुट्टी है', 'آج چھٹی ہے') : L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے'));
 
-/* The app blurs and Printu walks through: yawning and stretching at night, strolling with tea by day. */
+/* The app blurs and Kagzu walks through: yawning and stretching at night, strolling with tea by day. */
 export default function ClosedScreen({ L, st, now, canOrder, onSend, onClose }) {
   const ref = useRef(null);
   const night = st.kind !== 'break' && isNight(now);

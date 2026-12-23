@@ -1,4 +1,4 @@
-// Printu's one-liners. A new one is picked each time a screen opens.
+// Kagzu's one-liners. A new one is picked each time a screen opens.
 import { useMemo } from 'react';
 
 const LINES = {
@@ -10,7 +10,7 @@ const LINES = {
     ['Aaah... neend aa rahi hai yaar!', 'आआह... नींद आ रही है यार!', 'آآہ... نیند آ رہی ہے یار!'],
   ],
   day: [
-    ['Printu zara ghoomne nikla hai!', 'प्रिंटू ज़रा घूमने निकला है!', 'پرنٹو ذرا گھومنے نکلا ہے!'],
+    ['Kagzu zara ghoomne nikla hai!', 'कागज़ू ज़रा घूमने निकला है!', 'کاغذو ذرا گھومنے نکلا ہے!'],
     ['Shutter down hai, style nahi!', 'शटर डाउन है, स्टाइल नहीं!', 'شٹر ڈاؤن ہے، اسٹائل نہیں!'],
     ['Thoda sabr, phir seedha print!', 'थोड़ा सब्र, फिर सीधा प्रिंट!', 'تھوڑا صبر، پھر سیدھا پرنٹ!'],
   ],
@@ -26,9 +26,9 @@ const LINES = {
   ],
   accepted: [['Printer garam ho raha hai!', 'प्रिंटर गरम हो रहा है!', 'پرنٹر گرم ہو رہا ہے!'], ['Kaagaz ready, ink ready!', 'काग़ज़ रेडी, इंक रेडी!', 'کاغذ ریڈی، اِنک ریڈی!']],
   printed: [['Garma garam print taiyaar. Aa jao!', 'गरमा गरम प्रिंट तैयार। आ जाओ!', 'گرما گرم پرنٹ تیار۔ آ جاؤ!'], ['Print bula raha hai, jaldi aao!', 'प्रिंट बुला रहा है, जल्दी आओ!', 'پرنٹ بلا رہا ہے، جلدی آؤ!']],
-  out: [['Printu nikal pada hai!', 'प्रिंटू निकल पड़ा है!', 'پرنٹو نکل پڑا ہے!']],
+  out: [['Kagzu nikal pada hai!', 'कागज़ू निकल पड़ा है!', 'کاغذو نکل پڑا ہے!']],
   delivered: [['Phir milenge, agle print par!', 'फिर मिलेंगे, अगले प्रिंट पर!', 'پھر ملیں گے، اگلے پرنٹ پر!']],
-  empty: [['Ek bhi print nahi? Printu bore ho raha hai!', 'एक भी प्रिंट नहीं? प्रिंटू बोर हो रहा है!', 'ایک بھی پرنٹ نہیں؟ پرنٹو بور ہو رہا ہے!']],
+  empty: [['Ek bhi print nahi? Kagzu bore ho raha hai!', 'एक भी प्रिंट नहीं? कागज़ू बोर हो रहा है!', 'ایک بھی پرنٹ نہیں؟ کاغذو بور ہو رہا ہے!']],
 };
 
 export function useLine(L, key) {
@@ -41,7 +41,7 @@ const NEWS = {
   accepted: [
     ['✅ %s approve ho gaya! Printer garam ho raha hai 🔥', '✅ %s मंज़ूर हो गया! प्रिंटर गरम हो रहा है 🔥', '✅ %s منظور ہو گیا! پرنٹر گرم ہو رہا ہے 🔥'],
     ['🎉 Shop ne %s le liya. Tum chill karo, hum print karte hain!', '🎉 दुकान ने %s ले लिया। तुम चिल करो, हम प्रिंट करते हैं!', '🎉 دکان نے %s لے لیا۔ تم چِل کرو، ہم پرنٹ کرتے ہیں!'],
-    ['🖨️ %s approved! Kaagaz ready, ink ready, Printu bhi ready!', '🖨️ %s मंज़ूर! काग़ज़ रेडी, इंक रेडी, प्रिंटू भी रेडी!', '🖨️ %s منظور! کاغذ ریڈی، اِنک ریڈی، پرنٹو بھی ریڈی!'],
+    ['🖨️ %s approved! Kaagaz ready, ink ready, Kagzu bhi ready!', '🖨️ %s मंज़ूर! काग़ज़ रेडी, इंक रेडी, कागज़ू भी रेडी!', '🖨️ %s منظور! کاغذ ریڈی، اِنک ریڈی، کاغذو بھی ریڈی!'],
   ],
   // Never a joke here: the customer did not get the print.
   cancelled: [
@@ -71,7 +71,7 @@ export const newsLine = (L, key, code) => (NEWS[key] ? L(...any(NEWS[key])).repl
 export const NUDGES = {
   cart: [
     ['wait', '🥺 Bas ek button baaki tha!', 'File chuni thi, print rah gaya. Wapas aao, 1 minute ka kaam hai.', '🥺 बस एक बटन बाकी था!', 'फ़ाइल चुनी थी, प्रिंट रह गया। वापस आओ, 1 मिनट का काम है।', '🥺 بس ایک بٹن باقی تھا!', 'فائل چنی تھی، پرنٹ رہ گیا۔ واپس آؤ، 1 منٹ کا کام ہے۔'],
-    ['wait', '👀 Printu wait kar raha hai...', 'Tumhara print abhi bhi baaki hai. File bhejo, line me hum lagenge!', '👀 प्रिंटू इंतज़ार कर रहा है...', 'तुम्हारा प्रिंट अभी भी बाकी है। फ़ाइल भेजो, लाइन में हम लगेंगे!', '👀 پرنٹو انتظار کر رہا ہے...', 'تمہارا پرنٹ ابھی باقی ہے۔ فائل بھیجو، لائن میں ہم لگیں گے!'],
+    ['wait', '👀 Kagzu wait kar raha hai...', 'Tumhara print abhi bhi baaki hai. File bhejo, line me hum lagenge!', '👀 कागज़ू इंतज़ार कर रहा है...', 'तुम्हारा प्रिंट अभी भी बाकी है। फ़ाइल भेजो, लाइन में हम लगेंगे!', '👀 کاغذو انتظار کر رہا ہے...', 'تمہارا پرنٹ ابھی باقی ہے۔ فائل بھیجو، لائن میں ہم لگیں گے!'],
   ],
   passport: [['hi', '📸 Smile please!', 'Passport photo chahiye? Phone se photo bhejo, 8 print taiyaar milenge.', '📸 स्माइल प्लीज़!', 'पासपोर्ट फ़ोटो चाहिए? फ़ोन से फ़ोटो भेजो, 8 प्रिंट तैयार मिलेंगे।', '📸 اسمائل پلیز!', 'پاسپورٹ فوٹو چاہیے؟ فون سے فوٹو بھیجو، 8 پرنٹ تیار ملیں گے۔']],
   idcard: [['cool', '🪪 Card ko do ek jacket!', 'ID card lamination ke saath print karwa lo. Paani se bhi bachega.', '🪪 कार्ड को दो एक जैकेट!', 'आईडी कार्ड लैमिनेशन के साथ प्रिंट करवा लो। पानी से भी बचेगा।', '🪪 کارڈ کو دو ایک جیکٹ!', 'آئی ڈی کارڈ لیمینیشن کے ساتھ پرنٹ کروا لو۔ پانی سے بھی بچے گا۔']],

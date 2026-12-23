@@ -113,6 +113,24 @@ export async function searchOnline(text) {
   for (const t of [...new Set(tries)]) { const found = await ask(t); if (found.length) return found; }
   return [];
 }
+/* ---------- any town in India, for the survey ---------- */
+async function osm(path, more) {
+  const wait = last + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  last = Date.now();
+  const r = await fetch(`https://nominatim.openstreetmap.org/${path}?${new URLSearchParams({ format: 'jsonv2', addressdetails: 1, 'accept-language': 'en', ...more })}`, { signal: AbortSignal.timeout?.(9000) });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+const town = (a = {}) => a.city || a.town || a.municipality || a.village || a.city_district || a.county || a.state_district || a.state || '';
+const place = (x) => {
+  const city = town(x.address).replace(/ (Municipal Corporation|Taluka|Tahsil|Tehsil|City|District)$/i, '');
+  const name = x.name || x.display_name.split(', ')[0];
+  return { name, about: x.display_name.split(', ').filter((p) => p !== name && p !== 'India' && !/^\d+$/.test(p)).slice(-3).join(', '), city, lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6) };
+};
+export const searchIndia = async (q) => (await osm('search', { q: q.trim(), limit: 6, countrycodes: 'in' })).map(place);
+export const placeAt = async (lat, lng) => ({ ...place(await osm('reverse', { lat, lon: lng, zoom: 16 })), lat, lng });
+
 export function join(a, b) {
   const out = [...a];
   for (const p of b) if (!out.some((o) => Math.abs(o.lat - p.lat) < 0.0008 && Math.abs(o.lng - p.lng) < 0.0008)) out.push(p);

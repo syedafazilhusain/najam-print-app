@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Download, Loader2, Play, WifiOff, X } from 'lucide-react';
 import SIZES from '../data/video-sizes.json';
+import { KAGZU } from '../data/videos';
 import { getVideo, listVideos, saveAll, saveOnWifi, savedIds } from '../lib/videos';
 import { saveBlob } from '../lib/native';
 
@@ -25,7 +26,7 @@ export default function Videos({ L, now }) {
   if (!list.length) return null;
   return (
     <section>
-      <h2 className="px-4 text-[21px]">{L('Printu’s videos', 'प्रिंटू के वीडियो')}</h2>
+      <h2 className="px-4 text-[21px]">{L('Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Saved videos play without internet too.', 'सेव हुए वीडियो बिना इंटरनेट भी चलते हैं।')}</p>
       <div className="noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {list.map((v) => (
@@ -48,6 +49,10 @@ export default function Videos({ L, now }) {
           </button>
         )}
         {job === 'bad' && left.length > 0 && <p className="mt-2 text-[15px] text-bad">{L('Some videos were not saved. Check your internet and try again.', 'कुछ वीडियो सेव नहीं हुए। इंटरनेट देखकर दोबारा दबाएँ।')}</p>}
+      </div>
+      <div className="mx-4 mt-3 flex items-center gap-2 rounded-[22px] bg-tint p-2 ps-4 text-[15px]">
+        <span className="min-w-0 flex-1 font-semibold leading-tight">{L('More of Kagzu', 'कागज़ू के और वीडियो', 'کاغذو کی اور ویڈیوز')}</span>
+        {KAGZU.map(([name, href]) => <a key={name} href={href} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center rounded-full bg-paper px-3.5 font-semibold">{name}</a>)}
       </div>
       {open && <Player L={L} list={list} id={open} go={setOpen} onClose={() => setOpen(null)} />}
     </section>

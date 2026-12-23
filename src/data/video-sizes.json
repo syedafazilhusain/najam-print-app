@@ -7,25 +7,25 @@
   "bytes": 3449886,
   "secs": 56
  },
- "delivery-1": {
-  "bytes": 3433149,
-  "secs": 32
- },
  "guide-1": {
   "bytes": 3253504,
   "secs": 48
  },
- "knock-1": {
-  "bytes": 3171166,
-  "secs": 41
+ "kagzu-boss-1": {
+  "bytes": 2463514,
+  "secs": 40
  },
- "line-1": {
-  "bytes": 2130987,
-  "secs": 32
+ "kagzu-exam-1": {
+  "bytes": 1825262,
+  "secs": 39
  },
- "raat-1": {
-  "bytes": 2515292,
-  "secs": 32
+ "kagzu-gym-1": {
+  "bytes": 2440899,
+  "secs": 43
+ },
+ "kagzu-lift-1": {
+  "bytes": 2038281,
+  "secs": 39
  },
  "suno-1": {
   "bytes": 1791797,
