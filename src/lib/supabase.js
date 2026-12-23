@@ -157,9 +157,14 @@ export async function fetchCustomers() {
 
 /* ---------- phones that use the app, and the survey for other cities ---------- */
 
-export async function phoneCheckin({ id, device, app, version, area }) {
+export async function phoneCheckin({ id, device, app, version }) {
   await hasSession('customer'); // a fresh login goes along with it
-  const { error } = await db('customer').rpc('phone_checkin', { p_id: id, p_device: device, p_app: app, p_version: version, p_area: area || null });
+  const { error } = await db('customer').rpc('phone_checkin', { p_id: id, p_device: device, p_app: app, p_version: version });
+  if (error) throw error;
+}
+// The database works out the distance itself and keeps only the answer, not the place.
+export async function phoneArea({ id, lat, lng }) {
+  const { error } = await db('customer').rpc('phone_area', { p_id: id, p_lat: lat, p_lng: lng });
   if (error) throw error;
 }
 export async function submitInterest({ id, name, city, address, lat, lng }) {

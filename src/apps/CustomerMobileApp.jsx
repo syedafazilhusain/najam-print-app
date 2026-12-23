@@ -22,7 +22,7 @@ import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudge
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import CityCheck from '../components/CityCheck';
-import { checkin, interestSent, loadArea } from '../lib/area';
+import { checkin, findPhone, inArea, isNear, spotOld } from '../lib/area';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar } from '../components/Home';
@@ -55,8 +55,18 @@ export default function CustomerMobileApp() {
   const places = savedPlaces || loadPlaces(orders);
   const keepPlaces = (p) => setPlaces(savePlaces(p));
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
-  // Asked once on a new phone. Someone who has ordered or saved an address is known to be from here.
-  const [cityAsk, setCityAsk] = useState(() => { const a = loadArea(); return a === 'other' ? !interestSent() : (!a && !loadSavedOrders().length && !loadPlaces().home && !loadPlaces().office); });
+  // Nothing in the app opens until the phone is seen in Amravati. It is looked at again on later visits.
+  const [shutOut, setShutOut] = useState(() => !inArea());
+  useEffect(() => {
+    if (shutOut) return undefined;
+    const look = () => {
+      if (document.visibilityState !== 'visible' || !spotOld()) return;
+      findPhone().then((p) => !isNear(p) && setShutOut(true)).catch(() => !inArea() && setShutOut(true));
+    };
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [shutOut]);
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
@@ -210,7 +220,7 @@ export default function CustomerMobileApp() {
   const leaving = useRef(null);
   leaving.current = () => planNudges(L, { now: Date.now(), settings, cart: files.length > 0 && !placed, active: active.length > 0, delivery: settings.delivery.on });
   useEffect(() => {
-    const flip = () => (document.visibilityState === 'visible' ? holdNudges() : leaving.current());
+    const flip = () => (document.visibilityState === 'visible' || !inArea() ? holdNudges() : leaving.current());
     flip();
     document.addEventListener('visibilitychange', flip);
     return () => document.removeEventListener('visibilitychange', flip);
@@ -229,16 +239,18 @@ export default function CustomerMobileApp() {
 
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
-    const light = login || cityAsk;
+    const light = login || shutOut;
     const dark = !light || theme === 'dark';
     barStyle(dark);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? '#5B3DF5' : dark ? '#100E20' : '#F5F4FA');
-  }, [login, cityAsk, theme]);
+  }, [login, shutOut, theme]);
 
   const start = tab === 'print' && !placed && files.length === 0;
-  const shut = hasTimes && !open && !login && !cityAsk && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
+  const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
+
+  if (shutOut) return <CityCheck L={L} lang={lang} setLang={setLang} active={active} onIn={() => setShutOut(false)} />;
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-page sm:border-x sm:border-line">
@@ -269,7 +281,7 @@ export default function CustomerMobileApp() {
 
         {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && holds && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
 
-        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} onCity={() => setCityAsk(true)} />}
+        {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg">
@@ -291,7 +303,7 @@ export default function CustomerMobileApp() {
         </div>
       </div>
 
-      {cityAsk ? <CityCheck L={L} lang={lang} setLang={setLang} onDone={(a) => { setCityAsk(false); if (a === 'other') setLogin(null); }} /> : login && (
+      {login && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
           onSaved={(m) => {
             setMe(m); setSignedIn(true); checkin(); requestNotificationPermission();
@@ -497,6 +509,7 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
       }
       for (let tries = 0; ; tries += 1) {
         try {
+          if (!tries) await checkin(true).catch(() => {}); // the database takes orders only from a phone it knows to be in Amravati
           const done = await createOrder(uid, { ...order, code });
           if (home && !kept && keepAs !== 'no') onPlaces({ ...places, [keepAs]: { ...spot, address: address.trim() }, main: have.length ? places.main : keepAs });
           onPlaced(done);
@@ -508,6 +521,7 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
       }
     } catch (err) {
       setStep('');
+      if (/NOT_IN_AREA/.test(err.message)) { setFail(L('Orders are taken only in Amravati. Close the app, open it again and set your location.', 'ऑर्डर सिर्फ़ अमरावती में लिए जाते हैं। ऐप बंद करके फिर खोलें और लोकेशन सेट करें।', 'آرڈر صرف امراوتی میں لیے جاتے ہیں۔ ایپ بند کر کے پھر کھولیں اور لوکیشن سیٹ کریں۔')); return; }
       if (/SHOP_CLOSED/.test(err.message)) { setFail(L('The shop has just closed, so the order was not placed.', 'दुकान अभी बंद हो गई, इसलिए ऑर्डर नहीं हुआ।', 'دکان ابھی بند ہو گئی، اس لیے آرڈر نہیں ہوا۔')); return; }
       setFail(`${L('Order was not placed. Check your internet and press the button again, or send the file on WhatsApp.', 'ऑर्डर नहीं हुआ। इंटरनेट देखकर बटन फिर दबाइए, या फ़ाइल WhatsApp पर भेजिए।')} (${err.message || err})`);
     }
@@ -646,7 +660,7 @@ function Progress({ status, home, wait, L }) {
   );
 }
 
-function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang, onCity }) {
+function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang }) {
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   const [tips, setTips] = useState(nudgesOn);
   return (
@@ -687,7 +701,6 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, them
           <Segmented label={L('Language', 'भाषा')} value={lang} onChange={setLang} options={LANGS} />
           {canNudge() && <Segmented label={L('Tips and reminders', 'टिप्स और रिमाइंडर', 'ٹپس اور ریمائنڈر')} value={tips} onChange={(v) => { setTips(v); setNudgesOn(v); }} options={[{ id: true, label: L('Reminders on', 'रिमाइंडर चालू', 'ریمائنڈر چالو') }, { id: false, label: L('Off', 'बंद', 'بند') }]} />}
           <InstallApp L={L} />
-          {loadArea() === 'other' && <button type="button" onClick={onCity} className="btn-line w-full">{L('Bring this service to my city', 'यह सर्विस मेरे शहर में लाओ', 'یہ سروس میرے شہر میں لاؤ')}</button>}
           <Account L={L} me={me} />
         </section>
       </div>

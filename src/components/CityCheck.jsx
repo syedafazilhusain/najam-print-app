@@ -1,38 +1,48 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, LocateFixed, MapPin, Search } from 'lucide-react';
-import { interestSent, isNear, loadArea, saveArea, sendInterest } from '../lib/area';
+import { Check, Loader2, LocateFixed, MapPin, Phone, Search } from 'lucide-react';
+import { findPhone, interestSent, isNear, loadSpot, sendInterest } from '../lib/area';
+import { isApp } from '../lib/native';
+import { SHOP } from '../data/shopData';
 import { parseSpot, placeAt, searchIndia } from '../lib/places';
 import { Labelled } from '../ui';
 import { LANGS } from './LangPicker';
 import { loadMe } from './Login';
 
-const locate = () => new Promise((ok, no) => {
-  if (!navigator.geolocation) no(new Error('none'));
-  else navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }), no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 600000 });
-});
+const STATE = { pending: ['Sent to the shop', 'दुकान को भेज दिया', 'دکان کو بھیج دیا'], accepted: ['Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा', 'منظور ہوا۔ جلدی پرنٹ ہوگا'], printed: ['Ready', 'तैयार है', 'تیار ہے'], out: ['On the way', 'रास्ते में है', 'راستے میں ہے'] };
 
-/* Asked once: Amravati or another city. Outside Amravati, a short survey instead of the shop. */
-export default function CityCheck({ L, lang, setLang, onDone }) {
-  const [step, setStep] = useState(() => (loadArea() === 'other' ? (interestSent() ? 'thanks' : 'survey') : 'ask'));
+/* The app stays shut until the phone's location is known. Outside Amravati there is only the survey. */
+export default function CityCheck({ L, lang, setLang, active, onIn }) {
+  const [step, setStep] = useState(() => { const p = loadSpot(); return p && !isNear(p) ? (interestSent() ? 'thanks' : 'survey') : 'ask'; });
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState('');
-  const [spot, setSpot] = useState(null); // from the phone's location, handed to the survey
   const box = useRef(null);
   useEffect(() => { box.current?.scrollTo(0, 0); box.current?.focus(); }, [step]);
 
-  const here = () => { saveArea('amravati'); onDone('amravati'); };
-  const away = (p) => { setSpot(p || null); saveArea('other'); setStep('survey'); };
+  const settings = () => (isApp()
+    ? L('Open your phone Settings, Apps, Najam Print, Permissions, Location and choose Allow. Then tap the button again.', 'फ़ोन की Settings, Apps, Najam Print, Permissions, Location में जाकर Allow चुनें। फिर बटन दोबारा दबाएँ।', 'فون کی Settings، Apps، Najam Print، Permissions، Location میں جا کر Allow چنیں۔ پھر بٹن دوبارہ دبائیں۔')
+    : L('Allow location for this site in your browser settings, then tap the button again.', 'ब्राउज़र की सेटिंग में इस साइट के लिए लोकेशन Allow करें, फिर बटन दोबारा दबाएँ।', 'براؤزر کی سیٹنگ میں اس سائٹ کے لیے لوکیشن Allow کریں، پھر بٹن دوبارہ دبائیں۔'));
   const find = async () => {
+    if (finding) return;
     setFinding(true); setError('');
     try {
-      const p = await locate();
-      if (isNear(p)) here(); else away(p);
-    } catch { setError(L('Your location was not found. Choose your city above.', 'लोकेशन नहीं मिली। ऊपर से अपना शहर चुनें।', 'لوکیشن نہیں ملی۔ اوپر سے اپنا شہر چنیں۔')); }
+      const p = await findPhone();
+      if (isNear(p)) { onIn(); return; }
+      if (step === 'ask') setStep(interestSent() ? 'thanks' : 'survey');
+      else setError(L('You are still outside Amravati.', 'आप अभी भी अमरावती से बाहर हैं।', 'آپ ابھی بھی امراوتی سے باہر ہیں۔'));
+    } catch (e) {
+      setError(e.message === 'denied' ? settings()
+        : e.message === 'rough' ? L('Your exact place is not clear. Turn on GPS and precise location, then try again.', 'आपकी सही जगह पता नहीं चल रही। GPS और precise location चालू करके फिर कोशिश करें।', 'آپ کی صحیح جگہ معلوم نہیں ہو رہی۔ GPS اور precise location چالو کر کے پھر کوشش کریں۔')
+          : L('Your location was not found. Turn on location (GPS) on your phone and try again.', 'लोकेशन नहीं मिली। फ़ोन की लोकेशन (GPS) चालू करके फिर कोशिश करें।', 'لوکیشن نہیں ملی۔ فون کی لوکیشن (GPS) چالو کر کے پھر کوشش کریں۔'));
+    }
     setFinding(false);
   };
+  // Someone who came back to Amravati gets in without pressing anything.
+  useEffect(() => { let on = true; if (step !== 'ask') findPhone().then((p) => on && isNear(p) && onIn()).catch(() => {}); return () => { on = false; }; }, []);
+  const Again = <button type="button" onClick={find} disabled={finding} className="btn w-full text-ink">{finding ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}{L('Check my location again', 'मेरी लोकेशन फिर से देखें', 'میری لوکیشن پھر سے دیکھیں')}</button>;
+  const Problem = error && <p role="alert" className="mt-3 rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-medium text-letter">{error}</p>;
 
   return (
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Your city', 'आपका शहर', 'آپ کا شہر')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page outline-none">
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Your location', 'आपकी लोकेशन', 'آپ کی لوکیشن')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page outline-none">
       <div className="mx-auto flex min-h-full max-w-lg flex-col p-4">
         <div className={`relative flex shrink-0 items-end justify-center rounded-[34px] bg-brand pb-2 ${step === 'survey' ? 'h-[186px]' : 'h-[236px]'}`}>
           <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
@@ -41,27 +51,35 @@ export default function CityCheck({ L, lang, setLang, onDone }) {
           <img src={`./art/${step === 'thanks' ? 'printu-jump' : 'printu-hi'}.webp`} alt="" className={step === 'survey' ? 'h-[122px]' : 'printu h-[166px]'} />
         </div>
 
+        {active.length > 0 && (
+          <section className="mt-4 rounded-[24px] bg-c4 p-4 text-letter">
+            <h2 className="text-[17px]">{L('Your order', 'आपका ऑर्डर', 'آپ کا آرڈر')}</h2>
+            {active.map((o) => <p key={o.id} className="mt-1 flex justify-between gap-3"><b className="num font-semibold" dir="ltr">{o.code}</b><span className="text-[15px]">{L(...STATE[o.status])}</span></p>)}
+            <a href={`tel:${SHOP.phones[0].tel}`} className="mt-1 flex min-h-[44px] items-center gap-2 font-semibold underline underline-offset-4"><Phone size={17} />{L('Call shop', 'कॉल करें')}</a>
+          </section>
+        )}
+
         {step === 'ask' && (
           <>
-            <h1 className="mt-5 text-[26px]">{L('Which city are you in?', 'आप किस शहर में हैं?', 'آپ کس شہر میں ہیں؟')}</h1>
-            <p className="mt-1 text-soft">{L('We ask only once.', 'सिर्फ़ एक बार पूछ रहे हैं।', 'صرف ایک بار پوچھ رہے ہیں۔')}</p>
-            <div className="mt-5 space-y-3">
-              <button type="button" onClick={here} className="btn-main min-h-[64px] w-full text-[18px]"><MapPin size={21} />{L('Amravati', 'अमरावती', 'امراوتی')}</button>
-              <button type="button" onClick={() => away()} className="btn-line min-h-[64px] w-full text-[18px]">{L('Another city', 'दूसरा शहर', 'دوسرا شہر')}</button>
-              <button type="button" onClick={find} disabled={finding} className="btn w-full text-ink">{finding ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}{L('Find it by my location', 'मेरी लोकेशन से पता करें', 'میری لوکیشن سے معلوم کریں')}</button>
+            <h1 className="mt-5 text-[26px]">{L('First, set your location', 'पहले अपनी लोकेशन सेट करें', 'پہلے اپنی لوکیشن سیٹ کریں')}</h1>
+            <p className="mt-2 text-soft">{L('The app works only in Amravati. It opens as soon as we see that you are here.', 'ऐप सिर्फ़ अमरावती में चलती है। आप यहीं हैं, यह दिखते ही खुल जाएगी।', 'ایپ صرف امراوتی میں چلتی ہے۔ آپ یہیں ہیں، یہ دکھتے ہی کھل جائے گی۔')}</p>
+            {Problem}
+            <div className="safe-b mt-auto space-y-2 pt-6">
+              <p className="text-[14px] text-soft">{L('The shop sees only whether you are in Amravati, not your exact place.', 'दुकान को सिर्फ़ यह दिखता है कि आप अमरावती में हैं या नहीं, आपकी सही जगह नहीं।', 'دکان کو صرف یہ دکھتا ہے کہ آپ امراوتی میں ہیں یا نہیں، آپ کی صحیح جگہ نہیں۔')} <a href="./privacy.html" className="underline underline-offset-4">{L('Privacy', 'प्राइवेसी')}</a></p>
+              <button type="button" onClick={find} disabled={finding} className="btn-main min-h-[62px] w-full text-[18px]">{finding ? <Loader2 size={21} className="animate-spin" /> : <LocateFixed size={21} />}{finding ? L('Finding you', 'लोकेशन देख रहे हैं', 'لوکیشن دیکھ رہے ہیں') : L('Use my current location', 'मेरी अभी की लोकेशन लें', 'میری ابھی کی لوکیشن لیں')}</button>
             </div>
-            {error && <p role="alert" className="mt-2 text-bad">{error}</p>}
           </>
         )}
 
-        {step === 'survey' && <Survey L={L} start={spot} onNear={here} onSent={() => setStep('thanks')} onBack={() => onDone('other')} />}
+        {step === 'survey' && <Survey L={L} start={loadSpot()} onSent={() => { setError(''); setStep('thanks'); }}>{Problem}{Again}</Survey>}
 
         {step === 'thanks' && (
           <>
             <h1 className="mt-5 text-[26px]">{L('Thank you! Your answer has reached us.', 'शुक्रिया! आपका जवाब हम तक पहुँच गया।', 'شکریہ! آپ کا جواب ہم تک پہنچ گیا۔')}</h1>
-            <p className="mt-2 text-soft">{L('We will open first in the city that sends the most answers. Share the app with your friends there.', 'जिस शहर से सबसे ज़्यादा जवाब आएँगे, हम पहले वहीं आएँगे। अपने शहर के दोस्तों को भी ऐप भेजें।', 'جس شہر سے سب سے زیادہ جواب آئیں گے، ہم پہلے وہیں آئیں گے۔ اپنے شہر کے دوستوں کو بھی ایپ بھیجیں۔')}</p>
+            <p className="mt-2 text-soft">{L('We will open first in the city that sends the most answers. Share the app with your friends there. It will open here once we reach your city.', 'जिस शहर से सबसे ज़्यादा जवाब आएँगे, हम पहले वहीं आएँगे। अपने शहर के दोस्तों को भी ऐप भेजें। हम वहाँ पहुँचेंगे, तब ऐप खुल जाएगी।', 'جس شہر سے سب سے زیادہ جواب آئیں گے، ہم پہلے وہیں آئیں گے۔ اپنے شہر کے دوستوں کو بھی ایپ بھیجیں۔ ہم وہاں پہنچیں گے، تب ایپ کھل جائے گی۔')}</p>
             <div className="safe-b mt-auto space-y-1 pt-6">
-              <button type="button" onClick={() => onDone('other')} className="btn-main min-h-[58px] w-full text-[17px]">{L('See the app', 'ऐप देखें', 'ایپ دیکھیں')}</button>
+              {Problem}
+              {Again}
               <button type="button" onClick={() => setStep('survey')} className="btn w-full text-soft">{L('Change my answer', 'जवाब बदलें', 'جواب بدلیں')}</button>
             </div>
           </>
@@ -71,7 +89,7 @@ export default function CityCheck({ L, lang, setLang, onDone }) {
   );
 }
 
-function Survey({ L, start, onNear, onSent, onBack }) {
+function Survey({ L, start, onSent, children }) {
   const [name, setName] = useState(() => loadMe()?.name || '');
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
@@ -95,7 +113,7 @@ function Survey({ L, start, onNear, onSent, onBack }) {
   }
   const gps = async () => {
     setBusy('gps'); setNote('');
-    try { const p = await locate(); if (alive.current) await at(p); } catch { if (alive.current) { setBusy(''); setNote(L('Your location was not found. Search for your area instead.', 'लोकेशन नहीं मिली। अपना इलाका खोजकर डालें।', 'لوکیشن نہیں ملی۔ اپنا علاقہ تلاش کر کے ڈالیں۔')); } }
+    try { const p = await findPhone(); if (alive.current) await at(p); } catch { if (alive.current) { setBusy(''); setNote(L('Your location was not found. Search for your area instead.', 'लोकेशन नहीं मिली। अपना इलाका खोजकर डालें।', 'لوکیشن نہیں ملی۔ اپنا علاقہ تلاش کر کے ڈالیں۔')); } }
   };
   const search = async () => {
     if (q.trim().length < 2 || busy) return;
@@ -125,7 +143,6 @@ function Survey({ L, start, onNear, onSent, onBack }) {
       onSent();
     } catch { if (alive.current) { setBusy(''); setErrs({ send: L('Not sent. Check your internet and try again.', 'नहीं गया। इंटरनेट देखकर फिर कोशिश करें।', 'نہیں گیا۔ انٹرنیٹ دیکھ کر پھر کوشش کریں۔') }); } }
   };
-  const near = spot ? isNear(spot) : /^\s*(amra?o?w?v?ati|अमरावती|امراوتی)\s*$/i.test(city);
 
   return (
     <form onSubmit={send} noValidate className="flex flex-1 flex-col">
@@ -158,13 +175,6 @@ function Survey({ L, start, onNear, onSent, onBack }) {
           <button type="button" onClick={gps} disabled={Boolean(busy)} className="btn-line mt-2 w-full">{busy === 'gps' ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}{L('Use my location', 'मेरी लोकेशन लें')}</button>
         </Labelled>
 
-        {near ? (
-          <div className="rounded-[24px] bg-c4 p-4 text-letter">
-            <p className="font-semibold">{L('Good news: we already work here!', 'अच्छी खबर: यहाँ तो हम पहले से हैं!', 'اچھی خبر: یہاں تو ہم پہلے سے ہیں!')}</p>
-            <button type="button" onClick={onNear} className="btn mt-3 w-full bg-letter text-white">{L('Open the app', 'ऐप खोलें', 'ایپ کھولیں')}</button>
-          </div>
-        ) : null}
-
         <Labelled label={L('City', 'शहर', 'شہر')} error={errs.city}>
           <input className="field font-semibold" autoComplete="address-level2" maxLength={60} value={city} onChange={(e) => { setCity(e.target.value); setErrs((x) => ({ ...x, city: '' })); }} />
         </Labelled>
@@ -176,8 +186,7 @@ function Survey({ L, start, onNear, onSent, onBack }) {
       {errs.send && <p role="alert" className="mt-3 text-bad">{errs.send}</p>}
       <div className="safe-b mt-auto space-y-1 pt-6">
         <button type="submit" disabled={Boolean(busy)} className="btn-main min-h-[58px] w-full text-[17px]">{busy === 'send' && <Loader2 size={20} className="animate-spin" />}{L('Send my answer', 'जवाब भेजें', 'جواب بھیجیں')}</button>
-        <button type="button" onClick={onNear} className="btn w-full text-soft">{L('I am in Amravati', 'मैं अमरावती में हूँ', 'میں امراوتی میں ہوں')}</button>
-        <button type="button" onClick={onBack} className="btn w-full text-soft">{L('Only see the app', 'बस ऐप देखना है', 'بس ایپ دیکھنی ہے')}</button>
+        {children}
       </div>
     </form>
   );

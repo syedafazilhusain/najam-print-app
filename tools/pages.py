@@ -26,8 +26,9 @@ page('privacy', 'Privacy policy', f'''
 <li><b>The files you send</b>, and any note or voice note you add, so we can print them the way you want.</li>
 <li><b>Your orders</b>: what was printed, the amount, the time and the order code.</li>
 <li><b>A UPI transaction number</b>, only if you choose to enter it. We never see your UPI PIN, card or bank login.</li>
-<li><b>Your address and its place on the map</b>, only if you ask for home delivery. The app reads your phone's location only when you press the location button.</li>
-<li><b>Your phone's model</b>, such as "Samsung SM-A156E", the app version, the city you choose, and when the app was first and last opened, so the shop knows how many phones use the app. This is kept even if you do not log in. It goes with a random number made by the app, not your phone's own ID.</li>
+<li><b>Your address and its place on the map</b>, only if you ask for home delivery. We save it only then.</li>
+<li><b>Whether you are in Amravati</b>. The app works only there, so it reads your phone's location when you open it. The shop keeps only the answer, Amravati or another city, and not the place. The last place found stays on your own phone.</li>
+<li><b>Your phone's model</b>, such as "Samsung SM-A156E", the app version, and when the app was first and last opened, so the shop knows how many phones use the app. This is kept even if you do not log in. It goes with a random number made by the app, not your phone's own ID.</li>
 <li><b>Survey answers</b>, only if you are in another city and send them: your name, city, address and its place on the map. We use them to choose which city to open in next.</li></ul>
 <p>There are no ads in the app, and we do not track you across other apps or websites.</p>
 <h2>Who sees it</h2>
@@ -48,8 +49,8 @@ page('privacy', 'Privacy policy', f'''
 <h2>Permissions the app asks for</h2>
 <ul><li><b>Notifications</b>: to tell you when your print is ready, and about offers.</li>
 <li><b>Microphone</b>: only while you record a voice note.</li>
-<li><b>Location</b>: only when you ask it to find your city, or your place for home delivery or the survey.</li></ul>
-<p>The app works without any of them.</p>
+<li><b>Location</b>: to see that you are in Amravati, and to find your place for home delivery or the survey. The app does not open without it. It is never read while the app is closed.</li></ul>
+<p>The app works without notifications and the microphone.</p>
 <h2>Your choices</h2>
 <p>You can change your name and number in the app at any time. You can also <a href="delete.html">delete your account</a>. To see or correct what we hold about you, call us.</p>
 <h2>Children</h2><p>The app is not made for children under 13. A parent should place the order for them.</p>
