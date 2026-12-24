@@ -26,5 +26,38 @@
       "purpose": "maskable"
     }
   ],
-  "scope": "./"
+  "scope": "./",
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/pdf",
+            ".pdf",
+            "image/*",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            "application/msword",
+            ".doc",
+            "application/vnd.ms-excel",
+            ".xls",
+            "application/vnd.ms-powerpoint",
+            ".ppt",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".pptx"
+          ]
+        }
+      ]
+    }
+  }
 }

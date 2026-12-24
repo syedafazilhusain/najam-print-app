@@ -12,6 +12,7 @@ import { barStyle, canNudge } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
+import { takeShared } from '../lib/shared';
 import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
@@ -187,6 +188,22 @@ export default function CustomerMobileApp() {
     setPlaced(null);
     setReading(false);
   };
+
+  // Files sent from WhatsApp and other apps with "Share" land straight on the print screen.
+  const landed = useRef(null);
+  landed.current = (list) => {
+    setTab('print');
+    setCheckout(false);
+    preset.current = null;
+    addFiles(list);
+  };
+  useEffect(() => {
+    if (shutOut) return undefined; // they wait until the phone is seen in the city
+    const look = () => takeShared().then((l) => l.length && landed.current(l));
+    look();
+    window.addEventListener('najam-shared', look);
+    return () => window.removeEventListener('najam-shared', look);
+  }, [shutOut]);
 
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
 

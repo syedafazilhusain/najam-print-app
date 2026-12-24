@@ -8,6 +8,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
@@ -19,9 +20,11 @@ import android.os.PowerManager;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
@@ -29,7 +32,13 @@ import androidx.core.app.NotificationCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
 
@@ -52,9 +61,128 @@ public class MainActivity extends BridgeActivity {
                 Toast.makeText(this, "No browser found to download the file", Toast.LENGTH_LONG).show();
             }
         });
+        if (savedInstanceState == null) takeShared(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        takeShared(intent);
+    }
+
+    // Files sent here with "Share" in WhatsApp, Gmail or the file manager. They are copied first, because
+    // the sender's permission ends with this screen. The page then collects them with shared() and sharedPart().
+    private static final int MAX_FILES = 20;
+    private static final long MAX_BYTES = 25L * 1048576;
+    private final Object sharedLock = new Object();
+    private String sharedList = "";
+    private String sharedId = "";
+
+    private void takeShared(Intent i) {
+        String act = i == null ? null : i.getAction();
+        boolean many = Intent.ACTION_SEND_MULTIPLE.equals(act);
+        if (!many && !Intent.ACTION_SEND.equals(act)) return;
+        if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; // reopened from the recent apps
+        List<Uri> uris = new ArrayList<>();
+        try {
+            if (many) {
+                List<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (l != null) uris.addAll(l);
+            } else {
+                Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (u != null) uris.add(u);
+            }
+        } catch (RuntimeException e) {
+            return;
+        }
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        new Thread(() -> copyShared(uris)).start();
+    }
+
+    private void copyShared(List<Uri> uris) {
+        String id = String.valueOf(System.nanoTime());
+        File dir = new File(getCacheDir(), "shared-" + id);
+        JSONArray list = new JSONArray();
+        dir.mkdirs();
+        for (Uri u : uris) {
+            // Only files that another app really hands over, never a path into this app's own storage.
+            if (list.length() >= MAX_FILES || u == null || !"content".equals(u.getScheme())) continue;
+            if (u.getAuthority() == null || u.getAuthority().contains(getPackageName())) continue;
+            File f = new File(dir, String.valueOf(list.length()));
+            try {
+                long size = 0;
+                try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[65536];
+                    for (int n; size <= MAX_BYTES && (n = in.read(buf)) > 0; size += n) out.write(buf, 0, n);
+                }
+                String mime = getContentResolver().getType(u);
+                list.put(new JSONObject().put("name", sharedName(u, mime)).put("mime", mime == null ? "" : mime).put("size", size));
+            } catch (Exception e) {
+                f.delete();
+            }
+        }
+        synchronized (sharedLock) {
+            dropShared();
+            sharedId = id;
+            sharedList = list.toString();
+        }
+        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('najam-shared'))", null));
+    }
+
+    private String sharedName(Uri u, String mime) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception e) {
+            // some apps give no name
+        }
+        if (name == null || name.isEmpty()) name = "file";
+        String ext = mime == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+        boolean has = name.matches("(?i).*\\.(pdf|jpe?g|png|webp|docx?|xlsx?|pptx?)$");
+        return has || ext == null ? name : name + "." + ext;
+    }
+
+    private void dropShared() {
+        File dir = new File(getCacheDir(), "shared-" + sharedId);
+        File[] old = sharedId.isEmpty() ? null : dir.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        if (old != null) dir.delete();
+        sharedId = "";
+        sharedList = "";
     }
 
     private class Shell {
+
+        /** Files shared into the app: {id, files:[{name, mime, size}]}, or "" when there are none. */
+        @JavascriptInterface
+        public String shared() {
+            synchronized (sharedLock) {
+                return sharedId.isEmpty() ? "" : "{\"id\":\"" + sharedId + "\",\"files\":" + sharedList + "}";
+            }
+        }
+
+        /** One piece of a shared file as base64. Empty at the end. */
+        @JavascriptInterface
+        public String sharedPart(String id, int file, int at) {
+            synchronized (sharedLock) {
+                if (!id.equals(sharedId) || file < 0 || at < 0) return "";
+                try (RandomAccessFile f = new RandomAccessFile(new File(getCacheDir(), "shared-" + sharedId + "/" + file), "r")) {
+                    byte[] buf = new byte[(int) Math.max(0, Math.min(786432, f.length() - at))];
+                    f.seek(at);
+                    f.readFully(buf);
+                    return Base64.encodeToString(buf, Base64.NO_WRAP);
+                } catch (Exception e) {
+                    return "";
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public void sharedDone(String id) {
+            synchronized (sharedLock) {
+                if (id.equals(sharedId)) dropShared();
+            }
+        }
 
         @JavascriptInterface
         public int version() {

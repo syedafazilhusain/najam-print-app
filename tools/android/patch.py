@@ -50,6 +50,18 @@ edit(app + 'build.gradle', (r'versionCode \d+', f'versionCode {ver}'), (r'versio
 edit(app + 'src/main/AndroidManifest.xml', (r'android:allowBackup="true"', 'android:allowBackup="false"'),
      (r'</application>', parts + '    </application>'), (r'</manifest>', extra + '</manifest>'))
 
+if kind == 'customer':  # "Najam Print" in the share list of WhatsApp, Gmail and the file manager
+    ms = 'application/vnd.openxmlformats-officedocument.'
+    types = ''.join(f'                <data android:mimeType="{t}" />\n' for t in ('application/pdf', 'image/*', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
+        ms + 'wordprocessingml.document', ms + 'spreadsheetml.sheet', ms + 'presentationml.presentation'))
+    takes = ''.join(f'''
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.{a}" />
+                <category android:name="android.intent.category.DEFAULT" />
+{types}            </intent-filter>
+''' for a in ('SEND', 'SEND_MULTIPLE'))
+    edit(app + 'src/main/AndroidManifest.xml', (r'</activity>', takes + '        </activity>'))
+
 icon = Image.open(f'public/icons/{kind}-512.png').convert('RGBA')
 full = Image.open(f'public/icons/{kind}-full.png').convert('RGBA')
 for d, sz in {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}.items():
