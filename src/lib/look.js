@@ -77,6 +77,7 @@ export function cleanLook(raw) {
     const base = { id: s.id, on: s.on !== false, title: words(s.title, s.id === 'note' ? 200 : 60), ...withScale(s.id, Number.isFinite(s.scale) ? s.scale : SCALES[one(s.size, ['s', 'm', 'l'], 'm')]), anim: one(s.anim, Object.keys(ANIMS), ANIM_OF[s.id] || 'zoom'), shape: one(s.shape, Object.keys(SHAPES), ''), layout: one(s.layout, ['row', 'grid'], s.id === 'print' ? 'grid' : 'row') };
     base.size = sizeAt(s.id, base);
     if (SECTIONS[s.id]) sections.push(base);
+    else if (s.title?.[0] === 'New card' && !words(s.text, 200).some(Boolean) && !s.img) return; // added and never filled in
     else if (/^card-\w{1,20}$/.test(s.id)) sections.push({ ...base, text: words(s.text, 200), bg: one(s.bg, CARD_COLOURS, 'c4'), img: path(s.img), tap: one(s.tap, ['none', 'file', 'whatsapp', 'link'], 'none'), link: goodLink(s.link) });
   });
   d.sections.forEach((s, i) => { if (!sections.some((x) => x.id === s.id)) sections.splice(raw?.sections ? sections.length : i, 0, s); });

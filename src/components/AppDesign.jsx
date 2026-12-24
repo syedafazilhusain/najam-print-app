@@ -233,7 +233,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
                       </div>
                       {open === s.id && (
                         <div className="space-y-4 border-t border-line p-4">
-                          <Words label={own ? 'Heading' : s.id === 'note' ? 'Words' : 'Name'} value={s.title} usual={SECTIONS[s.id] || 'New year offer'} long={s.id === 'note'} max={s.id === 'note' ? 200 : 60} onChange={(title) => sec(s.id, { title })} />
+                          <Words label={own ? 'Heading' : s.id === 'note' ? 'Words' : 'Name'} value={s.title} usual={SECTIONS[s.id] || 'Write here, like: New year offer'} long={s.id === 'note'} max={s.id === 'note' ? 200 : 60} onChange={(title) => sec(s.id, { title })} />
                           {own && <Words label="Text" long max={200} value={s.text} usual="" onChange={(t) => sec(s.id, { text: t })} />}
                           {own && (
                             <div className="flex items-center gap-3">
@@ -256,7 +256,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
                   );
                 })}
               </ul>
-              <button type="button" className="btn-line mt-3 w-full" disabled={look.sections.length >= 25} onClick={() => { const id = `card-${Date.now().toString(36)}`; set({ sections: [{ id, on: true, title: ['New card', '', ''], text: ['', '', ''], size: 'm', scale: 100, anim: 'zoom', shape: '', layout: 'row', bg: 'c4', img: '', tap: 'none', link: '' }, ...look.sections] }); setOpen(id); }}><Plus size={18} />Add your own card</button>
+              <button type="button" className="btn-line mt-3 w-full" disabled={look.sections.length >= 25} onClick={() => { const id = `card-${Date.now().toString(36)}`; set({ sections: [{ id, on: true, title: ['', '', ''], text: ['', '', ''], size: 'm', scale: 100, anim: 'zoom', shape: '', layout: 'row', bg: 'c4', img: '', tap: 'none', link: '' }, ...look.sections] }); setOpen(id); }}><Plus size={18} />Add your own card</button>
             </section>
 
             <section className={`${card} space-y-4`}>

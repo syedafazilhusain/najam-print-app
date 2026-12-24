@@ -36,7 +36,7 @@ export function shopState(settings, at = Date.now()) {
   const hold = ['open', 'closed'].includes(settings?.forceStatus) && (until === null || until > at) ? settings.forceStatus : null;
   const now = during(h, at);
   if (hold === 'open' || (!hold && now)) {
-    return { open: true, hold, closes: !hold ? now.end : until === null ? null : during(h, until)?.end ?? until };
+    return { open: true, hold, late: !now, closes: !hold ? now.end : until === null ? null : during(h, until)?.end ?? until };
   }
   const opens = !hold ? nextStart(h, at) : until === null ? null : during(h, until) ? until : nextStart(h, until);
   const last = opens ? dayNo(opens) : dayNo(at);
@@ -106,7 +106,7 @@ export function noOrderLine(L, st, now) {
   return L(`You can order when we open, ${w}.`, `दुकान खुलने पर ऑर्डर करें, ${w}।`, `دکان کھلنے پر آرڈر کریں، ${w}۔`);
 }
 export function openLine(L, st) {
-  if (!st.closes) return L('Open now', 'अभी खुली है', 'ابھی کھلی ہے');
+  if (!st.closes || st.late) return L('Open now', 'अभी खुली है', 'ابھی کھلی ہے');
   const t = clockAt(L, st.closes);
   return L(`Open till ${t}`, `${t} तक खुली है`, `${t} تک کھلی ہے`);
 }
