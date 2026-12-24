@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, ImagePlus, Loader2, Plus, RotateCcw, Trash2, Undo2, Video, X } from 'lucide-react';
 import { VIDEOS } from '../data/videos';
-import { CARD_COLOURS, DEFAULT_LOOK, NOTHING, PALETTES, SECTIONS, cleanLook, goodLink, lookVars, mediaUrl, readable, videosOf } from '../lib/look';
+import { CARD_COLOURS, DEFAULT_LOOK, NOTHING, PALETTES, SECTIONS, cleanLook, formsOf, goodLink, lookVars, mediaUrl, readable, videosOf } from '../lib/look';
 import { addMedia, dropMedia, saveLook } from '../lib/supabase';
 import { filmFrom, pictureFrom } from '../lib/media';
 import { withOwn, wordsIn } from '../lib/prefs';
@@ -41,6 +41,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
   const [saved, setSaved] = useState(settings.look);
   const [view, setView] = useState('edit'); // on a phone: edit | see
   const [open, setOpen] = useState('');
+  const [form, setForm] = useState(''); // the form that is open for changing
   const [state, setState] = useState(''); // '' | saving | words
   const [busy, setBusy] = useState(''); // what is being uploaded
   const [leave, setLeave] = useState(false);
@@ -57,6 +58,11 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
   const sec = (id, change) => set({ sections: look.sections.map((s) => (s.id === id ? { ...s, ...change } : s)) });
   const films = look.videos || VIDEOS.map((v) => ({ id: v.id, name: v.name }));
   const away = VIDEOS.filter((v) => !films.some((x) => x.id === v.id));
+  const forms = formsOf(look);
+  const putForms = (f) => set({ forms: f });
+  const frm = (id, change) => putForms(forms.map((f) => (f.id === id ? { ...f, ...change } : f)));
+  const goneForms = formsOf({ words: look.words }).filter((f) => !forms.some((x) => x.id === f.id));
+  const toForm = (id) => { setView('edit'); setForm(id); setTimeout(() => document.getElementById(`form-${id}`)?.scrollIntoView({ block: 'start' }), 60); };
   const shown = useMemo(() => videosOf(look), [look]);
 
   const ask = (to, video) => { target.current = to; file.current.accept = video ? 'video/mp4,.mp4' : 'image/*'; file.current.click(); };
@@ -88,6 +94,8 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
   const save = async () => {
     const bad = look.sections.find((s) => s.tap === 'link' && !goodLink(s.link));
     if (bad) { setOpen(bad.id); setView('edit'); setState('Not saved: the link of your card should start with https:// or tel:'); return; }
+    const noName = forms.find((f) => !f.title.some((t) => t.trim()));
+    if (noName) { toForm(noName.id); setState('Not saved: write the name of your form'); return; }
     setState('saving');
     try {
       const next = cleanLook(look);
@@ -152,6 +160,45 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
               {away.length > 0 && (
                 <div className="mt-3 border-t border-line pt-3"><p className="mb-2 text-[15px] font-semibold">Removed videos</p>
                   <div className="flex flex-wrap gap-2">{away.map((v) => <button key={v.id} type="button" className="btn-line min-h-[44px] px-4 text-[15px]" onClick={() => set({ videos: [...films, { id: v.id, name: v.name }] })}><Undo2 size={17} />{v.name[0]}</button>)}</div></div>
+              )}
+            </section>
+
+            <section className={card}>
+              <h2 className={head}>Forms and certificates</h2>
+              <button type="button" className="btn-main w-full" disabled={forms.length >= 60} onClick={() => { const id = `own-${Date.now().toString(36)}`; putForms([{ id, on: true, title: ['', '', ''], about: '', docs: [''] }, ...forms]); setForm(id); }}><Plus size={19} />Add a form</button>
+              <p className="mt-2 text-[14px] text-soft">Tap a form to change its name and the papers to bring.</p>
+              <ul className="mt-3 space-y-2">
+                {forms.map((f, i) => {
+                  const name = f.title.find((t) => t.trim()) || 'New form';
+                  const docs = (d) => frm(f.id, { docs: d });
+                  return (
+                    <li key={f.id} id={`form-${f.id}`} className="rounded-[20px] border border-line">
+                      <div className={`flex items-center ps-4 pe-1 ${f.on ? '' : 'opacity-55'}`}>
+                        <button type="button" onClick={() => setForm(form === f.id ? '' : f.id)} aria-expanded={form === f.id} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-1.5 py-2 text-start font-semibold"><span className="min-w-0 break-words leading-snug" dir="auto">{name}</span><ChevronDown size={18} className={`shrink-0 transition ${form === f.id ? 'rotate-180' : ''}`} /></button>
+                        {move(forms, i, putForms, name)}
+                        <button type="button" className={small} onClick={() => frm(f.id, { on: !f.on })} aria-label={f.on ? `Hide ${name}` : `Show ${name}`}>{f.on ? <Eye size={20} /> : <EyeOff size={20} />}</button>
+                      </div>
+                      {form === f.id && (
+                        <div className="space-y-4 border-t border-line p-4">
+                          <Words label="Name of the form" value={f.title} usual="Driving licence" onChange={(title) => frm(f.id, { title })} />
+                          <Labelled label="About it" hint="can be empty"><textarea className="field" rows={3} maxLength={400} dir="auto" value={f.about} placeholder="What you do for the customer, fees, how many days" onChange={(e) => frm(f.id, { about: e.target.value })} /></Labelled>
+                          <Labelled label="Papers to bring" group>
+                            <ul className="space-y-2">{f.docs.map((d, n) => (
+                              <li key={n} className="flex items-center gap-1"><input className="field min-w-0 flex-1" aria-label={`Paper ${n + 1}`} maxLength={150} dir="auto" value={d} placeholder="Aadhaar Card" enterKeyHint="next" onChange={(e) => docs(f.docs.map((x, k) => (k === n ? e.target.value : x)))} />
+                                <button type="button" className={`${small} text-bad`} aria-label={`Remove paper ${n + 1}`} onClick={() => docs(f.docs.filter((_, k) => k !== n))}><Trash2 size={19} /></button></li>))}</ul>
+                            <button type="button" className="btn-line mt-2 w-full" disabled={f.docs.length >= 25} onClick={(e) => { const box = e.currentTarget.parentElement; docs([...f.docs, '']); setTimeout(() => [...box.querySelectorAll('input')].pop()?.focus(), 30); }}><Plus size={18} />Add a paper</button>
+                          </Labelled>
+                          <button type="button" className="btn w-full text-bad" onClick={() => putForms(forms.filter((x) => x.id !== f.id))}><Trash2 size={18} />Remove this form</button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+                {!forms.length && <li className="py-2 text-soft">No forms. The section is hidden from customers.</li>}
+              </ul>
+              {goneForms.length > 0 && (
+                <div className="mt-3 border-t border-line pt-3"><p className="mb-2 text-[15px] font-semibold">Removed forms</p>
+                  <div className="flex flex-wrap gap-2">{goneForms.map((f) => <button key={f.id} type="button" className="btn-line min-h-[44px] px-4 text-[15px]" onClick={() => putForms([...forms, f])}><Undo2 size={17} />{f.title[0]}</button>)}</div></div>
               )}
             </section>
 
@@ -240,7 +287,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
             </section>
           </div>
         </div>
-        <Preview look={look} setLook={(f) => { setLook(f); setState(''); }} settings={settings} offers={offers} className={view === 'see' ? 'flex' : 'hidden'} />
+        <Preview toForm={toForm} look={look} setLook={(f) => { setLook(f); setState(''); }} settings={settings} offers={offers} className={view === 'see' ? 'flex' : 'hidden'} />
       </div>
 
       <footer className="safe-b border-t border-line bg-paper px-4 pt-3">
@@ -262,6 +309,7 @@ function readAt(look, id) {
   const [kind, of] = id.split(/[.:](.*)/s);
   if (kind === 'top') return look.top[of];
   if (kind === 'title' || kind === 'text') return look.sections.find((s) => s.id === of)?.[kind];
+  if (kind === 'form') return formsOf(look).find((f) => f.id === of)?.title;
   if (kind === 'video') return (look.videos || VIDEOS).find((v) => v.id === of)?.name;
   return look.words[of];
 }
@@ -269,6 +317,7 @@ function writeAt(look, id, value) {
   const [kind, of] = id.split(/[.:](.*)/s);
   if (kind === 'top') return { ...look, top: { ...look.top, [of]: value } };
   if (kind === 'title' || kind === 'text') return { ...look, sections: look.sections.map((s) => (s.id === of ? { ...s, [kind]: value } : s)) };
+  if (kind === 'form') return { ...look, forms: formsOf(look).map((f) => (f.id === of ? { ...f, title: value } : f)) };
   if (kind === 'video') return { ...look, videos: (look.videos || VIDEOS.map((v) => ({ id: v.id, name: v.name }))).map((v) => (v.id === of ? { ...v, name: value } : v)) };
   const { [of]: _, ...rest } = look.words;
   return { ...look, words: value.some(Boolean) ? { ...rest, [of]: value } : rest };
@@ -276,7 +325,7 @@ function writeAt(look, id, value) {
 const limit = (id) => (/^(text|word):/.test(id) ? 200 : id === 'top.button' ? 40 : id === 'title:note' ? 200 : 60);
 
 /* The real home screen with the changes in it. A tap on any words opens them for writing. */
-function Preview({ look, setLook, settings, offers, className }) {
+function Preview({ toForm, look, setLook, settings, offers, className }) {
   const [lang, setLang] = useState('en');
   const [lines, setLines] = useState(null); // [{ id, usual }]: the tapped words first, then the others on that card
   const known = useRef(new Map()); // words on the screen -> the usual words behind them
@@ -327,6 +376,7 @@ function Preview({ look, setLook, settings, offers, className }) {
         <Modal title="Change the words" onClose={() => setLines(null)} footer={<button type="button" className="btn-main mb-3 w-full" onClick={() => setLines(null)}>Done</button>}>
           <div className="space-y-5">
             {lines.map((f, n) => <Line key={f.id} f={f} first={n === 0} name={LANG[lang]} own={readAt(look, f.id)?.[i] || ''} put={(text) => put(f.id, text)} />)}
+            {lines[0].id.startsWith('form:') && <button type="button" className="btn-line w-full" onClick={() => { const id = lines[0].id.slice(5); setLines(null); toForm(id); }}>Change the papers to bring</button>}
             <p className="text-[14px] text-soft">Customers see it after you press Save. Prices change in Settings, not here.</p>
           </div>
         </Modal>

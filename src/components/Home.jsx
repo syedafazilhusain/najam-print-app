@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, FileUp, Loader2, Lock, MapPin, MessageCircle, Search, UserRound, X } from 'lucide-react';
-import { CSC_SERVICES, SHOP, buildWhatsAppUrl } from '../data/shopData';
+import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { formatINR } from '../utils/pdfUtils';
 import { rateRows } from '../lib/shop';
 import { openLine, opensLine } from '../lib/hours';
@@ -10,9 +10,9 @@ import { fuzzy } from '../lib/places';
 import { Modal, lookOf } from '../ui';
 import LangPicker from './LangPicker';
 import Addresses, { kindName } from './Addresses';
-import { FormInfo } from './OtherServices';
+import { FormInfo, formName } from './OtherServices';
 import Videos from './Videos';
-import { mediaUrl, say, secVars } from '../lib/look';
+import { mediaUrl, say, secVars, shownForms } from '../lib/look';
 
 /* Violet strip behind the phone's clock, so the page never shows through it. */
 export const ClockStrip = () => <div aria-hidden="true" className="safe-t fixed inset-x-0 top-0 z-[31] mx-auto max-w-lg bg-brand" />;
@@ -57,7 +57,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       <div className="clock-top sticky z-30 bg-brand px-4 pb-3 pt-1">
         <SearchBox L={L} value={q} onChange={setQ} />
       </div>
-      {q.trim() ? <Results L={L} q={q} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
+      {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
           <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
@@ -85,7 +85,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
               sec.id === 'offers' ? <Banners key={sec.id} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
                 : sec.id === 'print' ? <Prints key={sec.id} L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
                   : sec.id === 'videos' ? <Videos key={sec.id} L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
-                    : sec.id === 'forms' ? <Forms key={sec.id} L={L} sec={sec} onForm={(f) => { sawService('forms'); setForm(f); }} />
+                    : sec.id === 'forms' ? <Forms key={sec.id} L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
                       : sec.id === 'note' ? (
                         <p key={sec.id} style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span data-ed={`title:${sec.id}`}>{say(L, sec.title,
                           'Only you and the shop can open your files. The shop app clears them after pickup.',
@@ -95,7 +95,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
           </div>
         </>
       )}
-      {form && <Modal title={<span dir="ltr" lang="en">{form.title}</span>} label={form.title} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
+      {form && <Modal title={<span dir="auto">{formName(L, form)}</span>} label={formName(L, form)} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
     </div>
   );
 }
@@ -134,16 +134,18 @@ function Prints({ L, sec, rows, pick, reading }) {
   );
 }
 
-function Forms({ L, sec, onForm }) {
+function Forms({ L, sec, look, onForm }) {
+  const forms = shownForms(look);
   const grid = sec.layout === 'grid';
+  if (!forms.length) return null;
   return (
     <section style={secVars(sec)}>
       <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
       <div className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns({ s: 3, m: 2, l: 1 }[sec.size]) : undefined}>
-        {CSC_SERVICES.map((s, i) => (
+        {forms.map((s, i) => (
           <button key={s.id} type="button" onClick={() => onForm(s)} style={{ minHeight: { s: 96, m: 118, l: grid ? 84 : 146 }[sec.size], width: grid ? undefined : { s: 128, m: 152, l: 196 }[sec.size] }} className={`flex min-w-0 shrink-0 snap-start flex-col justify-between rounded-[var(--r)] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
-            <span dir="ltr" lang="en" className={`font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{same(L, s.title)}</span>
+            <span data-ed={`form:${s.id}`} dir="auto" className={`max-w-full break-words font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{formName(L, s)}</span>
             <ChevronRight size={20} className="self-end rtl:rotate-180" />
           </button>
         ))}
@@ -194,10 +196,10 @@ const ALSO = {
   bw: 'xerox photocopy zerox black white print pdf document notes assignment resume form जेरॉक्स फोटोकॉपी', 'color-text': 'colour color print pdf resume chart project रंगीन कलर', 'color-photo': 'photo colour color picture image फोटो',
   A3: 'big poster drawing chart plan', 'Passport-4x6': 'passport size photo 4x6 पासपोर्ट फोटो', 'ID-card': 'aadhaar aadhar adhar voter pan license licence pvc lamination card आधार वोटर कार्ड', 'Sticker-A4': 'label school name sticker स्टिकर', 'Glossy-A4': 'glossy photo paper shiny फोटो', 'Bond-A4': 'bond paper certificate resume agreement', A5: 'small half page',
 };
-function Results({ L, q, rows, pick, reading, openForm }) {
+function Results({ L, q, look, rows, pick, reading, openForm }) {
   const hit = (text) => fuzzy(q, text);
   const prints = rows.map((r) => ({ r, s: Math.max(hit(`${r.name} ${r.hint || ''}`) + 0.2 * (hit(r.name) > 0), hit(`${r.name} ${ALSO[r.preset.paperSize] || ''} ${r.preset.paperSize === 'A4' || r.preset.paperSize === 'A3' ? ALSO[r.preset.colorMode] || '' : ''}`)) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
-  const forms = CSC_SERVICES.map((s) => ({ s, k: Math.max(hit(s.title) + 0.2 * (hit(s.title) > 0), hit(`${s.title} ${s.shortDesc} ${s.docs.join(' ')}`)) })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
+  const forms = shownForms(look).map((s) => { const t = s.title.join(' ').trim(); return { s, k: Math.max(hit(t) + 0.2 * (hit(t) > 0), hit(`${t} ${s.about} ${s.docs.join(' ')}`)) }; }).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
   const line = 'flex min-h-[72px] w-full items-center gap-3.5 border-b border-line px-3.5 py-2.5 text-start last:border-0';
   return (
     <div className="min-h-[60dvh] px-4 pt-4" role="region" aria-label={L('Search results', 'खोज के नतीजे')} aria-live="polite">
@@ -212,7 +214,7 @@ function Results({ L, q, rows, pick, reading, openForm }) {
           {forms.map(({ s }) => (
             <button key={s.id} type="button" onClick={() => openForm(s)} className={line}>
               <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-tint text-violet"><FileUp size={22} /></span>
-              <span dir="ltr" lang="en" className="min-w-0 flex-1 text-start font-semibold leading-tight">{s.title}</span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" />
+              <span dir="auto" className="min-w-0 flex-1 break-words text-start font-semibold leading-tight">{formName(L, s)}</span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" />
             </button>
           ))}
         </div>

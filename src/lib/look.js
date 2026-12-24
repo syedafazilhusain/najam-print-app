@@ -1,4 +1,5 @@
 import { VIDEOS } from '../data/videos';
+import { CSC_SERVICES } from '../data/shopData';
 import SIZES from '../data/video-sizes.json';
 
 // How the customer app looks. The shop changes it in Najam Counter (App design); it is saved in shop_settings.look.
@@ -20,6 +21,7 @@ export const DEFAULT_LOOK = {
   tabs: { print: ['', '', ''], orders: ['', '', ''], shop: ['', '', ''] },
   sections: ['offers', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', shape: '', layout: id === 'print' ? 'grid' : 'row' })),
   videos: null, // null: the films that come with the app
+  forms: null, // null: the forms that come with the app
   words: {}, // any other line the shop wrote itself: see withOwn in prefs.js
 };
 
@@ -47,6 +49,13 @@ const ownWords = (w) => Object.fromEntries((w && typeof w === 'object' && !Array
 const defaultVideo = (v) => ({ id: v.id, name: v.name });
 export const builtIn = (id) => VIDEOS.find((v) => v.id === id);
 
+/* The forms the shop fills for people: { id, on, title: [en, hi, ur], about, docs: [papers to bring] }. */
+export const formsOf = (look) => look?.forms || CSC_SERVICES.map((s) => {
+  const w = look?.words?.[s.title]; // a name changed before the forms had their own list
+  return { id: s.id, on: true, title: w?.some(Boolean) ? [w[0] || s.title, w[1], w[2]] : [s.title, '', ''], about: s.shortDesc, docs: s.docs };
+});
+export const shownForms = (look) => formsOf(look).filter((f) => f.on && f.title.some((t) => t.trim()));
+
 export function cleanLook(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const d = DEFAULT_LOOK;
@@ -62,11 +71,15 @@ export function cleanLook(raw) {
     if (builtIn(v.id)) return { id: v.id, name: words(v.name).some(Boolean) ? words(v.name) : builtIn(v.id).name };
     return path(v.src) ? { id: v.id.slice(0, 40), name: words(v.name), src: path(v.src), poster: path(v.poster), bytes: Number(v.bytes) || 0, secs: Number(v.secs) || 0 } : null;
   }).filter((v, i, l) => v && l.findIndex((x) => x?.id === v.id) === i);
+  const forms = !Array.isArray(r.forms) ? null : r.forms.slice(0, 60).filter((f) => f && typeof f.id === 'string' && /^[\w-]{1,40}$/.test(f.id)).map((f) => ({
+    id: f.id, on: f.on !== false, title: words(f.title, 60), about: text(f.about, 400),
+    docs: (Array.isArray(f.docs) ? f.docs : []).map((x) => text(x, 150).trim()).filter(Boolean).slice(0, 25),
+  })).filter((f, i, l) => l.findIndex((x) => x.id === f.id) === i);
   return {
     colour: readable(isHex(r.colour) ? r.colour : d.colour, true), accent: readable(isHex(r.accent) ? r.accent : d.accent, false), shape: one(r.shape, ['round', 'soft', 'square'], 'round'),
     top: { title: words(r.top?.title), button: words(r.top?.button, 40), pic: r.top?.pic === 'none' ? 'none' : path(r.top?.pic) || 'kagzu', size: one(r.top?.size, ['s', 'm', 'l'], 'm') },
     tabs: { print: words(r.tabs?.print, 14), orders: words(r.tabs?.orders, 14), shop: words(r.tabs?.shop, 14) },
-    sections, videos, words: ownWords(r.words),
+    sections, videos, forms, words: ownWords(r.words),
   };
 }
 

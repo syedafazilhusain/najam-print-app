@@ -729,7 +729,7 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, them
             {SHOP.phones.map((p) => <a key={p.raw} className="btn-line num px-2" href={`tel:${p.tel}`}><Phone size={16} /><bdi dir="ltr">{p.display.replace('+91 ', '')}</bdi></a>)}
           </div>
         </section>
-        <OtherServices L={L} />
+        <OtherServices L={L} look={settings.look} />
         {extras.length > 0 && (
           <section className="panel p-4">
             <h2 className="mb-1 text-xl">{L('Lamination and extras', 'लैमिनेशन और बाकी')}</h2>
