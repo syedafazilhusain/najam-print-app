@@ -13,6 +13,7 @@ import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
 import { takeShared } from '../lib/shared';
+import { loadCart, saveCart } from '../lib/cart';
 import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
@@ -197,13 +198,16 @@ export default function CustomerMobileApp() {
     preset.current = null;
     addFiles(list);
   };
+  const [cartIn, setCartIn] = useState(false); // files left from a moment ago are back
+  useEffect(() => { loadCart().then((l) => { if (l.length) setFiles((f) => [...l, ...f]); setCartIn(true); }); }, []);
+  useEffect(() => { if (cartIn) saveCart(files); }, [files, cartIn]);
   useEffect(() => {
-    if (shutOut) return undefined; // they wait until the phone is seen in the city
+    if (shutOut || !cartIn) return undefined; // they wait until the phone is seen in the city
     const look = () => takeShared().then((l) => l.length && landed.current(l));
     look();
     window.addEventListener('najam-shared', look);
     return () => window.removeEventListener('najam-shared', look);
-  }, [shutOut]);
+  }, [shutOut, cartIn]);
 
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
 
@@ -276,7 +280,7 @@ export default function CustomerMobileApp() {
       <Toast toast={toast} />
       <ClockStrip />
       <div aria-hidden="true" className="safe-t bg-brand" />
-      {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : L('Your files', 'आपकी फ़ाइलें')} /></header>}
+      {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
 
       <main className={`flex-1 pb-52 ${start ? "" : "pt-4"}`}>
         {tab === 'print' && (placed ? (
@@ -286,6 +290,17 @@ export default function CustomerMobileApp() {
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
+            {items.length > 1 && (
+              <nav aria-label={L('Your files', 'आपकी फ़ाइलें')} className="noscroll -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
+                {items.map((it, i) => (
+                  <button key={it.id} type="button" onClick={() => document.getElementById(`file-${it.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                    className="panel flex w-[150px] shrink-0 items-center gap-2 p-2.5 text-start">
+                    <span className="num flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sun font-semibold text-letter">{i + 1}</span>
+                    <span className="min-w-0"><span className="block truncate text-[14px] font-medium" dir="auto">{it.fileName}</span><span className="num block text-[14px] text-soft">₹{formatINR(it.calc.lineTotal)}</span></span>
+                  </button>
+                ))}
+              </nav>
+            )}
             {items.map((it) => (
               <FileCard key={it.id} item={it} L={L} sizes={sizes} addOns={addOns} settings={settings}
                 patch={(c) => patch(it.id, c)} remove={() => setFiles((l) => l.filter((f) => f.id !== it.id))} />
@@ -375,7 +390,7 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
   };
   const rate = (r) => `₹${formatINR(r)}`;
   return (
-    <article className="panel p-3">
+    <article id={`file-${item.id}`} className="panel p-3">
       <div className={`relative flex min-h-[196px] items-center justify-center rounded-[22px] text-letter transition-colors ${lookOf(item.paperSize, item.calc.effectiveMode)[0]}`}>
         <SheetPreview item={item} size={112} />
         {!flat && <span className="num absolute bottom-3 start-3 rounded-full bg-white/65 px-3 py-1 text-[14px] font-medium">{item.pages || 1} {L(item.pages > 1 ? 'pages' : 'page', 'पेज')}</span>}
