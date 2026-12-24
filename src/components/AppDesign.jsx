@@ -1,0 +1,265 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, ImagePlus, Loader2, Plus, RotateCcw, Trash2, Undo2, Video, X } from 'lucide-react';
+import { VIDEOS } from '../data/videos';
+import { CARD_COLOURS, DEFAULT_LOOK, PALETTES, SECTIONS, cleanLook, goodLink, lookVars, mediaUrl, readable, videosOf } from '../lib/look';
+import { addMedia, dropMedia, saveLook } from '../lib/supabase';
+import { filmFrom, pictureFrom } from '../lib/media';
+import { wordsIn } from '../lib/prefs';
+import { withSale } from '../lib/shop';
+import { shopState } from '../lib/hours';
+import { Labelled, Segmented } from '../ui';
+import Home, { HomeBar } from './Home';
+
+const SIZES = [{ id: 's', label: 'Small' }, { id: 'm', label: 'Normal' }, { id: 'l', label: 'Big' }];
+const SHAPE = [{ id: 'round', label: 'Round' }, { id: 'soft', label: 'Soft' }, { id: 'square', label: 'Square' }];
+const TILE = { c1: 'bg-c1', c2: 'bg-c2', c3: 'bg-c3', c4: 'bg-c4', c5: 'bg-c5', c6: 'bg-c6', brand: 'bg-brand', letter: 'bg-letter' };
+const COLOUR_NAME = { c1: 'Orange', c2: 'Blue', c3: 'Pink', c4: 'Yellow', c5: 'Green', c6: 'Violet', brand: 'Main colour', letter: 'Black' };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Every file the shop uploaded that this design uses.
+const filesOf = (look) => [look.top.pic, ...look.sections.map((s) => s.img), ...(look.videos || []).flatMap((v) => [v.src, v.poster])].filter((p) => p && p.includes('/'));
+
+const small = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-25';
+const swap = (list, i, by) => { const l = [...list]; [l[i], l[i + by]] = [l[i + by], l[i]]; return l; };
+
+/* One name for everybody, or a separate one for Hindi and Urdu. */
+function Words({ label, value, onChange, usual, max = 60, long }) {
+  const [more, setMore] = useState(Boolean(value[1] || value[2]));
+  const put = (i, v) => onChange(value.map((x, n) => (n === i ? v : x)));
+  const Box = long ? 'textarea' : 'input';
+  return (
+    <div className="space-y-2">
+      <Labelled label={label}><Box className="field font-semibold" rows={long ? 3 : undefined} maxLength={max} value={value[0]} placeholder={usual} onChange={(e) => put(0, e.target.value)} dir="auto" /></Labelled>
+      {more ? ['Hindi', 'Urdu'].map((n, i) => <Labelled key={n} label={`${label}, in ${n}`} hint="empty: same as above"><Box className="field" rows={long ? 3 : undefined} maxLength={max} value={value[i + 1]} onChange={(e) => put(i + 1, e.target.value)} dir="auto" /></Labelled>)
+        : <button type="button" className="min-h-[40px] text-[15px] font-semibold underline underline-offset-4" onClick={() => setMore(true)}>Write it in Hindi and Urdu too</button>}
+    </div>
+  );
+}
+
+export default function AppDesign({ settings, offers, onSaved, onClose }) {
+  const [look, setLook] = useState(settings.look);
+  const [saved, setSaved] = useState(settings.look);
+  const [view, setView] = useState('edit'); // on a phone: edit | see
+  const [open, setOpen] = useState('');
+  const [state, setState] = useState(''); // '' | saving | words
+  const [busy, setBusy] = useState(''); // what is being uploaded
+  const [leave, setLeave] = useState(false);
+  const [reset, setReset] = useState(false);
+  const fresh = useRef([]); // uploaded in this visit
+  const file = useRef(null);
+  const target = useRef(null);
+  const dirty = !same(cleanLook(look), cleanLook(saved));
+
+  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
+
+  const set = (change) => { setLook((l) => ({ ...l, ...change })); setState(''); };
+  const top = (change) => set({ top: { ...look.top, ...change } });
+  const sec = (id, change) => set({ sections: look.sections.map((s) => (s.id === id ? { ...s, ...change } : s)) });
+  const films = look.videos || VIDEOS.map((v) => ({ id: v.id, name: v.name }));
+  const away = VIDEOS.filter((v) => !films.some((x) => x.id === v.id));
+  const shown = useMemo(() => videosOf(look), [look]);
+
+  const ask = (to, video) => { target.current = to; file.current.accept = video ? 'video/mp4,.mp4' : 'image/*'; file.current.click(); };
+  const upload = async (f) => {
+    const to = target.current;
+    if (!f || !to) return;
+    setState('');
+    setBusy(to === 'video' ? 'video' : 'picture');
+    try {
+      if (to === 'video') {
+        const { poster, secs } = await filmFrom(f);
+        const src = await addMedia('videos', new File([f], 'film.mp4', { type: 'video/mp4' }), 'mp4');
+        fresh.current.push(src);
+        const pic = await addMedia('videos', poster, poster.type === 'image/webp' ? 'webp' : 'jpg');
+        fresh.current.push(pic);
+        const v = { id: `own-${src.split('/')[1].split('.')[0]}`, name: [f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40), '', ''], src, poster: pic, bytes: f.size, secs };
+        setLook((l) => ({ ...l, videos: [v, ...(l.videos || VIDEOS.map((x) => ({ id: x.id, name: x.name })))] }));
+      } else {
+        const pic = await pictureFrom(f);
+        const path = await addMedia('pictures', pic, pic.type === 'image/webp' ? 'webp' : 'jpg');
+        fresh.current.push(path);
+        if (to === 'top') setLook((l) => ({ ...l, top: { ...l.top, pic: path } }));
+        else setLook((l) => ({ ...l, sections: l.sections.map((s) => (s.id === to ? { ...s, img: path } : s)) }));
+      }
+    } catch (e) { setState(`Not added: ${e.message}`); }
+    setBusy('');
+  };
+
+  const save = async () => {
+    const bad = look.sections.find((s) => s.tap === 'link' && !goodLink(s.link));
+    if (bad) { setOpen(bad.id); setView('edit'); setState('Not saved: the link of your card should start with https:// or tel:'); return; }
+    setState('saving');
+    try {
+      const next = cleanLook(look);
+      const row = await saveLook(next);
+      const keep = filesOf(row.look);
+      dropMedia([...new Set([...filesOf(saved), ...fresh.current])].filter((p) => !keep.includes(p))).catch(() => {});
+      fresh.current = [];
+      setLook(row.look); setSaved(row.look); onSaved(row);
+      setState('Saved. Customers see it now.');
+    } catch (e) { setState(`Not saved: ${e.message}`); }
+  };
+  const close = () => {
+    if (dirty && !leave) { setLeave(true); return; }
+    const keep = filesOf(saved);
+    dropMedia(fresh.current.filter((p) => !keep.includes(p))).catch(() => {});
+    onClose();
+  };
+
+  const card = 'panel p-4';
+  const head = 'mb-3 text-xl';
+  const move = (list, i, put, name) => (
+    <>
+      <button type="button" className={small} disabled={i === 0} onClick={() => put(swap(list, i, -1))} aria-label={`${name}: move up`}><ArrowUp size={20} /></button>
+      <button type="button" className={small} disabled={i === list.length - 1} onClick={() => put(swap(list, i, 1))} aria-label={`${name}: move down`}><ArrowDown size={20} /></button>
+    </>
+  );
+
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="App design" className="fixed inset-0 z-[45] flex flex-col bg-page text-ink">
+      <input ref={file} type="file" hidden onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} />
+      <header className="safe-t border-b border-line bg-paper">
+        <div className="flex items-center gap-3 px-4 py-2">
+          <h1 className="flex-1 text-[21px]">App design</h1>
+          <div className="w-[164px] lg:hidden"><Segmented label="Screen" value={view} onChange={setView} options={[{ id: 'edit', label: 'Change' }, { id: 'see', label: 'See it' }]} /></div>
+          <button type="button" onClick={close} aria-label="Close" className={small}><X size={23} /></button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <div className={`min-w-0 flex-1 overflow-y-auto ${view === 'edit' ? '' : 'hidden'} lg:block`}>
+          <div className="mx-auto max-w-2xl space-y-4 px-4 py-4">
+
+            <section className={card}>
+              <h2 className={head}>Videos</h2>
+              <button type="button" className="btn-main w-full" disabled={Boolean(busy)} onClick={() => ask('video', true)}>{busy === 'video' ? <><Loader2 size={19} className="animate-spin" />Uploading the video</> : <><Video size={19} />Add a video</>}</button>
+              <p className="mt-2 text-[14px] text-soft">MP4, up to 40 MB. Short ones open faster and use less data.</p>
+              <ul className="mt-2 divide-y divide-line">
+                {films.map((v, i) => {
+                  const s = shown.find((x) => x.id === v.id);
+                  return (
+                    <li key={v.id} className="flex items-center gap-2 py-2.5">
+                      <img src={v.src ? mediaUrl(v.poster) : `./videos/${v.id}.webp`} alt="" className="h-[72px] w-[44px] shrink-0 rounded-xl bg-tint object-cover" />
+                      <div className="min-w-0 flex-1"><input className="field min-h-[44px] px-3 text-[15px] font-semibold" aria-label="Video name" maxLength={60} value={v.name[0]} dir="auto" onChange={(e) => set({ videos: films.map((x) => (x.id === v.id ? { ...x, name: [e.target.value, '', ''] } : x)) })} />
+                        {!s && <p className="mt-1 text-[13px] text-soft">Not shown now: its offer is over</p>}
+                        <div className="flex items-center">{move(films, i, (videos) => set({ videos }), v.name[0])}
+                          <button type="button" className={`${small} text-bad`} aria-label={`Remove ${v.name[0]}`} onClick={() => set({ videos: films.filter((x) => x.id !== v.id) })}><Trash2 size={19} /></button></div></div>
+                    </li>
+                  );
+                })}
+                {!films.length && <li className="py-3 text-soft">No videos. The section is hidden from customers.</li>}
+              </ul>
+              {away.length > 0 && (
+                <div className="mt-3 border-t border-line pt-3"><p className="mb-2 text-[15px] font-semibold">Removed videos</p>
+                  <div className="flex flex-wrap gap-2">{away.map((v) => <button key={v.id} type="button" className="btn-line min-h-[44px] px-4 text-[15px]" onClick={() => set({ videos: [...films, { id: v.id, name: v.name }] })}><Undo2 size={17} />{v.name[0]}</button>)}</div></div>
+              )}
+            </section>
+
+            <section className={card}>
+              <h2 className={head}>Sections</h2>
+              <ul className="space-y-2">
+                {look.sections.map((s, i) => {
+                  const own = !SECTIONS[s.id];
+                  const name = s.title[0] || SECTIONS[s.id] || 'My card';
+                  return (
+                    <li key={s.id} className="rounded-[20px] border border-line">
+                      <div className={`flex items-center ps-4 pe-1 ${s.on ? '' : 'opacity-55'}`}>
+                        <button type="button" onClick={() => setOpen(open === s.id ? '' : s.id)} aria-expanded={open === s.id} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-1.5 text-start font-semibold"><span className="truncate" dir="auto">{name}</span><ChevronDown size={18} className={`shrink-0 transition ${open === s.id ? 'rotate-180' : ''}`} /></button>
+                        {move(look.sections, i, (sections) => set({ sections }), name)}
+                        <button type="button" className={small} onClick={() => sec(s.id, { on: !s.on })} aria-label={s.on ? `Hide ${name}` : `Show ${name}`}>{s.on ? <Eye size={20} /> : <EyeOff size={20} />}</button>
+                      </div>
+                      {open === s.id && (
+                        <div className="space-y-4 border-t border-line p-4">
+                          <Words label={own ? 'Heading' : s.id === 'note' ? 'Words' : 'Name'} value={s.title} usual={SECTIONS[s.id] || 'New year offer'} long={s.id === 'note'} max={s.id === 'note' ? 200 : 60} onChange={(title) => sec(s.id, { title })} />
+                          {own && <Words label="Text" long max={200} value={s.text} usual="" onChange={(t) => sec(s.id, { text: t })} />}
+                          {own && (
+                            <div className="flex items-center gap-3">
+                              {s.img && <img src={mediaUrl(s.img)} alt="" className="h-16 w-16 rounded-2xl object-cover" />}
+                              <button type="button" className="btn-line flex-1" disabled={Boolean(busy)} onClick={() => ask(s.id)}>{busy === 'picture' ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}{s.img ? 'Change picture' : 'Add a picture'}</button>
+                              {s.img && <button type="button" className={`${small} text-bad`} aria-label="Remove picture" onClick={() => sec(s.id, { img: '' })}><Trash2 size={19} /></button>}
+                            </div>
+                          )}
+                          {own && <Labelled label="Colour" group><div className="flex flex-wrap gap-2">{CARD_COLOURS.map((c) => <button key={c} type="button" aria-label={COLOUR_NAME[c]} aria-pressed={s.bg === c} onClick={() => sec(s.id, { bg: c })} style={lookVars(look)} className={`h-11 w-11 rounded-full ${TILE[c]} ${s.bg === c ? 'ring-[3px] ring-ink ring-offset-2 ring-offset-paper' : ''}`} />)}</div></Labelled>}
+                          {own && <Labelled label="When someone taps it" group><Segmented label="When someone taps it" value={s.tap} onChange={(tap) => sec(s.id, { tap })} options={[{ id: 'none', label: 'Nothing' }, { id: 'file', label: 'Choose file' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'link', label: 'Link' }]} /></Labelled>}
+                          {own && s.tap === 'link' && <Labelled label="Link"><input className="field" inputMode="url" autoCapitalize="none" value={s.link} placeholder="https://" onChange={(e) => sec(s.id, { link: e.target.value.slice(0, 300) })} /></Labelled>}
+                          {s.id !== 'note' && <Labelled label="Size" group><Segmented label="Size" value={s.size} onChange={(size) => sec(s.id, { size })} options={SIZES} /></Labelled>}
+                          <Labelled label="Shape" group><Segmented label="Shape" value={s.shape} onChange={(shape) => sec(s.id, { shape })} options={[{ id: '', label: 'Usual' }, ...SHAPE, ...(s.id === 'print' ? [{ id: 'circle', label: 'Circle' }] : [])]} /></Labelled>
+                          {['print', 'videos', 'forms'].includes(s.id) && <Labelled label="Arrange" group><Segmented label="Arrange" value={s.layout} onChange={(layout) => sec(s.id, { layout })} options={[{ id: 'row', label: 'One line, swipe' }, { id: 'grid', label: 'All together' }]} /></Labelled>}
+                          {own && <button type="button" className="btn w-full text-bad" onClick={() => set({ sections: look.sections.filter((x) => x.id !== s.id) })}><Trash2 size={18} />Delete this card</button>}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <button type="button" className="btn-line mt-3 w-full" disabled={look.sections.length >= 25} onClick={() => { const id = `card-${Date.now().toString(36)}`; set({ sections: [{ id, on: true, title: ['New card', '', ''], text: ['', '', ''], size: 'm', shape: '', layout: 'row', bg: 'c4', img: '', tap: 'none', link: '' }, ...look.sections] }); setOpen(id); }}><Plus size={18} />Add your own card</button>
+            </section>
+
+            <section className={`${card} space-y-4`}>
+              <h2 className="text-xl">Top of the app</h2>
+              <Words label="Heading" value={look.top.title} usual="Send it. We print it." onChange={(title) => top({ title })} />
+              <Words label="Button" value={look.top.button} usual="Choose a file or photo" max={40} onChange={(button) => top({ button })} />
+              <Labelled label="Picture" group><Segmented label="Picture" value={['kagzu', 'none'].includes(look.top.pic) ? look.top.pic : 'own'} onChange={(v) => (v === 'own' ? ask('top') : top({ pic: v }))} options={[{ id: 'kagzu', label: 'Kagzu' }, { id: 'own', label: busy === 'picture' ? 'Uploading' : 'My picture' }, { id: 'none', label: 'No picture' }]} /></Labelled>
+              {look.top.pic !== 'none' && <Labelled label="Picture size" group><Segmented label="Picture size" value={look.top.size} onChange={(size) => top({ size })} options={SIZES} /></Labelled>}
+            </section>
+
+            <section className={`${card} space-y-4`}>
+              <h2 className="text-xl">Colours and corners</h2>
+              <div className="grid grid-cols-4 gap-2">
+                {PALETTES.map(([name, a, b]) => {
+                  const on = look.colour === readable(a, true) && look.accent === readable(b, false);
+                  return <button key={name} type="button" aria-pressed={on} onClick={() => set({ colour: readable(a, true), accent: readable(b, false) })} className={`rounded-[18px] p-1.5 text-[14px] font-medium ${on ? 'bg-tint ring-2 ring-act' : ''}`}><span className="mb-1 flex h-11 overflow-hidden rounded-[13px]"><span className="flex-[2]" style={{ background: a }} /><span className="flex-1" style={{ background: b }} /></span>{name}</button>;
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Labelled label="Main colour"><input type="color" className="h-12 w-full cursor-pointer rounded-2xl border border-line bg-paper p-1" value={look.colour} onChange={(e) => set({ colour: readable(e.target.value, true) })} /></Labelled>
+                <Labelled label="Button colour"><input type="color" className="h-12 w-full cursor-pointer rounded-2xl border border-line bg-paper p-1" value={look.accent} onChange={(e) => set({ accent: readable(e.target.value, false) })} /></Labelled>
+              </div>
+              <p className="text-[14px] text-soft">A colour that makes words hard to read is made a little darker or lighter.</p>
+              <Labelled label="Corners" group><Segmented label="Corners" value={look.shape} onChange={(shape) => set({ shape })} options={SHAPE} /></Labelled>
+            </section>
+
+            <section className={`${card} space-y-4`}>
+              <h2 className="text-xl">Buttons at the bottom</h2>
+              {[['print', 'Print'], ['orders', 'Orders'], ['shop', 'Shop']].map(([id, usual]) => <Words key={id} label={`"${usual}" button`} usual={usual} max={14} value={look.tabs[id]} onChange={(v) => set({ tabs: { ...look.tabs, [id]: v } })} />)}
+            </section>
+
+            <section className={card}>
+              {reset ? <div><p className="mb-3 font-semibold">Put back the first design? Your names, colours, cards and added videos go away when you save.</p>
+                <div className="flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setLook(cleanLook(DEFAULT_LOOK)); setReset(false); setState(''); }}>Yes, put it back</button><button type="button" className="btn-line flex-1" onClick={() => setReset(false)}>No</button></div></div>
+                : <button type="button" className="btn-line w-full" onClick={() => setReset(true)}><RotateCcw size={18} />Put back the first design</button>}
+            </section>
+          </div>
+        </div>
+        <Preview look={look} settings={settings} offers={offers} className={view === 'see' ? 'flex' : 'hidden'} />
+      </div>
+
+      <footer className="safe-b border-t border-line bg-paper px-4 pt-3">
+        {leave && dirty ? (
+          <div className="mx-auto flex max-w-2xl items-center gap-2"><p className="flex-1 font-semibold">Leave without saving?</p><button type="button" className="btn bg-bad px-4 text-paper" onClick={close}>Leave</button><button type="button" className="btn-line px-4" onClick={() => setLeave(false)}>Stay</button></div>
+        ) : (
+          <div className="mx-auto flex max-w-2xl items-center gap-3"><p role="status" className={`flex-1 text-[15px] leading-snug ${/^Not/.test(state) ? 'text-bad' : 'text-soft'}`}>{state === 'saving' ? 'Saving' : state || (dirty ? 'Changes not saved yet' : 'Customers see this design')}</p>
+            <button type="button" className="btn-main" disabled={!dirty || state === 'saving' || Boolean(busy)} onClick={save}>{state === 'saving' && <Loader2 size={18} className="animate-spin" />}Save</button></div>
+        )}
+      </footer>
+    </div>, document.body);
+}
+
+/* The real home screen with the changes in it. Taps do nothing here. */
+function Preview({ look, settings, offers, className }) {
+  const [lang, setLang] = useState('en');
+  const L = useMemo(() => wordsIn(lang), [lang]);
+  const now = Date.now();
+  const clean = useMemo(() => cleanLook(look), [look]);
+  const s = useMemo(() => withSale({ ...settings, look: clean }, offers, Date.now()), [settings, clean, offers]);
+  return (
+    <div className={`min-w-0 flex-1 flex-col items-center overflow-hidden bg-tint p-3 lg:flex lg:max-w-[460px] ${className}`}>
+      <div className="mb-3 w-full max-w-[300px]"><Segmented label="Language" value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }, { id: 'ur', label: 'اردو' }]} /></div>
+      <div className="min-h-0 w-full max-w-[390px] flex-1 overflow-y-auto rounded-[30px] bg-page shadow-soft ring-4 ring-letter" tabIndex={0} aria-label="How customers see it">
+        <div inert="" lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className="pointer-events-none pb-8">
+          <Home still L={L} settings={s} st={shopState(settings, now)} now={now} offers={offers} pick={() => {}} bar={<HomeBar L={L} lang={lang} setLang={() => {}} me={null} places={{}} onPlaces={() => {}} delivery={settings.delivery} toMe={() => {}} />} />
+        </div>
+      </div>
+    </div>
+  );
+}

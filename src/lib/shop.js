@@ -1,12 +1,14 @@
 import { DEFAULT_SHOP_SETTINGS } from '../utils/pdfUtils';
 import { DELIVERY } from './delivery';
 import { HOURS } from './hours';
+import { cleanLook } from './look';
 
 export const mergeSettings = (s) => ({
   ...DEFAULT_SHOP_SETTINGS,
   delivery: DELIVERY,
   upi: '',
   hours: HOURS,
+  look: cleanLook(null),
   ...s,
   paperSizes: s?.paperSizes?.length ? s.paperSizes : DEFAULT_SHOP_SETTINGS.paperSizes,
   addOns: s?.addOns?.length ? s.addOns : DEFAULT_SHOP_SETTINGS.addOns,

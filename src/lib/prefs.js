@@ -24,6 +24,7 @@ const rupees = (s) => s.replace(/₹[\d.,]*\d/g, '\u2066$&\u2069');
 
 // L('English', 'हिंदी') returns the text in the chosen language. Urdu comes from urdu.js,
 // or from a third text when the sentence has a number or name in it.
+export const wordsIn = (lang) => (en, hi, ur) => (lang === 'hi' ? hi : lang === 'ur' ? rupees(ur || UR[en] || en) : en);
 export function useLang() {
   const [lang, setLang] = useState(() => read('najam_lang', 'en'));
   useEffect(() => {
@@ -33,5 +34,5 @@ export function useLang() {
     write('najam_lang', lang);
     return () => { page.lang = 'en'; page.dir = 'ltr'; }; // the counter app is always English
   }, [lang]);
-  return [lang, setLang, (en, hi, ur) => (lang === 'hi' ? hi : lang === 'ur' ? rupees(ur || UR[en] || en) : en)];
+  return [lang, setLang, wordsIn(lang)];
 }

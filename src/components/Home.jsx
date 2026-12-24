@@ -12,6 +12,7 @@ import LangPicker from './LangPicker';
 import Addresses, { kindName } from './Addresses';
 import { FormInfo } from './OtherServices';
 import Videos from './Videos';
+import { mediaUrl, say, secVars } from '../lib/look';
 
 /* Violet strip behind the phone's clock, so the page never shows through it. */
 export const ClockStrip = () => <div aria-hidden="true" className="safe-t fixed inset-x-0 top-0 z-[31] mx-auto max-w-lg bg-brand" />;
@@ -40,7 +41,10 @@ const PriceTag = ({ r }) => (
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
 );
 
-export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick }) {
+export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, ready, still }) {
+  const { look } = settings;
+  const { top } = look;
+  const pic = { s: 124, m: 158, l: 190 }[top.size];
   const [q, setQ] = useState('');
   const [form, setForm] = useState(null);
   const rows = useMemo(() => rateRows(settings, L), [settings, L]);
@@ -53,14 +57,15 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       {q.trim() ? <Results L={L} q={q} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
           <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
-            <div className="relative min-h-[176px] pe-[150px]">
-              <h1 className="pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{L('Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
+            <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
+              <h1 className="break-words pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{say(L, top.title, 'Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
               <p className="mt-2 text-[15px] text-white/85">{st.open ? openLine(L, st) : <><b className="block font-semibold text-white">{closedTitle(L, st)}</b><span className="text-sun">{opensLine(L, st, now)}</span></>}</p>
-              {st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu absolute -end-1 -top-1 w-[158px]" /> : <ClosedArt st={st} now={now} className="absolute -end-2 -top-1 w-[158px]" />}
+              {top.pic === 'none' ? null : top.pic !== 'kagzu' ? <img src={mediaUrl(top.pic)} alt="" style={{ width: pic - 8, height: pic - 8 }} className="absolute end-0 top-1 rounded-[var(--r)] object-cover" />
+                : <span className="absolute -end-1 -top-1" style={{ width: pic }}>{st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu w-full" /> : <ClosedArt st={st} now={now} className="w-full" />}</span>}
             </div>
             <button type="button" onClick={() => pick()} disabled={reading} className="btn relative min-h-[60px] w-full bg-sun text-[18px] text-letter">
               {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
-              {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : L('Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}
+              {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : say(L, top.button, 'Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}
             </button>
           </section>
 
@@ -73,56 +78,97 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
               </div>
             )}
 
-            <Banners L={L} offers={offers} settings={settings} pick={pick} reading={reading} />
-
-            <section className="px-4">
-              <h2 className="mb-3 text-[21px]">{L('What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
-              <div className="grid grid-cols-3 gap-x-3 gap-y-5">
-                {rows.map((r) => {
-                  const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
-                  return (
-                    <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} className="flex flex-col items-center text-center transition active:scale-[.97]">
-                      <span className={`relative flex aspect-square w-full items-center justify-center rounded-[24px] ${bg}`}>
-                        <img src={`./art/${art}.webp`} alt="" loading="lazy" className="w-[78%]" /><PriceTag r={r} />
-                      </span>
-                      <span className="mt-4 text-[14px] font-semibold leading-tight">{r.name}</span>
-                      <span className="num mt-0.5 text-[13px] leading-tight text-soft">{r.rate2 != null ? <>{r.unit}, {r.unit2} <bdi dir="ltr">₹{formatINR(r.rate2)}</bdi></> : r.unit}</span>
-                    </button>
-                  );
-                })}
-                {rows.length % 3 > 0 && (
-                  <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I need ')} target="_blank" rel="noopener noreferrer" className={`mb-4 flex flex-col justify-between rounded-[24px] bg-brand p-4 text-white ${rows.length % 3 === 1 ? 'col-span-2' : ''}`}>
-                    <MessageCircle size={26} className="text-sun" />
-                    <span className="text-[15px] font-semibold leading-snug">{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</span>
-                  </a>
-                )}
-              </div>
-            </section>
-
-            <Videos L={L} now={now} />
-
-            <section>
-              <h2 className="px-4 text-[21px]">{L('Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
-              <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
-              <div className="noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-                {CSC_SERVICES.map((s, i) => (
-                  <button key={s.id} type="button" onClick={() => { sawService('forms'); setForm(s); }} className={`flex min-h-[118px] w-[152px] shrink-0 snap-start flex-col justify-between rounded-[24px] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
-                    <span dir="ltr" lang="en" className="text-[15px] font-semibold leading-snug">{s.title}</span>
-                    <ChevronRight size={20} className="self-end rtl:rotate-180" />
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <p className="mx-4 flex gap-3 rounded-[22px] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" />{L(
-              'Only you and the shop can open your files. The shop app clears them after pickup.',
-              'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</p>
+            {look.sections.filter((x) => x.on).map((sec) => (
+              sec.id === 'offers' ? <Banners key={sec.id} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
+                : sec.id === 'print' ? <Prints key={sec.id} L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
+                  : sec.id === 'videos' ? <Videos key={sec.id} L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
+                    : sec.id === 'forms' ? <Forms key={sec.id} L={L} sec={sec} onForm={(f) => { sawService('forms'); setForm(f); }} />
+                      : sec.id === 'note' ? (
+                        <p key={sec.id} style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span>{say(L, sec.title,
+                          'Only you and the shop can open your files. The shop app clears them after pickup.',
+                          'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</span></p>
+                      ) : <OwnCard key={sec.id} L={L} sec={sec} pick={pick} reading={reading} />
+            ))}
           </div>
         </>
       )}
       {form && <Modal title={<span dir="ltr" lang="en">{form.title}</span>} label={form.title} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
     </div>
   );
+}
+
+const columns = (n) => ({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });
+
+/* Every print type with its price. */
+function Prints({ L, sec, rows, pick, reading }) {
+  const grid = sec.layout === 'grid';
+  const cols = { s: 4, m: 3, l: 2 }[sec.size];
+  const left = rows.length % cols;
+  return (
+    <section style={secVars(sec)}>
+      <h2 className="mb-3 px-4 text-[21px]">{say(L, sec.title, 'What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
+      <div className={grid ? 'grid gap-x-3 gap-y-5 px-4' : 'noscroll flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns(cols) : undefined}>
+        {rows.map((r) => {
+          const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
+          return (
+            <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} style={grid ? undefined : { width: { s: 88, m: 108, l: 146 }[sec.size] }} className="flex shrink-0 snap-start flex-col items-center text-center transition active:scale-[.97]">
+              <span className={`relative flex aspect-square w-full items-center justify-center rounded-[var(--r)] ${bg}`}>
+                <img src={`./art/${art}.webp`} alt="" loading="lazy" className={sec.shape === 'circle' ? 'w-[64%]' : 'w-[78%]'} /><PriceTag r={r} />
+              </span>
+              <span className={`mt-4 font-semibold leading-tight ${sec.size === 's' ? 'text-[12px]' : sec.size === 'l' ? 'text-[16px]' : 'text-[14px]'}`}>{r.name}</span>
+              <span className={`num mt-0.5 leading-tight text-soft ${sec.size === 's' ? 'text-[12px]' : 'text-[13px]'}`}>{r.rate2 != null ? <>{r.unit}, {r.unit2} <bdi dir="ltr">₹{formatINR(r.rate2)}</bdi></> : r.unit}</span>
+            </button>
+          );
+        })}
+        {grid && left > 0 && (
+          <a href={buildWhatsAppUrl(SHOP.phones[0].raw, 'Hello, I need ')} target="_blank" rel="noopener noreferrer" style={{ gridColumn: `span ${cols - left}` }} className={`mb-4 flex min-w-0 flex-col justify-between gap-2 bg-brand p-3 text-white ${sec.shape === 'circle' ? 'rounded-[24px]' : 'rounded-[var(--r)]'}`}>
+            <MessageCircle size={26} className="shrink-0 text-sun" />
+            <span className={`font-semibold leading-snug ${cols === 4 && cols - left === 1 ? 'text-[12px]' : 'text-[15px]'}`}>{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</span>
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Forms({ L, sec, onForm }) {
+  const grid = sec.layout === 'grid';
+  return (
+    <section style={secVars(sec)}>
+      <h2 className="px-4 text-[21px]">{say(L, sec.title, 'Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
+      <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
+      <div className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns({ s: 3, m: 2, l: 1 }[sec.size]) : undefined}>
+        {CSC_SERVICES.map((s, i) => (
+          <button key={s.id} type="button" onClick={() => onForm(s)} style={{ minHeight: { s: 96, m: 118, l: grid ? 84 : 146 }[sec.size], width: grid ? undefined : { s: 128, m: 152, l: 196 }[sec.size] }} className={`flex min-w-0 shrink-0 snap-start flex-col justify-between rounded-[var(--r)] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
+            <span dir="ltr" lang="en" className={`font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{s.title}</span>
+            <ChevronRight size={20} className="self-end rtl:rotate-180" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const CARD_BG = { c1: 'bg-c1 text-letter', c2: 'bg-c2 text-letter', c3: 'bg-c3 text-letter', c4: 'bg-c4 text-letter', c5: 'bg-c5 text-letter', c6: 'bg-c6 text-letter', brand: 'bg-brand text-white', letter: 'bg-letter text-white' };
+/* A card the shop made itself: words, a picture, and what a tap does. */
+function OwnCard({ L, sec, pick, reading }) {
+  const title = say(L, sec.title, '', '');
+  const text = say(L, sec.text, '', '');
+  const name = `mx-4 block overflow-hidden rounded-[var(--r)] text-start ${CARD_BG[sec.bg]}`;
+  const inside = (
+    <>
+      {sec.img && <img src={mediaUrl(sec.img)} alt="" loading="lazy" className="w-full object-cover" style={{ height: { s: 110, m: 170, l: 250 }[sec.size] }} />}
+      {(title || text || !sec.img) && <span className={`block ${sec.size === 's' ? 'p-4' : 'p-5'}`}>
+        {title && <b className={`block break-words font-semibold leading-tight ${{ s: 'text-[17px]', m: 'text-[21px]', l: 'text-[28px]' }[sec.size]}`} dir="auto">{title}</b>}
+        {text && <span className={`block whitespace-pre-line break-words leading-snug ${title ? 'mt-1.5' : ''} ${sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`} dir="auto">{text}</span>}
+      </span>}
+    </>
+  );
+  if (!title && !text && !sec.img) return null;
+  const href = sec.tap === 'whatsapp' ? buildWhatsAppUrl(SHOP.phones[0].raw, `Hello, ${sec.title.find(Boolean) || ''}`) : sec.tap === 'link' ? sec.link : '';
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" style={secVars(sec)} className={name}>{inside}</a>;
+  if (sec.tap === 'file') return <button type="button" onClick={() => pick()} disabled={reading} style={secVars(sec)} className={`${name} w-[calc(100%-2rem)]`}>{inside}</button>;
+  return <div style={secVars(sec)} className={name}>{inside}</div>;
 }
 
 function SearchBox({ L, value, onChange }) {
@@ -178,12 +224,12 @@ function Results({ L, q, rows, pick, reading, openForm }) {
 }
 
 /* Offers side by side; swipe, or tap a dot. */
-function Banners({ L, offers, settings, pick, reading }) {
+function Banners({ L, sec, offers, settings, pick, reading }) {
   const rail = useRef(null);
   const [at, setAt] = useState(0);
   const d = settings.delivery;
   const was = settings.paperSizes.find((s) => s.id === 'A4')?.bwWas;
-  const card = 'relative h-[196px] w-full shrink-0 snap-center overflow-hidden rounded-[28px] p-5 text-start';
+  const card = `relative w-full shrink-0 snap-center overflow-hidden rounded-[calc(var(--r)+4px)] p-5 text-start ${{ s: 'h-[176px]', m: 'h-[196px]', l: 'h-[236px]' }[sec.size]}`;
   const list = [];
   if (settings.sale) list.push(
     <button key="sale" type="button" onClick={() => pick({ paperSize: 'A4', colorMode: 'bw' })} disabled={reading} className={`${card} bg-letter text-white`}>
@@ -215,7 +261,8 @@ function Banners({ L, offers, settings, pick, reading }) {
   if (!list.length) return null;
   const go = (i) => rail.current?.children[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   return (
-    <section aria-label={L('Offers', 'ऑफ़र')}>
+    <section style={secVars(sec)} aria-label={L('Offers', 'ऑफ़र')}>
+      {sec.title.some(Boolean) && <h2 className="mb-3 px-4 text-[21px]">{say(L, sec.title, '', '')}</h2>}
       <div ref={rail} className="noscroll flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" onScroll={(e) => { const b = e.currentTarget; const w = b.children[0].offsetWidth + 12; setAt(Math.min(list.length - 1, Math.round(Math.abs(b.scrollLeft) / w))); }}>{list}</div>
       {list.length > 1 && <div className="mt-1 flex justify-center">{list.map((c, i) => <button key={c.key} type="button" aria-label={`${i + 1} / ${list.length}`} aria-current={at === i} onClick={() => go(i)} className="flex h-8 items-center px-1"><span className={`h-[7px] rounded-full transition-all ${at === i ? 'w-7 bg-violet' : 'w-[7px] bg-soft/35'}`} /></button>)}</div>}
     </section>

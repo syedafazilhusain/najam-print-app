@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Palette, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
@@ -26,6 +26,7 @@ import { Dock, Labelled, Segmented, Toast, TopBar, roundBtn } from '../ui';
 import { requestNotificationPermission, sendDeviceNotification } from '../utils/notify';
 import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtils';
 
+const AppDesign = lazy(() => import('../components/AppDesign'));
 const DAY = 86400000;
 
 export default function CounterMobileApp() {
@@ -107,6 +108,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [upi, setUpi] = useState(null);
   const [price, setPrice] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [design, setDesign] = useState(false);
   const [, tick] = useState(0);
   const seen = useRef(null); // order ids already announced; null until the first load
   const claims = useRef(new Set()); // payments already announced
@@ -280,6 +282,10 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
+            <button type="button" onClick={() => setDesign(true)} className="mx-auto mb-4 flex w-full max-w-3xl items-center gap-4 rounded-[26px] bg-c6 p-4 text-left text-letter">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white"><Palette size={25} /></span>
+              <span><b className="block text-[19px] font-semibold">App design</b><span className="block text-[15px]">Videos, sections, names, sizes and colours of the customer app</span></span>
+            </button>
             <div className="mx-auto mb-4 max-w-3xl space-y-3"><ShareApp counter />
               {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
             </div>
@@ -312,6 +318,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
       {upi && <UpiModal order={upi} upi={settings.upi} onClose={() => setUpi(null)} onPaid={() => { move(upi, 'delivered'); setUpi(null); }} />}
       {price && <PriceModal order={price} suggested={priceLooksWrong(price, settings, offers) ? priceByRates(price, settings, offers) : null} onClose={() => setPrice(null)} onSave={async (n, note) => { put(await changePrice(price, n, note)); setPrice(null); }} />}
+      {design && <Suspense fallback={null}><AppDesign settings={settings} offers={offers} onSaved={(s) => setSettings(mergeSettings(s))} onClose={() => setDesign(false)} /></Suspense>}
       {preview && <FilePreviewEditorModal file={preview} ownerMode onClose={() => setPreview(null)} />}
     </div>
   );

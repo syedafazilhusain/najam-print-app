@@ -3,6 +3,7 @@ import { readJson, sha256 } from './hash';
 import { deviceName, isApp } from './native';
 import { HOURS } from './hours';
 import { DELIVERY } from './delivery';
+import { cleanLook } from './look';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -370,6 +371,7 @@ export function mapRowToSettings(row) {
     delivery: { ...DELIVERY, ...row.delivery },
     upi: row.upi || '',
     hours: { ...HOURS, ...row.hours },
+    look: cleanLook(row.look),
   };
 }
 
@@ -406,6 +408,22 @@ export async function saveHours({ status, hours }) {
   const { data, error } = await db('owner').from('shop_settings').update({ force_status: status, hours }).eq('id', 'main').select().single();
   if (error) throw error;
   return mapRowToSettings(data);
+}
+
+/* ---------- how the customer app looks ---------- */
+export async function saveLook(look) {
+  const { data, error } = await db('owner').from('shop_settings').update({ look }).eq('id', 'main').select().single();
+  if (error) throw error;
+  return mapRowToSettings(data);
+}
+export async function addMedia(folder, file, ext) {
+  const path = `${folder}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error } = await db('owner').storage.from('app-media').upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false });
+  if (error) throw error;
+  return path;
+}
+export async function dropMedia(paths) {
+  if (paths.length) await db('owner').storage.from('app-media').remove(paths);
 }
 
 export function subscribeSettings(role, onChange) {

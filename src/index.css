@@ -14,8 +14,12 @@
   --page: 245 244 250; --paper: 255 255 255; --ink: 21 19 43; --soft: 104 101 128; --line: 230 227 240;
   --board: 185 168 255; --deep: 21 19 43; --pop: 255 194 102; --violet: 98 68 236; --tint: 237 233 254;
   --act: 21 19 43; --onact: 255 255 255; --ok: 14 122 72; --bad: 190 30 52;
+  /* the shop can change these: src/lib/look.js */
+  --brand: 91 61 245; --sun: 255 194 26; --r: 24px; --rp: 26px; --rb: 9999px;
   color-scheme: light;
 }
+/* small coloured words and icons follow the main colour */
+:root:not(.dark) { --violet: var(--brand); }
 .dark {
   --page: 16 14 32; --paper: 29 26 54; --ink: 245 243 255; --soft: 172 167 204; --line: 52 47 88;
   --violet: 176 158 255; --tint: 47 42 84; --act: 185 168 255; --onact: 21 19 43; --ok: 116 222 160; --bad: 255 148 156;
@@ -35,13 +39,13 @@
   .noscroll { scrollbar-width: none; }
   .noscroll::-webkit-scrollbar { display: none; }
   .num { font-variant-numeric: tabular-nums; }
-  .btn { @apply inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full px-5 font-semibold transition active:scale-[.98] disabled:opacity-50; }
+  .btn { @apply inline-flex min-h-[50px] items-center justify-center gap-2 rounded-[var(--rb)] px-5 font-semibold transition active:scale-[.98] disabled:opacity-50; }
   .btn-main { @apply btn bg-act text-onact; }
   .btn-mango { @apply btn bg-mango text-letter; }
   .btn-line { @apply btn border border-line bg-paper text-ink; }
   .field { @apply min-h-[48px] w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-ink placeholder:text-soft/70; }
   .field:focus { @apply border-act outline-none ring-2 ring-act/25; }
-  .panel { @apply rounded-[26px] bg-paper shadow-soft; }
+  .panel { @apply rounded-[var(--rp)] bg-paper shadow-soft; }
 }
 
 /* Pickup ticket: a notch on each side at the tear line */

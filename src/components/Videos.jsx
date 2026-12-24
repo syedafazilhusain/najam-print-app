@@ -1,43 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Download, Loader2, Play, WifiOff, X } from 'lucide-react';
-import SIZES from '../data/video-sizes.json';
 import { KAGZU } from '../data/videos';
-import { getVideo, listVideos, saveAll, saveOnWifi, savedIds } from '../lib/videos';
+import { getVideo, saveAll, saveOnWifi, savedIds } from '../lib/videos';
+import { say, secVars, videosOf } from '../lib/look';
 import { saveBlob } from '../lib/native';
 
-const mb = (list) => Math.max(1, Math.round(list.reduce((s, v) => s + (SIZES[v.id]?.bytes || 0), 0) / 1048576));
+const mb = (list) => Math.max(1, Math.round(list.reduce((s, v) => s + v.bytes, 0) / 1048576));
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
-export default function Videos({ L, now }) {
-  const list = listVideos(now);
+// ready: the shop's own list has arrived, so nothing it added is cleared by mistake.
+export default function Videos({ L, now, look, sec, ready, still }) {
+  const list = videosOf(look, now);
+  const key = list.map((v) => v.url).join();
   const [have, setHave] = useState([]);
   const [open, setOpen] = useState(null);
   const [job, setJob] = useState(''); // '' | busy | bad
   useEffect(() => {
-    const look = () => savedIds().then(setHave);
-    look();
-    window.addEventListener('najam-videos', look);
-    const t = setTimeout(saveOnWifi, 6000); // the order screen loads first
-    return () => { window.removeEventListener('najam-videos', look); clearTimeout(t); };
-  }, []);
+    if (still) return undefined; // only a picture of the app, in the shop's design screen
+    const see = () => savedIds(list).then(setHave);
+    see();
+    window.addEventListener('najam-videos', see);
+    const t = ready && setTimeout(() => saveOnWifi(list), 6000); // the order screen loads first
+    return () => { window.removeEventListener('najam-videos', see); clearTimeout(t); };
+  }, [key, ready, still]);
   const left = list.filter((v) => !have.includes(v.id));
-  const all = () => { setJob('busy'); saveAll().then(() => setJob('')).catch(() => setJob('bad')); };
+  const all = () => { setJob('busy'); saveAll(list).then(() => setJob('')).catch(() => setJob('bad')); };
   if (!list.length) return null;
   return (
-    <section>
-      <h2 className="px-4 text-[21px]">{L('Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
+    <section style={secVars(sec)}>
+      <h2 className="px-4 text-[21px]">{say(L, sec.title, 'Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Saved videos play without internet too.', 'सेव हुए वीडियो बिना इंटरनेट भी चलते हैं।')}</p>
-      <div className="noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+      <div className={sec.layout === 'grid' ? 'mt-3 grid items-start gap-3 px-4' : 'noscroll mt-3 flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={sec.layout === 'grid' ? { gridTemplateColumns: `repeat(${{ s: 4, m: 3, l: 2 }[sec.size]}, minmax(0, 1fr))` } : undefined}>
         {list.map((v) => (
-          <button key={v.id} type="button" onClick={() => setOpen(v.id)} className="w-[132px] shrink-0 snap-start text-start transition active:scale-[.97]">
-            <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-[24px] bg-tint">
-              <img src={`./videos/${v.id}.webp`} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <button key={v.id} type="button" onClick={() => setOpen(v.id)} style={sec.layout === 'grid' ? undefined : { width: { s: 104, m: 132, l: 178 }[sec.size] }} className="shrink-0 snap-start text-start transition active:scale-[.97]">
+            <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-[var(--r)] bg-tint">
+              <img src={v.pic} alt="" loading="lazy" className="h-full w-full object-cover" />
               <span className="absolute bottom-2.5 start-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white text-letter"><Play size={20} className="ms-0.5 fill-current" /></span>
-              <span className="num absolute bottom-3.5 end-2.5 rounded-full bg-letter/80 px-2 py-0.5 text-[13px] font-medium text-white">{time(SIZES[v.id]?.secs || 0)}</span>
+              <span className="num absolute bottom-3.5 end-2.5 rounded-full bg-letter/80 px-2 py-0.5 text-[13px] font-medium text-white">{time(v.secs)}</span>
               {have.includes(v.id) && <span role="img" aria-label={L('Saved on this phone', 'फ़ोन में सेव है')} className="absolute end-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#1F9D5B] text-white"><Check size={17} strokeWidth={3} /></span>}
             </span>
-            <span className="mt-2 block text-[15px] font-semibold leading-tight">{L(...v.name)}</span>
+            <span className="mt-2 block text-[15px] font-semibold leading-tight">{say(L, v.name, '', '')}</span>
           </button>
         ))}
       </div>
@@ -84,7 +87,7 @@ function Player({ L, list, id, go, onClose }) {
     let gone = false;
     let url;
     setFilm(null); setPart(0); setBad(false); setKept('');
-    getVideo(id, (p) => !gone && setPart(p)).then((blob) => {
+    getVideo(v, (p) => !gone && setPart(p)).then((blob) => {
       if (gone) return;
       url = URL.createObjectURL(blob);
       setFilm({ id, blob, url });
@@ -95,19 +98,19 @@ function Player({ L, list, id, go, onClose }) {
   const ready = film?.id === id;
   const download = async () => {
     setKept('busy');
-    try { await saveBlob(film.blob, `Najam Print ${v.name[0].replace(/[^\w ]/g, '')}.mp4`); setKept('done'); } catch { setKept('bad'); }
+    try { await saveBlob(film.blob, `Najam Print ${(v.name[0] || v.id).replace(/[^\w ]/g, '')}.mp4`); setKept('done'); } catch { setKept('bad'); }
   };
   const step = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 disabled:opacity-35';
   return createPortal(
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L(...v.name)} className="fixed inset-0 z-50 flex flex-col bg-letter text-white outline-none">
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={say(L, v.name, '', '')} className="fixed inset-0 z-50 flex flex-col bg-letter text-white outline-none">
       <div className="safe-t" />
       <div className="flex items-center justify-between gap-3 py-2 pe-2 ps-5">
-        <h2 className="min-w-0 truncate text-[19px]">{L(...v.name)}</h2>
+        <h2 className="min-w-0 truncate text-[19px]">{say(L, v.name, '', '')}</h2>
         <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें')} className="flex h-12 w-12 shrink-0 items-center justify-center"><X size={24} /></button>
       </div>
       <div className="relative min-h-0 flex-1">
-        {ready ? <video key={film.url} src={film.url} poster={`./videos/${id}.webp`} controls autoPlay playsInline controlsList="nodownload" className="h-full w-full object-contain" />
-          : <img src={`./videos/${id}.webp`} alt="" className="h-full w-full object-contain opacity-20" />}
+        {ready ? <video key={film.url} src={film.url} poster={v.pic} controls autoPlay playsInline controlsList="nodownload" className="h-full w-full object-contain" />
+          : <img src={v.pic} alt="" className="h-full w-full object-contain opacity-20" />}
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center" aria-live="polite">
             {bad ? <><WifiOff size={34} /><p className="text-[17px] font-semibold">{L('This video is not saved on your phone yet. Connect to the internet once to watch it.', 'यह वीडियो अभी फ़ोन में सेव नहीं है। एक बार इंटरनेट चालू करके देखें।')}</p>

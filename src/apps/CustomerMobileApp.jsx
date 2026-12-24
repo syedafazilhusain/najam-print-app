@@ -14,6 +14,7 @@ import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
 import { takeShared } from '../lib/shared';
 import { loadCart, saveCart } from '../lib/cart';
+import { heldLook, holdLook, lookVars, say as words } from '../lib/look';
 import { goodUpi } from '../lib/upi';
 import PayUpi from '../components/PayUpi';
 import OtherServices from '../components/OtherServices';
@@ -50,7 +51,7 @@ export default function CustomerMobileApp() {
   const [lang, setLang, L] = useLang();
   const [theme, setTheme] = useTheme();
   const [tab, setTab] = useState('print');
-  const [saved, setSettings] = useState(() => mergeSettings(null));
+  const [saved, setSettings] = useState(() => mergeSettings({ look: heldLook() }));
   const [orders, setOrders] = useState(loadSavedOrders);
   const [me, setMe] = useState(loadMe);
   const [savedPlaces, setPlaces] = useState(null);
@@ -73,6 +74,13 @@ export default function CustomerMobileApp() {
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
   const settings = useMemo(() => withSale(saved, offers, now), [saved, offers, now]); // an offer starts and ends by itself
+  const { look } = settings;
+  useEffect(() => {
+    holdLook(look);
+    const vars = Object.entries(lookVars(look));
+    vars.forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); // on the page itself: pop-ups are drawn outside this screen
+    return () => vars.forEach(([k]) => document.documentElement.style.removeProperty(k));
+  }, [look]);
   const [hasTimes, setHasTimes] = useState(false); // the shop's own timing has arrived
   const [seenShut, setSeenShut] = useState('');
   const [askedShut, setAskedShut] = useState(false); // someone tried to order while the shop is closed
@@ -263,8 +271,8 @@ export default function CustomerMobileApp() {
     const light = login || shutOut;
     const dark = !light || theme === 'dark';
     barStyle(dark);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? '#5B3DF5' : dark ? '#100E20' : '#F5F4FA');
-  }, [login, shutOut, theme]);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
+  }, [login, shutOut, theme, look.colour]);
 
   const start = tab === 'print' && !placed && files.length === 0;
   const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
@@ -286,7 +294,7 @@ export default function CustomerMobileApp() {
         {tab === 'print' && (placed ? (
           <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} holds={holds} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
+          <Home L={L} ready={hasTimes} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -331,7 +339,7 @@ export default function CustomerMobileApp() {
           </div>
         )}
         <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
-          <Dock light className="pointer-events-auto" active={tab} onChange={setTab} tabs={[['print', Printer, L('Print', 'प्रिंट')], ['orders', ReceiptText, L('Orders', 'ऑर्डर'), active.length], ['shop', Store, L('Shop', 'दुकान')]]} />
+          <Dock light className="pointer-events-auto" active={tab} onChange={setTab} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
         </div>
       </div>
 
