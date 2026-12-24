@@ -36,6 +36,9 @@ export function HomeBar({ L, lang, setLang, me, places, onPlaces, delivery, toMe
   );
 }
 
+// Words that are the same in every language; the shop can still change them.
+const same = (L, text) => L(text, text, text);
+
 const PriceTag = ({ r }) => (
   <span className="num absolute -bottom-2.5 start-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[10px] bg-sun px-2 py-0.5 text-[15px] font-bold leading-snug text-letter rtl:translate-x-1/2">
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
@@ -58,14 +61,14 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
         <>
           <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
-              <h1 className="break-words pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{say(L, top.title, 'Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
+              <h1 data-ed="top.title" className="break-words pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{say(L, top.title, 'Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
               <p className="mt-2 text-[15px] text-white/85">{st.open ? openLine(L, st) : <><b className="block font-semibold text-white">{closedTitle(L, st)}</b><span className="text-sun">{opensLine(L, st, now)}</span></>}</p>
               {top.pic === 'none' ? null : top.pic !== 'kagzu' ? <img src={mediaUrl(top.pic)} alt="" style={{ width: pic - 8, height: pic - 8 }} className="absolute end-0 top-1 rounded-[var(--r)] object-cover" />
                 : <span className="absolute -end-1 -top-1" style={{ width: pic }}>{st.open ? <img src="./art/printu-hi.webp" alt="" width="520" height="595" className="printu w-full" /> : <ClosedArt st={st} now={now} className="w-full" />}</span>}
             </div>
             <button type="button" onClick={() => pick()} disabled={reading} className="btn relative min-h-[60px] w-full bg-sun text-[18px] text-letter">
               {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
-              {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : say(L, top.button, 'Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}
+              {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : <span data-ed="top.button">{say(L, top.button, 'Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}</span>}
             </button>
           </section>
 
@@ -74,7 +77,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
               <div className="space-y-3 px-4">
                 {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
                 {order}
-                {settings.announcement && <p className="rounded-[20px] bg-mango px-5 py-3 font-semibold text-letter">{settings.announcement}</p>}
+                {settings.announcement && <p className="rounded-[20px] bg-mango px-5 py-3 font-semibold text-letter">{same(L, settings.announcement)}</p>}
               </div>
             )}
 
@@ -84,7 +87,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
                   : sec.id === 'videos' ? <Videos key={sec.id} L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
                     : sec.id === 'forms' ? <Forms key={sec.id} L={L} sec={sec} onForm={(f) => { sawService('forms'); setForm(f); }} />
                       : sec.id === 'note' ? (
-                        <p key={sec.id} style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span>{say(L, sec.title,
+                        <p key={sec.id} style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span data-ed={`title:${sec.id}`}>{say(L, sec.title,
                           'Only you and the shop can open your files. The shop app clears them after pickup.',
                           'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</span></p>
                       ) : <OwnCard key={sec.id} L={L} sec={sec} pick={pick} reading={reading} />
@@ -106,7 +109,7 @@ function Prints({ L, sec, rows, pick, reading }) {
   const left = rows.length % cols;
   return (
     <section style={secVars(sec)}>
-      <h2 className="mb-3 px-4 text-[21px]">{say(L, sec.title, 'What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
+      <h2 data-ed={`title:${sec.id}`} className="mb-3 px-4 text-[21px]">{say(L, sec.title, 'What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
       <div className={grid ? 'grid gap-x-3 gap-y-5 px-4' : 'noscroll flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns(cols) : undefined}>
         {rows.map((r) => {
           const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
@@ -135,12 +138,12 @@ function Forms({ L, sec, onForm }) {
   const grid = sec.layout === 'grid';
   return (
     <section style={secVars(sec)}>
-      <h2 className="px-4 text-[21px]">{say(L, sec.title, 'Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
+      <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
       <div className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns({ s: 3, m: 2, l: 1 }[sec.size]) : undefined}>
         {CSC_SERVICES.map((s, i) => (
           <button key={s.id} type="button" onClick={() => onForm(s)} style={{ minHeight: { s: 96, m: 118, l: grid ? 84 : 146 }[sec.size], width: grid ? undefined : { s: 128, m: 152, l: 196 }[sec.size] }} className={`flex min-w-0 shrink-0 snap-start flex-col justify-between rounded-[var(--r)] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
-            <span dir="ltr" lang="en" className={`font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{s.title}</span>
+            <span dir="ltr" lang="en" className={`font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{same(L, s.title)}</span>
             <ChevronRight size={20} className="self-end rtl:rotate-180" />
           </button>
         ))}
@@ -159,8 +162,8 @@ function OwnCard({ L, sec, pick, reading }) {
     <>
       {sec.img && <img src={mediaUrl(sec.img)} alt="" loading="lazy" className="w-full object-cover" style={{ height: { s: 110, m: 170, l: 250 }[sec.size] }} />}
       {(title || text || !sec.img) && <span className={`block ${sec.size === 's' ? 'p-4' : 'p-5'}`}>
-        {title && <b className={`block break-words font-semibold leading-tight ${{ s: 'text-[17px]', m: 'text-[21px]', l: 'text-[28px]' }[sec.size]}`} dir="auto">{title}</b>}
-        {text && <span className={`block whitespace-pre-line break-words leading-snug ${title ? 'mt-1.5' : ''} ${sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`} dir="auto">{text}</span>}
+        {title && <b data-ed={`title:${sec.id}`} className={`block break-words font-semibold leading-tight ${{ s: 'text-[17px]', m: 'text-[21px]', l: 'text-[28px]' }[sec.size]}`} dir="auto">{title}</b>}
+        {text && <span data-ed={`text:${sec.id}`} className={`block whitespace-pre-line break-words leading-snug ${title ? 'mt-1.5' : ''} ${sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`} dir="auto">{text}</span>}
       </span>}
     </>
   );
@@ -168,7 +171,7 @@ function OwnCard({ L, sec, pick, reading }) {
   const href = sec.tap === 'whatsapp' ? buildWhatsAppUrl(SHOP.phones[0].raw, `Hello, ${sec.title.find(Boolean) || ''}`) : sec.tap === 'link' ? sec.link : '';
   if (href) return <a href={href} target="_blank" rel="noopener noreferrer" style={secVars(sec)} className={name}>{inside}</a>;
   if (sec.tap === 'file') return <button type="button" onClick={() => pick()} disabled={reading} style={secVars(sec)} className={`${name} w-[calc(100%-2rem)]`}>{inside}</button>;
-  return <div style={secVars(sec)} className={name}>{inside}</div>;
+  return <div data-card="" style={secVars(sec)} className={name}>{inside}</div>;
 }
 
 function SearchBox({ L, value, onChange }) {
@@ -234,27 +237,27 @@ function Banners({ L, sec, offers, settings, pick, reading }) {
   if (settings.sale) list.push(
     <button key="sale" type="button" onClick={() => pick({ paperSize: 'A4', colorMode: 'bw' })} disabled={reading} className={`${card} bg-letter text-white`}>
       <img src="./art/printu-jump.webp" alt="" className="absolute -bottom-2 end-1 w-[142px]" />
-      <span className="relative block max-w-[58%]"><span className="line-clamp-2 block text-[18px] font-semibold leading-snug" dir="auto">{settings.sale.title}</span>
+      <span className="relative block max-w-[58%]"><span className="line-clamp-2 block text-[18px] font-semibold leading-snug" dir="auto">{same(L, settings.sale.title)}</span>
         <span className="num mt-1.5 flex items-end gap-2"><b className="text-[56px] font-bold leading-none text-sun">₹{formatINR(settings.sale.bwRate)}</b>{was > settings.sale.bwRate && <s className="text-[22px] text-white/70">₹{formatINR(was)}</s>}</span>
         <span className="mt-1.5 block text-[14px] leading-snug text-white/85">{L('per A4 black & white page', 'हर A4 ब्लैक एंड व्हाइट पेज')}</span></span>
     </button>);
   if (d.on) list.push(
-    <div key="home" className={`${card} bg-c5 text-letter`}>
+    <div key="home" data-card="" className={`${card} bg-c5 text-letter`}>
       <img src="./art/printu-run.webp" alt="" className="absolute -bottom-2 end-1 w-[142px]" />
       <div className="relative max-w-[56%]"><p className="text-[22px] font-semibold leading-tight">{L('Home delivery', 'होम डिलीवरी')}</p>
         <p className="num mt-2 text-[15px] leading-snug">{L(`Home delivery in Amravati from ₹${formatINR(d.stepRate)}.`, `अमरावती में होम डिलीवरी ₹${formatINR(d.stepRate)} से।`, `امراوتی میں ہوم ڈیلیوری ₹${formatINR(d.stepRate)} سے۔`)}</p>
         {d.freeAbove > 0 && <p className="num mt-2 inline-block rounded-[10px] bg-letter px-2.5 py-1 text-[14px] font-semibold text-white">{L(`Free from ₹${formatINR(d.freeAbove)}`, `₹${formatINR(d.freeAbove)} पर फ़्री`, `₹${formatINR(d.freeAbove)} پر مفت`)}</p>}</div>
     </div>);
   if (!settings.sale) list.push(
-    <div key="bulk" className={`${card} bg-c4 text-letter`}>
+    <div key="bulk" data-card="" className={`${card} bg-c4 text-letter`}>
       <img src="./art/bw.webp" alt="" className="absolute -bottom-3 end-0 w-[140px]" />
       <div className="relative max-w-[58%]"><p className="num text-[18px] font-semibold leading-snug">{L(`${settings.bulkThreshold}+ pages of A4 black & white`, `A4 ब्लैक एंड व्हाइट ${settings.bulkThreshold}+ पेज`, `A4 بلیک اینڈ وائٹ کے ${settings.bulkThreshold} سے زیادہ صفحے`)}</p>
         <p className="num mt-3"><b className="text-[44px] font-bold leading-none">₹{formatINR(settings.bulkRate)}</b> <span className="text-[14px]">{L('per page', 'प्रति पेज')}</span></p></div>
     </div>);
   offers.filter((o) => o.id !== settings.sale?.id && new Date(o.endsAt) > Date.now()).slice(0, 3).forEach((o) => list.push(
-    <div key={o.id} className={`${card} bg-c3 text-letter`}>
+    <div key={o.id} data-card="" className={`${card} bg-c3 text-letter`}>
       <img src="./art/party.webp" alt="" className="absolute -bottom-3 -end-3 w-[136px]" />
-      <div className="relative max-w-[60%]"><p className="line-clamp-3 text-[20px] font-semibold leading-snug" dir="auto">{o.title}</p>{o.body && <p className="mt-1.5 line-clamp-3 text-[14px] leading-snug" dir="auto">{o.body}</p>}</div>
+      <div className="relative max-w-[60%]"><p className="line-clamp-3 text-[20px] font-semibold leading-snug" dir="auto">{same(L, o.title)}</p>{o.body && <p className="mt-1.5 line-clamp-3 text-[14px] leading-snug" dir="auto">{same(L, o.body)}</p>}</div>
     </div>));
   const keys = list.map((c) => c.key).join();
   useEffect(() => { if (rail.current) rail.current.scrollLeft = 0; setAt(0); }, [keys]); // an offer that arrives late still comes first
@@ -262,7 +265,7 @@ function Banners({ L, sec, offers, settings, pick, reading }) {
   const go = (i) => rail.current?.children[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   return (
     <section style={secVars(sec)} aria-label={L('Offers', 'ऑफ़र')}>
-      {sec.title.some(Boolean) && <h2 className="mb-3 px-4 text-[21px]">{say(L, sec.title, '', '')}</h2>}
+      {sec.title.some(Boolean) && <h2 data-ed={`title:${sec.id}`} className="mb-3 px-4 text-[21px]">{say(L, sec.title, '', '')}</h2>}
       <div ref={rail} className="noscroll flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" onScroll={(e) => { const b = e.currentTarget; const w = b.children[0].offsetWidth + 12; setAt(Math.min(list.length - 1, Math.round(Math.abs(b.scrollLeft) / w))); }}>{list}</div>
       {list.length > 1 && <div className="mt-1 flex justify-center">{list.map((c, i) => <button key={c.key} type="button" aria-label={`${i + 1} / ${list.length}`} aria-current={at === i} onClick={() => go(i)} className="flex h-8 items-center px-1"><span className={`h-[7px] rounded-full transition-all ${at === i ? 'w-7 bg-violet' : 'w-[7px] bg-soft/35'}`} /></button>)}</div>}
     </section>

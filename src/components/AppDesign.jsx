@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, ImagePlus, Loader2, Plus, RotateCcw, Trash2, Undo2, Video, X } from 'lucide-react';
 import { VIDEOS } from '../data/videos';
-import { CARD_COLOURS, DEFAULT_LOOK, PALETTES, SECTIONS, cleanLook, goodLink, lookVars, mediaUrl, readable, videosOf } from '../lib/look';
+import { CARD_COLOURS, DEFAULT_LOOK, NOTHING, PALETTES, SECTIONS, cleanLook, goodLink, lookVars, mediaUrl, readable, videosOf } from '../lib/look';
 import { addMedia, dropMedia, saveLook } from '../lib/supabase';
 import { filmFrom, pictureFrom } from '../lib/media';
-import { wordsIn } from '../lib/prefs';
+import { withOwn, wordsIn } from '../lib/prefs';
 import { withSale } from '../lib/shop';
 import { shopState } from '../lib/hours';
-import { Labelled, Segmented } from '../ui';
+import { Labelled, Modal, Segmented } from '../ui';
 import Home, { HomeBar } from './Home';
 
 const SIZES = [{ id: 's', label: 'Small' }, { id: 'm', label: 'Normal' }, { id: 'l', label: 'Big' }];
@@ -224,6 +224,15 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
               {[['print', 'Print'], ['orders', 'Orders'], ['shop', 'Shop']].map(([id, usual]) => <Words key={id} label={`"${usual}" button`} usual={usual} max={14} value={look.tabs[id]} onChange={(v) => set({ tabs: { ...look.tabs, [id]: v } })} />)}
             </section>
 
+            {Object.keys(look.words).length > 0 && (
+              <section className={card}>
+                <h2 className={head}>Words you changed</h2>
+                <ul className="divide-y divide-line">{Object.entries(look.words).map(([k, w]) => (
+                  <li key={k} className="flex items-center gap-2 py-2"><span className="min-w-0 flex-1 break-words leading-snug" dir="auto"><b className="block font-semibold">{(w.find(Boolean) || '').replace(NOTHING, '') || 'Taken away'}</b><span className="text-[14px] text-soft">{k}</span></span>
+                    <button type="button" className="btn-line min-h-[44px] px-4 text-[15px]" onClick={() => { const { [k]: _, ...rest } = look.words; set({ words: rest }); }}><Undo2 size={17} />Put back</button></li>))}</ul>
+              </section>
+            )}
+
             <section className={card}>
               {reset ? <div><p className="mb-3 font-semibold">Put back the first design? Your names, colours, cards and added videos go away when you save.</p>
                 <div className="flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setLook(cleanLook(DEFAULT_LOOK)); setReset(false); setState(''); }}>Yes, put it back</button><button type="button" className="btn-line flex-1" onClick={() => setReset(false)}>No</button></div></div>
@@ -231,7 +240,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
             </section>
           </div>
         </div>
-        <Preview look={look} settings={settings} offers={offers} className={view === 'see' ? 'flex' : 'hidden'} />
+        <Preview look={look} setLook={(f) => { setLook(f); setState(''); }} settings={settings} offers={offers} className={view === 'see' ? 'flex' : 'hidden'} />
       </div>
 
       <footer className="safe-b border-t border-line bg-paper px-4 pt-3">
@@ -245,21 +254,98 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
     </div>, document.body);
 }
 
-/* The real home screen with the changes in it. Taps do nothing here. */
-function Preview({ look, settings, offers, className }) {
+const AT = { en: 0, hi: 1, ur: 2 };
+const LANG = { en: 'English', hi: 'Hindi', ur: 'Urdu' };
+
+/* What a tap can change: a line with its own place in the design, or any other words. */
+function readAt(look, id) {
+  const [kind, of] = id.split(/[.:](.*)/s);
+  if (kind === 'top') return look.top[of];
+  if (kind === 'title' || kind === 'text') return look.sections.find((s) => s.id === of)?.[kind];
+  if (kind === 'video') return (look.videos || VIDEOS).find((v) => v.id === of)?.name;
+  return look.words[of];
+}
+function writeAt(look, id, value) {
+  const [kind, of] = id.split(/[.:](.*)/s);
+  if (kind === 'top') return { ...look, top: { ...look.top, [of]: value } };
+  if (kind === 'title' || kind === 'text') return { ...look, sections: look.sections.map((s) => (s.id === of ? { ...s, [kind]: value } : s)) };
+  if (kind === 'video') return { ...look, videos: (look.videos || VIDEOS.map((v) => ({ id: v.id, name: v.name }))).map((v) => (v.id === of ? { ...v, name: value } : v)) };
+  const { [of]: _, ...rest } = look.words;
+  return { ...look, words: value.some(Boolean) ? { ...rest, [of]: value } : rest };
+}
+const limit = (id) => (/^(text|word):/.test(id) ? 200 : id === 'top.button' ? 40 : id === 'title:note' ? 200 : 60);
+
+/* The real home screen with the changes in it. A tap on any words opens them for writing. */
+function Preview({ look, setLook, settings, offers, className }) {
   const [lang, setLang] = useState('en');
-  const L = useMemo(() => wordsIn(lang), [lang]);
+  const [lines, setLines] = useState(null); // [{ id, usual }]: the tapped words first, then the others on that card
+  const known = useRef(new Map()); // words on the screen -> the usual words behind them
   const now = Date.now();
   const clean = useMemo(() => cleanLook(look), [look]);
   const s = useMemo(() => withSale({ ...settings, look: clean }, offers, Date.now()), [settings, clean, offers]);
+  const L = useMemo(() => {
+    const usual = wordsIn(lang);
+    const own = withOwn(usual, lang, clean.words);
+    known.current = new Map();
+    return (en, hi, ur) => { const out = own(en, hi, ur); if (en) known.current.set(out.trim(), { key: en, usual: usual(en, hi, ur) }); return out; };
+  }, [lang, clean]);
+
+  const tap = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const box = e.currentTarget;
+    const card = e.target.closest('button, a, [data-card], h1, h2, p') || e.target;
+    const group = card.closest('button, a, [data-card]') || card;
+    const found = [];
+    const walk = document.createTreeWalker(group === box ? card : group, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const place = n.parentElement.closest('[data-ed]');
+      const words = known.current.get(n.textContent.trim());
+      const id = place ? place.dataset.ed : words && `word:${words.key}`;
+      if (!id || found.some((f) => f.id === id)) continue;
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      const hit = [...r.getClientRects()].some((q) => e.clientX >= q.left - 4 && e.clientX <= q.right + 4 && e.clientY >= q.top - 4 && e.clientY <= q.bottom + 4);
+      found.push({ id, hit, usual: place ? n.textContent : words.usual });
+    }
+    const keep = group.matches('button, a, [data-card], h1, h2, p, [data-ed]') ? found : found.filter((f) => f.hit);
+    if (keep.length) setLines(keep.sort((a, b) => b.hit - a.hit));
+  };
+  const i = AT[lang];
+  const put = (id, text) => setLook((l) => writeAt(l, id, [0, 1, 2].map((n) => (n === i ? text : readAt(l, id)?.[n] || ''))));
+
   return (
     <div className={`min-w-0 flex-1 flex-col items-center overflow-hidden bg-tint p-3 lg:flex lg:max-w-[460px] ${className}`}>
-      <div className="mb-3 w-full max-w-[300px]"><Segmented label="Language" value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }, { id: 'ur', label: 'اردو' }]} /></div>
-      <div className="min-h-0 w-full max-w-[390px] flex-1 overflow-y-auto rounded-[30px] bg-page shadow-soft ring-4 ring-letter" tabIndex={0} aria-label="How customers see it">
-        <div inert="" lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className="pointer-events-none pb-8">
+      <div className="w-full max-w-[300px]"><Segmented label="Language" value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }, { id: 'ur', label: 'اردو' }]} /></div>
+      <p className="py-2 text-center text-[15px] font-semibold">Tap any words to change them</p>
+      <div className="min-h-0 w-full max-w-[390px] flex-1 overflow-y-auto rounded-[30px] bg-page shadow-soft ring-4 ring-letter" aria-label="How customers see it">
+        <div lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className="select-none pb-8" onClickCapture={tap} onMouseDownCapture={(e) => e.preventDefault()}>
           <Home still L={L} settings={s} st={shopState(settings, now)} now={now} offers={offers} pick={() => {}} bar={<HomeBar L={L} lang={lang} setLang={() => {}} me={null} places={{}} onPlaces={() => {}} delivery={settings.delivery} toMe={() => {}} />} />
         </div>
       </div>
+      {lines && (
+        <Modal title="Change the words" onClose={() => setLines(null)} footer={<button type="button" className="btn-main mb-3 w-full" onClick={() => setLines(null)}>Done</button>}>
+          <div className="space-y-5">
+            {lines.map((f, n) => <Line key={f.id} f={f} first={n === 0} name={LANG[lang]} own={readAt(look, f.id)?.[i] || ''} put={(text) => put(f.id, text)} />)}
+            <p className="text-[14px] text-soft">Customers see it after you press Save. Prices change in Settings, not here.</p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Line({ f, first, name, own, put }) {
+  const word = f.id.startsWith('word:');
+  const [text, setText] = useState(own === NOTHING ? '' : own || f.usual);
+  const changed = word && Boolean(own);
+  return (
+    <div>
+      <Labelled label={first ? `New words (${name})` : 'Also on this card'} hint={changed ? `it was: ${f.usual}` : undefined}>
+        <textarea rows={2} className="field font-semibold" dir="auto" autoFocus={first} maxLength={limit(f.id)} value={text} placeholder={word ? 'Nothing is shown here' : f.usual}
+          onChange={(e) => { const v = e.target.value.replace(/\n/g, ' '); setText(v); put(v.trim() ? v : word ? NOTHING : ''); }} />
+      </Labelled>
+      {changed && <button type="button" className="mt-1 min-h-[40px] text-[15px] font-semibold underline underline-offset-4" onClick={() => { put(''); setText(f.usual); }}>Put back the usual words</button>}
     </div>
   );
 }

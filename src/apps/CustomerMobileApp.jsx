@@ -7,7 +7,7 @@ import Login, { loadMe } from '../components/Login';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { LANGS } from '../components/LangPicker';
 import { VoiceRecorder } from '../components/Voice';
-import { useLang, useTheme } from '../lib/prefs';
+import { useLang, useTheme, withOwn } from '../lib/prefs';
 import { barStyle, canNudge } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
@@ -48,7 +48,7 @@ const orderNews = (L) => Object.fromEntries(NEWS_KEYS.map((k) => [k, newsLine(L,
 const newsOf = (L, o) => [`${o.status}${o.payState === 'paid' ? '_paid' : ''}`, `${o.status}${o.delivery ? '_home' : ''}`, o.status].map((k) => newsLine(L, k, o.code)).find(Boolean);
 
 export default function CustomerMobileApp() {
-  const [lang, setLang, L] = useLang();
+  const [lang, setLang, usual] = useLang();
   const [theme, setTheme] = useTheme();
   const [tab, setTab] = useState('print');
   const [saved, setSettings] = useState(() => mergeSettings({ look: heldLook() }));
@@ -75,6 +75,7 @@ export default function CustomerMobileApp() {
   const [now, setNow] = useState(Date.now);
   const settings = useMemo(() => withSale(saved, offers, now), [saved, offers, now]); // an offer starts and ends by itself
   const { look } = settings;
+  const L = withOwn(usual, lang, look.words);
   useEffect(() => {
     holdLook(look);
     const vars = Object.entries(lookVars(look));

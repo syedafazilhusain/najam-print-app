@@ -29,7 +29,7 @@ export default function Videos({ L, now, look, sec, ready, still }) {
   if (!list.length) return null;
   return (
     <section style={secVars(sec)}>
-      <h2 className="px-4 text-[21px]">{say(L, sec.title, 'Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
+      <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Saved videos play without internet too.', 'सेव हुए वीडियो बिना इंटरनेट भी चलते हैं।')}</p>
       <div className={sec.layout === 'grid' ? 'mt-3 grid items-start gap-3 px-4' : 'noscroll mt-3 flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={sec.layout === 'grid' ? { gridTemplateColumns: `repeat(${{ s: 4, m: 3, l: 2 }[sec.size]}, minmax(0, 1fr))` } : undefined}>
         {list.map((v) => (
@@ -40,7 +40,7 @@ export default function Videos({ L, now, look, sec, ready, still }) {
               <span className="num absolute bottom-3.5 end-2.5 rounded-full bg-letter/80 px-2 py-0.5 text-[13px] font-medium text-white">{time(v.secs)}</span>
               {have.includes(v.id) && <span role="img" aria-label={L('Saved on this phone', 'फ़ोन में सेव है')} className="absolute end-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#1F9D5B] text-white"><Check size={17} strokeWidth={3} /></span>}
             </span>
-            <span className="mt-2 block text-[15px] font-semibold leading-tight">{say(L, v.name, '', '')}</span>
+            <span data-ed={`video:${v.id}`} className="mt-2 block text-[15px] font-semibold leading-tight">{say(L, v.name, '', '')}</span>
           </button>
         ))}
       </div>

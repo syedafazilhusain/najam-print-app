@@ -20,6 +20,7 @@ export const DEFAULT_LOOK = {
   tabs: { print: ['', '', ''], orders: ['', '', ''], shop: ['', '', ''] },
   sections: ['offers', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', shape: '', layout: id === 'print' ? 'grid' : 'row' })),
   videos: null, // null: the films that come with the app
+  words: {}, // any other line the shop wrote itself: see withOwn in prefs.js
 };
 
 const text = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -38,6 +39,10 @@ export function readable(hex, dark) {
   for (let i = 0; i < 20 && (dark ? 1.05 / (light(c) + 0.05) < 4.6 : (light(c) + 0.05) / 0.058 < 6); i += 1) c = mix(c, dark ? 0 : 255, 0.1);
   return c;
 }
+
+export const NOTHING = '\u200b'; // a line the shop took away
+const ownWords = (w) => Object.fromEntries((w && typeof w === 'object' && !Array.isArray(w) ? Object.entries(w) : [])
+  .filter(([k, v]) => k.length <= 300 && Array.isArray(v) && words(v, 200).some(Boolean)).slice(0, 150).map(([k, v]) => [k, words(v, 200)]));
 
 const defaultVideo = (v) => ({ id: v.id, name: v.name });
 export const builtIn = (id) => VIDEOS.find((v) => v.id === id);
@@ -61,7 +66,7 @@ export function cleanLook(raw) {
     colour: readable(isHex(r.colour) ? r.colour : d.colour, true), accent: readable(isHex(r.accent) ? r.accent : d.accent, false), shape: one(r.shape, ['round', 'soft', 'square'], 'round'),
     top: { title: words(r.top?.title), button: words(r.top?.button, 40), pic: r.top?.pic === 'none' ? 'none' : path(r.top?.pic) || 'kagzu', size: one(r.top?.size, ['s', 'm', 'l'], 'm') },
     tabs: { print: words(r.tabs?.print, 14), orders: words(r.tabs?.orders, 14), shop: words(r.tabs?.shop, 14) },
-    sections, videos,
+    sections, videos, words: ownWords(r.words),
   };
 }
 

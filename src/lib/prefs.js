@@ -24,6 +24,12 @@ const rupees = (s) => s.replace(/₹[\d.,]*\d/g, '\u2066$&\u2069');
 
 // L('English', 'हिंदी') returns the text in the chosen language. Urdu comes from urdu.js,
 // or from a third text when the sentence has a number or name in it.
+// own: words the shop changed itself, { 'The usual English words': ['English', 'हिंदी', 'اردو'] }. A language it did not
+// write keeps the usual words, unless the line is the same in all of them (an offer's name, a paper's name).
+export const withOwn = (L, lang, own) => (en, hi, ur) => {
+  const w = own?.[en];
+  return (w && (w[{ en: 0, hi: 1, ur: 2 }[lang]] || (hi === en && w[0]))) || L(en, hi, ur);
+};
 export const wordsIn = (lang) => (en, hi, ur) => (lang === 'hi' ? hi : lang === 'ur' ? rupees(ur || UR[en] || en) : en);
 export function useLang() {
   const [lang, setLang] = useState(() => read('najam_lang', 'en'));
