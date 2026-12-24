@@ -15,11 +15,23 @@ export const SHAPES = { round: '24px', soft: '14px', square: '5px', circle: '999
 export const CARD_COLOURS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'brand', 'letter'];
 export const SECTIONS = { offers: 'Offers', print: 'Print types and prices', videos: 'Videos', forms: 'Forms and certificates', note: 'Files are safe note' };
 
+// The ways a section can come in. Each section starts with its own.
+export const ANIMS = { none: 'No animation', up: 'From below', left: 'From the left', right: 'From the right', zoom: 'Grow', bounce: 'Bounce', flip: 'Flip', fade: 'Fade in' };
+const ANIM_OF = { top: 'up', offers: 'right', print: 'bounce', videos: 'left', forms: 'flip', note: 'up' };
+
+// The size is one number, 70 to 150. It is zoom; where things stand all together, fewer of them also fit in a line.
+export const SCALES = { s: 80, m: 100, l: 128 };
+export const range = (id) => (id === 'top' ? [70, 125] : [70, 150]);
+const sizeAt = (id, s) => (s.layout !== 'grid' || !['print', 'videos', 'forms'].includes(id) ? 'm' : s.scale < 88 ? 's' : s.scale > 114 ? 'l' : 'm');
+export const zoomOf = (id, s) => s.scale / (id === 'top' ? 100 : SCALES[s.size]);
+export const withScale = (id, n) => { const [a, b] = range(id); return { scale: Math.min(b, Math.max(a, Math.round(n))) }; };
+
 export const DEFAULT_LOOK = {
+  motion: { on: true, speed: 'normal', auto: true, pages: true }, // auto: offers slide on by themselves
   colour: '#5B3DF5', accent: '#FFC21A', shape: 'round',
-  top: { title: ['', '', ''], button: ['', '', ''], pic: 'kagzu', size: 'm' },
+  top: { title: ['', '', ''], button: ['', '', ''], pic: 'kagzu', size: 'm', scale: 100, anim: ANIM_OF.top },
   tabs: { print: ['', '', ''], orders: ['', '', ''], shop: ['', '', ''] },
-  sections: ['offers', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', shape: '', layout: id === 'print' ? 'grid' : 'row' })),
+  sections: ['offers', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', scale: 100, anim: ANIM_OF[id], shape: '', layout: id === 'print' ? 'grid' : 'row' })),
   videos: null, // null: the films that come with the app
   forms: null, // null: the forms that come with the app
   words: {}, // any other line the shop wrote itself: see withOwn in prefs.js
@@ -62,7 +74,8 @@ export function cleanLook(raw) {
   const sections = [];
   (Array.isArray(r.sections) ? r.sections : []).slice(0, 30).forEach((s) => {
     if (!s || typeof s.id !== 'string' || sections.some((x) => x.id === s.id)) return;
-    const base = { id: s.id, on: s.on !== false, title: words(s.title, s.id === 'note' ? 200 : 60), size: one(s.size, ['s', 'm', 'l'], 'm'), shape: one(s.shape, Object.keys(SHAPES), ''), layout: one(s.layout, ['row', 'grid'], s.id === 'print' ? 'grid' : 'row') };
+    const base = { id: s.id, on: s.on !== false, title: words(s.title, s.id === 'note' ? 200 : 60), ...withScale(s.id, Number.isFinite(s.scale) ? s.scale : SCALES[one(s.size, ['s', 'm', 'l'], 'm')]), anim: one(s.anim, Object.keys(ANIMS), ANIM_OF[s.id] || 'zoom'), shape: one(s.shape, Object.keys(SHAPES), ''), layout: one(s.layout, ['row', 'grid'], s.id === 'print' ? 'grid' : 'row') };
+    base.size = sizeAt(s.id, base);
     if (SECTIONS[s.id]) sections.push(base);
     else if (/^card-\w{1,20}$/.test(s.id)) sections.push({ ...base, text: words(s.text, 200), bg: one(s.bg, CARD_COLOURS, 'c4'), img: path(s.img), tap: one(s.tap, ['none', 'file', 'whatsapp', 'link'], 'none'), link: goodLink(s.link) });
   });
@@ -77,7 +90,8 @@ export function cleanLook(raw) {
   })).filter((f, i, l) => l.findIndex((x) => x.id === f.id) === i);
   return {
     colour: readable(isHex(r.colour) ? r.colour : d.colour, true), accent: readable(isHex(r.accent) ? r.accent : d.accent, false), shape: one(r.shape, ['round', 'soft', 'square'], 'round'),
-    top: { title: words(r.top?.title), button: words(r.top?.button, 40), pic: r.top?.pic === 'none' ? 'none' : path(r.top?.pic) || 'kagzu', size: one(r.top?.size, ['s', 'm', 'l'], 'm') },
+    top: { title: words(r.top?.title), button: words(r.top?.button, 40), pic: r.top?.pic === 'none' ? 'none' : path(r.top?.pic) || 'kagzu', size: one(r.top?.size, ['s', 'm', 'l'], 'm'), ...withScale('top', Number.isFinite(r.top?.scale) ? r.top.scale : 100), anim: one(r.top?.anim, Object.keys(ANIMS), ANIM_OF.top) },
+    motion: { on: r.motion?.on !== false, speed: one(r.motion?.speed, ['slow', 'normal', 'fast'], 'normal'), auto: r.motion?.auto !== false, pages: r.motion?.pages !== false },
     tabs: { print: words(r.tabs?.print, 14), orders: words(r.tabs?.orders, 14), shop: words(r.tabs?.shop, 14) },
     sections, videos, forms, words: ownWords(r.words),
   };

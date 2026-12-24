@@ -31,7 +31,7 @@ export default function Videos({ L, now, look, sec, ready, still }) {
     <section style={secVars(sec)}>
       <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Kagzu’s videos', 'कागज़ू के वीडियो')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Saved videos play without internet too.', 'सेव हुए वीडियो बिना इंटरनेट भी चलते हैं।')}</p>
-      <div className={sec.layout === 'grid' ? 'mt-3 grid items-start gap-3 px-4' : 'noscroll mt-3 flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={sec.layout === 'grid' ? { gridTemplateColumns: `repeat(${{ s: 4, m: 3, l: 2 }[sec.size]}, minmax(0, 1fr))` } : undefined}>
+      <div data-list="" className={sec.layout === 'grid' ? 'mt-3 grid items-start gap-3 px-4' : 'noscroll mt-3 flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={sec.layout === 'grid' ? { gridTemplateColumns: `repeat(${{ s: 4, m: 3, l: 2 }[sec.size]}, minmax(0, 1fr))` } : undefined}>
         {list.map((v) => (
           <button key={v.id} type="button" onClick={() => setOpen(v.id)} style={sec.layout === 'grid' ? undefined : { width: { s: 104, m: 132, l: 178 }[sec.size] }} className="shrink-0 snap-start text-start transition active:scale-[.97]">
             <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-[var(--r)] bg-tint">
@@ -53,7 +53,7 @@ export default function Videos({ L, now, look, sec, ready, still }) {
         )}
         {job === 'bad' && left.length > 0 && <p className="mt-2 text-[15px] text-bad">{L('Some videos were not saved. Check your internet and try again.', 'कुछ वीडियो सेव नहीं हुए। इंटरनेट देखकर दोबारा दबाएँ।')}</p>}
       </div>
-      <div className="mx-4 mt-3 flex items-center gap-2 rounded-[22px] bg-tint p-2 ps-4 text-[15px]">
+      <div className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-[22px] bg-tint p-2 ps-4 text-[15px]">
         <span className="min-w-0 flex-1 font-semibold leading-tight">{L('More of Kagzu', 'कागज़ू के और वीडियो', 'کاغذو کی اور ویڈیوز')}</span>
         {KAGZU.map(([name, href]) => <a key={name} href={href} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center rounded-full bg-paper px-3.5 font-semibold">{name}</a>)}
       </div>

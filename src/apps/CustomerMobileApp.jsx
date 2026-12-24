@@ -13,6 +13,7 @@ import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
 import { takeShared } from '../lib/shared';
+import { useSwipe } from '../lib/swipe';
 import { loadCart, saveCart } from '../lib/cart';
 import { heldLook, holdLook, lookVars, say as words } from '../lib/look';
 import { goodUpi } from '../lib/upi';
@@ -275,6 +276,17 @@ export default function CustomerMobileApp() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
   }, [login, shutOut, theme, look.colour]);
 
+  // The three screens slide past each other, in the order of the buttons at the bottom.
+  const was = useRef({ tab, way: '' });
+  if (was.current.tab !== tab) { const n = ['print', 'orders', 'shop']; was.current = { tab, way: n.indexOf(tab) > n.indexOf(was.current.tab) ? 'page-next' : 'page-back' }; }
+  const whole = useRef(null);
+  const page = useRef(null);
+  useSwipe(whole, page, (way, ask) => { // finger to the left: the next screen (the other way round in Urdu)
+    const n = ['print', 'orders', 'shop'];
+    const to = n[n.indexOf(tab) - way * (lang === 'ur' ? -1 : 1)];
+    if (to && !ask) setTab(to);
+    return Boolean(to);
+  }, !shutOut);
   const start = tab === 'print' && !placed && files.length === 0;
   const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
@@ -283,7 +295,7 @@ export default function CustomerMobileApp() {
   if (shutOut) return <CityCheck L={L} lang={lang} setLang={setLang} active={active} onIn={() => setShutOut(false)} />;
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-page sm:border-x sm:border-line">
+    <div ref={whole} className="mx-auto flex min-h-[100dvh] max-w-lg flex-col overflow-x-clip bg-page sm:border-x sm:border-line">
       <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf,image/*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden"
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
@@ -291,7 +303,7 @@ export default function CustomerMobileApp() {
       <div aria-hidden="true" className="safe-t bg-brand" />
       {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
 
-      <main className={`flex-1 pb-52 ${start ? "" : "pt-4"}`}>
+      <main key={tab} ref={page} className={`flex-1 pb-52 ${settings.look.motion.on && settings.look.motion.pages ? was.current.way : ''} ${start ? "" : "pt-4"}`}>
         {tab === 'print' && (placed ? (
           <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} holds={holds} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (

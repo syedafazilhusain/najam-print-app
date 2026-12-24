@@ -11,6 +11,7 @@ import { Modal, lookOf } from '../ui';
 import LangPicker from './LangPicker';
 import Addresses, { kindName } from './Addresses';
 import { FormInfo, formName } from './OtherServices';
+import Sec from './Sec';
 import Videos from './Videos';
 import { mediaUrl, say, secVars, shownForms } from '../lib/look';
 
@@ -44,7 +45,7 @@ const PriceTag = ({ r }) => (
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
 );
 
-export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, ready, still }) {
+export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, ready, still, play }) {
   const { look } = settings;
   const { top } = look;
   const pic = { s: 124, m: 158, l: 190 }[top.size];
@@ -59,7 +60,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       </div>
       {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
-          <section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
+          <Sec id="top" sec={top} motion={look.motion} still={still} play={play}><section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
               <h1 data-ed="top.title" className="break-words pt-3 text-[25px] min-[350px]:text-[31px] leading-[1.12] [[lang=ur]_&]:text-[25px]">{say(L, top.title, 'Send it. We print it.', 'आप भेजिए। हम छापेंगे।')}</h1>
               <p className="mt-2 text-[15px] text-white/85">{st.open ? openLine(L, st) : <><b className="block font-semibold text-white">{closedTitle(L, st)}</b><span className="text-sun">{opensLine(L, st, now)}</span></>}</p>
@@ -70,7 +71,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
               {reading ? <Loader2 size={23} className="animate-spin" /> : <FileUp size={23} />}
               {reading ? L('Reading your file', 'फ़ाइल पढ़ी जा रही है') : <span data-ed="top.button">{say(L, top.button, 'Choose a file or photo', 'फ़ाइल या फ़ोटो चुनें')}</span>}
             </button>
-          </section>
+          </section></Sec>
 
           <div className="space-y-7 pt-5">
             {(rejected || order || settings.announcement) && (
@@ -82,15 +83,15 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
             )}
 
             {look.sections.filter((x) => x.on).map((sec) => (
-              sec.id === 'offers' ? <Banners key={sec.id} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
-                : sec.id === 'print' ? <Prints key={sec.id} L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
-                  : sec.id === 'videos' ? <Videos key={sec.id} L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
-                    : sec.id === 'forms' ? <Forms key={sec.id} L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
+              <Sec key={sec.id} id={sec.id} sec={sec} motion={look.motion} still={still} play={play}>{sec.id === 'offers' ? <Banners auto={!still && look.motion.on && look.motion.auto} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
+                : sec.id === 'print' ? <Prints L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
+                  : sec.id === 'videos' ? <Videos L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
+                    : sec.id === 'forms' ? <Forms L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
                       : sec.id === 'note' ? (
-                        <p key={sec.id} style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span data-ed={`title:${sec.id}`}>{say(L, sec.title,
+                        <p style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span data-ed={`title:${sec.id}`}>{say(L, sec.title,
                           'Only you and the shop can open your files. The shop app clears them after pickup.',
                           'आपकी फ़ाइल सिर्फ़ आप और दुकान खोल सकते हैं। पिकअप के बाद दुकान का ऐप उन्हें हटा देता है।')}</span></p>
-                      ) : <OwnCard key={sec.id} L={L} sec={sec} pick={pick} reading={reading} />
+                      ) : <OwnCard L={L} sec={sec} pick={pick} reading={reading} />}</Sec>
             ))}
           </div>
         </>
@@ -110,7 +111,7 @@ function Prints({ L, sec, rows, pick, reading }) {
   return (
     <section style={secVars(sec)}>
       <h2 data-ed={`title:${sec.id}`} className="mb-3 px-4 text-[21px]">{say(L, sec.title, 'What do you want to print?', 'क्या प्रिंट करना है?')}</h2>
-      <div className={grid ? 'grid gap-x-3 gap-y-5 px-4' : 'noscroll flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns(cols) : undefined}>
+      <div data-list="" className={grid ? 'grid gap-x-3 gap-y-5 px-4' : 'noscroll flex items-start snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns(cols) : undefined}>
         {rows.map((r) => {
           const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode);
           return (
@@ -142,7 +143,7 @@ function Forms({ L, sec, look, onForm }) {
     <section style={secVars(sec)}>
       <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Forms and certificates', 'फ़ॉर्म और सर्टिफ़िकेट')}</h2>
       <p className="mt-0.5 px-4 text-[15px] text-soft">{L('Tap one to see which papers to bring.', 'कौन से काग़ज़ लाने हैं, देखने के लिए दबाएँ।')}</p>
-      <div className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns({ s: 3, m: 2, l: 1 }[sec.size]) : undefined}>
+      <div data-list="" className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns({ s: 3, m: 2, l: 1 }[sec.size]) : undefined}>
         {forms.map((s, i) => (
           <button key={s.id} type="button" onClick={() => onForm(s)} style={{ minHeight: { s: 96, m: 118, l: grid ? 84 : 146 }[sec.size], width: grid ? undefined : { s: 128, m: 152, l: 196 }[sec.size] }} className={`flex min-w-0 shrink-0 snap-start flex-col justify-between rounded-[var(--r)] p-3.5 text-start text-letter ${['bg-c2', 'bg-c4', 'bg-c5', 'bg-c3'][i % 4]}`}>
             <span data-ed={`form:${s.id}`} dir="auto" className={`max-w-full break-words font-semibold leading-snug ${sec.size === 's' ? 'text-[13px]' : sec.size === 'l' ? 'text-[17px]' : 'text-[15px]'}`}>{formName(L, s)}</span>
@@ -229,7 +230,7 @@ function Results({ L, q, look, rows, pick, reading, openForm }) {
 }
 
 /* Offers side by side; swipe, or tap a dot. */
-function Banners({ L, sec, offers, settings, pick, reading }) {
+function Banners({ auto, L, sec, offers, settings, pick, reading }) {
   const rail = useRef(null);
   const [at, setAt] = useState(0);
   const d = settings.delivery;
@@ -263,13 +264,26 @@ function Banners({ L, sec, offers, settings, pick, reading }) {
     </div>));
   const keys = list.map((c) => c.key).join();
   useEffect(() => { if (rail.current) rail.current.scrollLeft = 0; setAt(0); }, [keys]); // an offer that arrives late still comes first
+  const held = useRef(false); // once a finger has moved them, they stay with the person
+  useEffect(() => {
+    if (!auto || list.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const t = setInterval(() => {
+      const r = rail.current;
+      const box = r?.getBoundingClientRect();
+      if (!r || held.current || document.hidden || box.bottom < 80 || box.top > window.innerHeight - 120) return;
+      const wide = r.children[1].getBoundingClientRect().left - r.children[0].getBoundingClientRect().left; // negative in Urdu
+      const n = Math.round(Math.abs(r.scrollLeft) / Math.abs(wide));
+      r.scrollTo({ left: n >= list.length - 1 ? 0 : (n + 1) * wide, behavior: 'smooth' });
+    }, 4500);
+    return () => clearInterval(t);
+  }, [auto, list.length]);
   if (!list.length) return null;
   const go = (i) => rail.current?.children[i]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   return (
     <section style={secVars(sec)} aria-label={L('Offers', 'ऑफ़र')}>
       {sec.title.some(Boolean) && <h2 data-ed={`title:${sec.id}`} className="mb-3 px-4 text-[21px]">{say(L, sec.title, '', '')}</h2>}
-      <div ref={rail} className="noscroll flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" onScroll={(e) => { const b = e.currentTarget; const w = b.children[0].offsetWidth + 12; setAt(Math.min(list.length - 1, Math.round(Math.abs(b.scrollLeft) / w))); }}>{list}</div>
-      {list.length > 1 && <div className="mt-1 flex justify-center">{list.map((c, i) => <button key={c.key} type="button" aria-label={`${i + 1} / ${list.length}`} aria-current={at === i} onClick={() => go(i)} className="flex h-8 items-center px-1"><span className={`h-[7px] rounded-full transition-all ${at === i ? 'w-7 bg-violet' : 'w-[7px] bg-soft/35'}`} /></button>)}</div>}
+      <div ref={rail} data-list="" onPointerDown={() => { held.current = true; }} className="noscroll flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" onScroll={(e) => { const b = e.currentTarget; const w = b.children[0].offsetWidth + 12; setAt(Math.min(list.length - 1, Math.round(Math.abs(b.scrollLeft) / w))); }}>{list}</div>
+      {list.length > 1 && <div className="mt-1 flex justify-center">{list.map((c, i) => <button key={c.key} type="button" aria-label={`${i + 1} / ${list.length}`} aria-current={at === i} onClick={() => { held.current = true; go(i); }} className="flex h-8 items-center px-1"><span className={`h-[7px] rounded-full transition-all ${at === i ? 'w-7 bg-violet' : 'w-[7px] bg-soft/35'}`} /></button>)}</div>}
     </section>
   );
 }
