@@ -117,6 +117,8 @@
 @keyframes in-fade { from { opacity: 0; } }
 .page-next { animation: in-right .32s cubic-bezier(.2, .8, .25, 1); }
 .page-back { animation: in-left .32s cubic-bezier(.2, .8, .25, 1); }
+[dir=rtl] .page-next { animation-name: in-left; }
+[dir=rtl] .page-back { animation-name: in-right; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
