@@ -12,7 +12,7 @@ import { barStyle, canNudge } from '../lib/native';
 import { canWatch, startAlerts, watchOffers } from '../lib/alerts';
 import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
-import { takeShared } from '../lib/shared';
+import { takeShared, waClear, waFiles, waToken } from '../lib/shared';
 import { loadCart, saveCart } from '../lib/cart';
 import { heldLook, holdLook, lookVars, say as words } from '../lib/look';
 import { goodUpi } from '../lib/upi';
@@ -205,14 +205,32 @@ export default function CustomerMobileApp() {
     setTab('print');
     setCheckout(false);
     preset.current = null;
-    addFiles(list);
+    return addFiles(list);
   };
   const [cartIn, setCartIn] = useState(false); // files left from a moment ago are back
   useEffect(() => { loadCart().then((l) => { if (l.length) setFiles((f) => [...l, ...f]); setCartIn(true); }); }, []);
   useEffect(() => { if (cartIn) saveCart(files); }, [files, cartIn]);
   useEffect(() => {
     if (shutOut || !cartIn) return undefined; // they wait until the phone is seen in the city
-    const look = () => takeShared().then((l) => l.length && landed.current(l));
+    // The link that the shop's WhatsApp bot sends: every file the customer forwarded, added in one go.
+    let asking = false;
+    const fromWhatsApp = async () => {
+      const t = waToken();
+      if (!t || asking) return;
+      asking = true;
+      setReading(true);
+      try {
+        const l = await waFiles(t);
+        waClear(t);
+        if (l === 'old') setRejected(L('This link has ended. Send the files to the shop on WhatsApp again.', 'यह लिंक ख़त्म हो गया है। फ़ाइलें दुकान को WhatsApp पर फिर भेजें।', 'یہ لنک ختم ہو گیا ہے۔ فائلیں دکان کو WhatsApp پر دوبارہ بھیجیں۔'));
+        else await landed.current(l);
+      } catch {
+        setRejected(L('Your files could not be fetched. Check the internet and open the WhatsApp link again.', 'आपकी फ़ाइलें नहीं आ सकीं। इंटरनेट देखें और WhatsApp का लिंक फिर खोलें।', 'آپ کی فائلیں نہیں آ سکیں۔ انٹرنیٹ دیکھیں اور WhatsApp کا لنک دوبارہ کھولیں۔'));
+      }
+      asking = false;
+      setReading(false);
+    };
+    const look = () => { takeShared().then((l) => l.length && landed.current(l)); fromWhatsApp(); };
     look();
     window.addEventListener('najam-shared', look);
     return () => window.removeEventListener('najam-shared', look);

@@ -60,6 +60,15 @@ if kind == 'customer':  # "Najam Print" in the share list of WhatsApp, Gmail and
                 <category android:name="android.intent.category.DEFAULT" />
 {types}            </intent-filter>
 ''' for a in ('SEND', 'SEND_MULTIPLE'))
+    # The WhatsApp bot's link opens the app itself where it is installed (needs public/.well-known/assetlinks.json).
+    takes += '''
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="najamprint.github.io" android:pathPrefix="/wa/" />
+            </intent-filter>
+'''
     edit(app + 'src/main/AndroidManifest.xml', (r'</activity>', takes + '        </activity>'))
 
 icon = Image.open(f'public/icons/{kind}-512.png').convert('RGBA')

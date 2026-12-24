@@ -49,3 +49,34 @@ export function takeShared() {
   busy = busy.catch(() => []).then(() => (N()?.shared ? fromShell() : N() ? [] : fromCache())).catch(() => []);
   return busy;
 }
+
+/* ---------- files the customer forwarded to the shop on WhatsApp: the bot's link carries a token ---------- */
+const WA = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp`;
+const USED = 'najam-wa-used'; // opening the same link again must not add everything twice
+const used = () => { try { return JSON.parse(localStorage.getItem(USED)) || []; } catch { return []; } };
+
+/** The token waiting to be collected, or ''. */
+export function waToken() {
+  const t = N()?.link?.() || window.location.hash.match(/^#wa=([0-9a-f]{64})$/)?.[1] || '';
+  if (!/^[0-9a-f]{64}$/.test(t)) return '';
+  if (!used().includes(t)) return t;
+  waClear();
+  return '';
+}
+export function waClear(t) {
+  N()?.linkDone?.();
+  if (window.location.hash.startsWith('#wa=')) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (t) try { localStorage.setItem(USED, JSON.stringify([t, ...used()].slice(0, 20))); } catch { /* private mode */ }
+}
+/** The files, or 'old' when the link has ended. Throws when the internet fails, so it can be tried again. */
+export async function waFiles(t) {
+  const r = await fetch(`${WA}?t=${t}`);
+  if (r.status === 404) return 'old';
+  if (!r.ok) throw new Error('wa');
+  const { files } = await r.json();
+  return Promise.all(files.map(async (f) => {
+    const got = await fetch(f.url);
+    if (!got.ok) throw new Error('wa');
+    return new File([await got.blob()], f.name, { type: f.mime });
+  }));
+}

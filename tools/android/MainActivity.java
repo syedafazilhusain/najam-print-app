@@ -77,9 +77,18 @@ public class MainActivity extends BridgeActivity {
     private final Object sharedLock = new Object();
     private String sharedList = "";
     private String sharedId = "";
+    private volatile String waLink = "";
 
     private void takeShared(Intent i) {
         String act = i == null ? null : i.getAction();
+        if (Intent.ACTION_VIEW.equals(act)) { // the link that the shop's WhatsApp bot sends
+            String t = i.getData() == null ? null : i.getData().getFragment();
+            if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || t == null || !t.matches("[0-9a-f]{64}")) return;
+            waLink = t;
+            setIntent(new Intent(Intent.ACTION_MAIN));
+            runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('najam-shared'))", null));
+            return;
+        }
         boolean many = Intent.ACTION_SEND_MULTIPLE.equals(act);
         if (!many && !Intent.ACTION_SEND.equals(act)) return;
         if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; // reopened from the recent apps
@@ -182,6 +191,17 @@ public class MainActivity extends BridgeActivity {
             synchronized (sharedLock) {
                 if (id.equals(sharedId)) dropShared();
             }
+        }
+
+        /** The code in the WhatsApp bot's link, until linkDone(). */
+        @JavascriptInterface
+        public String link() {
+            return waLink;
+        }
+
+        @JavascriptInterface
+        public void linkDone() {
+            waLink = "";
         }
 
         @JavascriptInterface
