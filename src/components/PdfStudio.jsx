@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Droplets, Eraser, FileDown, FileOutput, FilePlus2, Grid2x2, Hash, Highlighter, ImagePlus, Images, Loader2, Lock, LockOpen, Moon, Pencil, PenLine, Printer, RotateCw, Search, Share2, Signature, Sun, TextCursorInput, Trash2, Type, Undo2, X } from 'lucide-react';
+import { BadgeAlert, BadgeCheck, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Droplets, Eraser, FileDown, FileOutput, FilePlus2, Grid2x2, Hash, Highlighter, ImagePlus, Images, Loader2, Lock, LockOpen, Moon, Pencil, PenLine, Printer, RotateCw, Search, Share2, Signature, Sun, TextCursorInput, Trash2, Type, Undo2, X } from 'lucide-react';
+import { checkSignature, signedAt, withTick } from '../lib/signature';
 import * as P from '../lib/pdf';
 import { keepScan } from '../lib/scans';
 import { pictureFrom } from '../lib/media';
@@ -31,6 +32,8 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
   const [night, setNight] = useState(false);
   const [words, setWords] = useState(null);
   const [at, setAt] = useState(1);
+  const [sign, setSign] = useState(null); // the digital signature of the file as it came
+  const [ticked, setTicked] = useState(null); // { file, pic }: the copy with the right tick
   const box = useRef(null);
   const reader = useRef(null);
   const key = useRef(file.id || fresh());
@@ -53,6 +56,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
     box.current?.focus();
     const over = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    file.pdf.arrayBuffer().then((b) => checkSignature(new Uint8Array(b))).then((s) => !gone && setSign(s)).catch(() => !gone && setSign({ state: 'offline', by: '' }));
     file.pdf.arrayBuffer().then((b) => show(new Uint8Array(b))).catch((e) => !gone && (e.message === 'locked' ? file.pdf.arrayBuffer().then((b) => { setBytes(new Uint8Array(b)); setState('ask'); }) : setState('broken')));
     return () => { gone = true; document.body.style.overflow = over; held.current?.close(); };
   }, [file, show]);
@@ -127,6 +131,22 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
     } catch { setNote(L('This did not work with this file.', 'इस फ़ाइल के साथ यह नहीं हो पाया।', 'اس فائل کے ساتھ یہ نہیں ہو سکا۔')); }
     setBusy('');
   };
+  const uidai = /UNIQUE IDENTIFICATION AUTHORITY/i.test(`${sign?.by} ${sign?.org}`);
+  const tickCopy = async () => {
+    setSheet(''); setBusy('work'); setNote('');
+    try {
+      const b = await withTick(bytes, doc, sign); const o = await P.openDoc(b);
+      const spot = await P.photoOf(o.doc, 1, 900, 0.9); const t = await P.photoOf(o.doc, 1, 260, 0.8); const pages = o.doc.numPages; o.close();
+      const n = nameOf(L(`${name}, right tick`, `${name}, राइट टिक`, `${name}، رائٹ ٹک`)); const blob = new Blob([b], { type: 'application/pdf' });
+      await keepScan({ id: fresh(), at: Date.now(), name: n, pages, pdf: blob, thumb: t.blob }); onSaved?.();
+      setTicked({ file: new File([blob], `${n}.pdf`, { type: 'application/pdf' }), pic: URL.createObjectURL(spot.blob) });
+    } catch (e) { setNote(e.message === 'no place' ? L('The signature in this file has no place on the page, so there is nothing to tick.', 'इस फ़ाइल में साइन पेज पर दिखता ही नहीं, इसलिए टिक नहीं लग सकता।', 'اس فائل میں سائن صفحے پر دکھتا ہی نہیں، اس لیے ٹک نہیں لگ سکتا۔') : L('This did not work with this file.', 'इस फ़ाइल के साथ यह नहीं हो पाया।', 'اس فائل کے ساتھ یہ نہیں ہو سکا۔')); }
+    setBusy('');
+  };
+  const signWords = sign && {
+    valid: [L('Signature valid', 'साइन असली है', 'سائن اصلی ہے'), 'bg-c5'], changed: [L('Changed after signing', 'साइन के बाद फ़ाइल बदली गई है', 'سائن کے بعد فائل بدلی گئی ہے'), 'bg-c1'],
+    unknown: [L('Signature not confirmed', 'साइन पक्का नहीं हो पाया', 'سائن پکا نہیں ہو سکا'), 'bg-c4'], offline: [L('Internet is needed once to check the signature', 'साइन जाँचने के लिए एक बार इंटरनेट चाहिए', 'سائن جانچنے کے لیے ایک بار انٹرنیٹ چاہیے'), 'bg-c4'],
+  }[sign.state];
   const call = async (n) => { const v = nameOf(n); setName(v); setSheet(''); if (doc) await store(bytes, doc, v); };
 
   const tool = 'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-medium';
@@ -152,12 +172,19 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
       </div></header>
       {(note || (find && !find.busy && find.q && !find.hits.length)) && <p role="status" className="flex items-center gap-2 bg-tint px-4 py-2.5 text-[15px] font-semibold"><span className="min-w-0 flex-1">{find?.q && !find.hits.length && !find.busy ? (find.none ? L('This PDF is made of photos. Use “Get text” under Tools.', 'यह PDF फ़ोटो से बनी है। Tools में “टेक्स्ट निकालें” दबाएँ।', 'یہ PDF فوٹو سے بنی ہے۔ ٹولز میں “ٹیکسٹ نکالیں” دبائیں۔') : L('Not found', 'नहीं मिला', 'نہیں ملا')) : note}</span><button type="button" onClick={() => { setNote(''); }} aria-label={L('Close', 'बंद करें', 'بند کریں')} className="flex h-9 w-9 items-center justify-center"><X size={18} /></button></p>}
 
+      {state === 'ready' && view === 'read' && sign && !past.length && (
+        <div className={`flex items-center gap-3 px-4 py-2 text-letter ${signWords[1]}`}>{sign.state === 'valid' ? <BadgeCheck size={24} className="shrink-0" /> : <BadgeAlert size={24} className="shrink-0" />}
+          <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px] font-semibold">{signWords[0]}</b>{sign.by && <span className="block truncate text-[13px]" dir="ltr">{sign.by}</span>}</span>
+          {sign.state !== 'offline' && <button type="button" onClick={() => setSheet('sign')} className="btn min-h-[44px] shrink-0 bg-letter px-4 text-[15px] text-white">{sign.state === 'valid' ? L('Right tick', 'राइट टिक', 'رائٹ ٹک') : L('Why?', 'क्यों?', 'کیوں؟')}</button>}
+        </div>
+      )}
       {state === 'open' && <p className="flex flex-1 items-center justify-center gap-2 font-semibold"><Loader2 size={22} className="animate-spin" />{L('Opening', 'खुल रही है', 'کھل رہی ہے')}</p>}
       {state === 'broken' && <p role="alert" className="m-auto max-w-xs p-6 text-center text-[18px] font-semibold">{L('This file is damaged or is not a PDF.', 'यह फ़ाइल ख़राब है या PDF नहीं है।', 'یہ فائل خراب ہے یا PDF نہیں ہے۔')}</p>}
       {(state === 'ask' || state === 'wrong') && (
         <form className="m-auto w-full max-w-sm space-y-3 p-6" onSubmit={(e) => { e.preventDefault(); enter(e.target.pw.value); }}>
           <Lock size={40} className="mx-auto text-violet" /><p className="text-center text-[18px] font-semibold">{L('This PDF has a password.', 'इस PDF पर पासवर्ड है।', 'اس PDF پر پاس ورڈ ہے۔')}</p>
           <input name="pw" type="password" autoComplete="off" autoFocus className="field text-center" aria-label={L('Password', 'पासवर्ड', 'پاس ورڈ')} />
+          {uidai && <p className="text-center text-[15px] text-soft">{L('e-Aadhaar password: first 4 letters of the name in capitals, then the birth year. Like AMIT1998.', 'ई-आधार का पासवर्ड: नाम के पहले 4 अक्षर अंग्रेज़ी बड़े अक्षरों में, फिर जन्म का साल। जैसे AMIT1998', 'ای آدھار کا پاس ورڈ: نام کے پہلے 4 حرف انگریزی بڑے حروف میں، پھر پیدائش کا سال۔ جیسے AMIT1998')}</p>}
           {state === 'wrong' && <p role="alert" className="text-center text-bad">{L('That is not the password.', 'यह पासवर्ड सही नहीं है।', 'یہ پاس ورڈ درست نہیں ہے۔')}</p>}
           <button type="submit" className="btn w-full bg-sun text-letter" disabled={Boolean(busy)}>{busy ? <Loader2 size={19} className="animate-spin" /> : <LockOpen size={19} />}{L('Open', 'खोलें', 'کھولیں')}</button>
         </form>
@@ -195,6 +222,28 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
           <button type="button" className={row} onClick={() => pick(photos)}><Images size={22} />{L('Save the pages as photos', 'पेज फ़ोटो बनाकर सेव करें', 'صفحے فوٹو بنا کر محفوظ کریں')}</button>
           <button type="button" className={row} onClick={() => pick(() => saveBlob(asFile(), asFile().name))}><Download size={22} />{L('Save on phone', 'फ़ोन में सेव', 'فون میں محفوظ')}</button>
           <button type="button" className={row} onClick={() => setSheet('name')}><Pencil size={21} />{L('Rename', 'नाम बदलें', 'نام بدلیں')}</button>
+        </Modal>
+      )}
+      {sheet === 'sign' && sign && (
+        <Modal title={signWords[0]} onClose={() => setSheet('')}>
+          <div className="space-y-3">
+            {sign.by && <p><span className="block text-[14px] text-soft">{L('Signed by', 'किसने साइन किया', 'کس نے سائن کیا')}</span><b className="font-semibold" dir="ltr">{sign.by}</b></p>}
+            {sign.state === 'unknown' && sign.issuer && <p><span className="block text-[14px] text-soft">{L('Certificate given by', 'सर्टिफ़िकेट किसने दिया', 'سرٹیفکیٹ کس نے دیا')}</span><b className="font-semibold" dir="ltr">{sign.issuer}</b></p>}
+            {sign.at && <p><span className="block text-[14px] text-soft">{L('Date', 'तारीख', 'تاریخ')}</span><b className="num font-semibold" dir="ltr">{signedAt(sign.at)}</b></p>}
+            {sign.state === 'valid' ? <>
+              <p className="text-[15px]">{L('The file is as it was signed, and the certificate leads to the Government of India root. We do not check whether the certificate was cancelled later.', 'फ़ाइल वैसी ही है जैसी साइन हुई थी, और सर्टिफ़िकेट भारत सरकार के रूट तक पहुँचता है। सर्टिफ़िकेट बाद में रद्द हुआ या नहीं, यह नहीं देखा जाता।', 'فائل ویسی ہی ہے جیسی سائن ہوئی تھی، اور سرٹیفکیٹ بھارت سرکار کے روٹ تک پہنچتا ہے۔ سرٹیفکیٹ بعد میں رد ہوا یا نہیں، یہ نہیں دیکھا جاتا۔')}</p>
+              <button type="button" className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter" onClick={tickCopy}><BadgeCheck size={22} />{L('Make a print copy with the right tick', 'राइट टिक वाली प्रिंट कॉपी बनाएँ', 'رائٹ ٹک والی پرنٹ کاپی بنائیں')}</button>
+              <p className="text-[14px] text-soft">{L('The copy is for printing. To send the file online, send the original, because only that one carries the real signature.', 'यह कॉपी प्रिंट के लिए है। ऑनलाइन भेजना हो तो असली फ़ाइल भेजें, असली साइन उसी में है।', 'یہ کاپی پرنٹ کے لیے ہے۔ آن لائن بھیجنا ہو تو اصلی فائل بھیجیں، اصلی سائن اسی میں ہے۔')}</p>
+            </> : sign.state === 'changed' ? <p>{L('Something in this file was changed after it was signed, or it is damaged. It gets no tick. Download it again from the official website.', 'साइन के बाद इस फ़ाइल में कुछ बदला गया है या फ़ाइल ख़राब है। इस पर टिक नहीं लगेगा। सरकारी वेबसाइट से दोबारा डाउनलोड करें।', 'سائن کے بعد اس فائل میں کچھ بدلا گیا ہے یا فائل خراب ہے۔ اس پر ٹک نہیں لگے گا۔ سرکاری ویب سائٹ سے دوبارہ ڈاؤن لوڈ کریں۔')}</p>
+              : <p>{L('We could not follow this signature up to the Government of India root, so it gets no tick here. That does not mean it is false. Download the file again from the official website, or check it in Adobe Reader on a computer.', 'यह साइन भारत सरकार के रूट तक नहीं जोड़ पाए, इसलिए यहाँ टिक नहीं लगेगा। इसका मतलब नकली होना नहीं है। सरकारी वेबसाइट से दोबारा डाउनलोड करें, या कंप्यूटर पर Adobe Reader में देखें।', 'یہ سائن بھارت سرکار کے روٹ تک نہیں جوڑ پائے، اس لیے یہاں ٹک نہیں لگے گا۔ اس کا مطلب نقلی ہونا نہیں ہے۔ سرکاری ویب سائٹ سے دوبارہ ڈاؤن لوڈ کریں، یا کمپیوٹر پر Adobe Reader میں دیکھیں۔')}</p>}
+          </div>
+        </Modal>
+      )}
+      {ticked && (
+        <Modal title={L('Ready, with the right tick', 'राइट टिक के साथ तैयार', 'رائٹ ٹک کے ساتھ تیار')} onClose={() => { URL.revokeObjectURL(ticked.pic); setTicked(null); }}>
+          <img src={ticked.pic} alt={L('First page of the copy', 'कॉपी का पहला पेज', 'کاپی کا پہلا صفحہ')} className="mb-3 max-h-[46dvh] w-full rounded-[14px] border border-line object-contain" />
+          <button type="button" className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter" onClick={() => onPrint([ticked.file])}><Printer size={22} />{L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>
+          <div className={`mt-2 grid gap-2 ${canSendFile() ? 'grid-cols-2' : ''}`}>{canSendFile() && <button type="button" className="btn-line px-3" onClick={() => sendFile(ticked.file)}><Share2 size={20} />{L('Share', 'शेयर', 'شیئر')}</button>}<button type="button" className="btn-line px-3" onClick={() => saveBlob(ticked.file, ticked.file.name)}><Download size={20} />{L('Save on phone', 'फ़ोन में सेव', 'فون میں محفوظ')}</button></div>
         </Modal>
       )}
       {sheet === 'name' && <Ask title={L('Name', 'नाम', 'نام')} value={name} go={L('Done', 'हो गया', 'ہو گیا')} onGo={call} onClose={() => setSheet('')} />}

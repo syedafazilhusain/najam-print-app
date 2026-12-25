@@ -223,7 +223,7 @@ function Results({ L, q, look, rows, pick, scan, openTool, reading, openForm }) 
   const prints = rows.map((r) => ({ r, s: Math.max(hit(`${r.name} ${r.hint || ''}`) + 0.2 * (hit(r.name) > 0), hit(`${r.name} ${ALSO[r.preset.paperSize] || ''} ${r.preset.paperSize === 'A4' || r.preset.paperSize === 'A3' ? ALSO[r.preset.colorMode] || '' : ''}`)) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
   const forms = shownForms(look).map((s) => { const t = s.title.join(' ').trim(); return { s, k: Math.max(hit(t) + 0.2 * (hit(t) > 0), hit(`${t} ${s.about} ${s.docs.join(' ')}`)) }; }).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
   const scans = hit('scan scanner camscanner camera pdf maker photo to pdf document स्कैन स्कैनर اسکین') > 0;
-  const tools = TOOLS.filter((t) => t.id !== 'scan' && hit(`${t.name.join(' ')} ${t.words}`) > 0);
+  const tools = TOOLS.filter((t) => hit(`${t.name.join(' ')} ${t.words}`) > 0);
   const line = 'flex min-h-[72px] w-full items-center gap-3.5 border-b border-line px-3.5 py-2.5 text-start last:border-0';
   return (
     <div className="min-h-[60dvh] px-4 pt-4" role="region" aria-label={L('Search results', 'खोज के नतीजे')} aria-live="polite">

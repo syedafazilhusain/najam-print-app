@@ -221,7 +221,8 @@ export default function CustomerMobileApp() {
   const [scanning, setScanning] = useState(() => wasOpen() && 'files');
   const [pdf, setPdf] = useState(null); // a PDF that is open for reading: { id?, name, pdf }
   const [tool, setTool] = useState(null); // one of the free tools
-  const openTool = (id) => { if (id === 'scan' || id === 'pdf') { setSlide(''); setScanning(id === 'scan' ? 'camera' : 'files'); } else setTool(id); };
+  const signedPdf = useRef(null);
+  const openTool = (id) => { if (id === 'pdf') { setSlide(''); setScanning('files'); } else if (id === 'aadhaar') signedPdf.current.click(); else setTool(id); };
   const [filed, setFiled] = useState(0); // goes up when a file in "My files" changes
   useEffect(() => { const t = setTimeout(() => { import('../components/Scanner'); }, 3500); return () => clearTimeout(t); }, []); // ready before it is asked for
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
@@ -314,6 +315,7 @@ export default function CustomerMobileApp() {
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
       {scanning && <Suspense fallback={null}><Scanner L={L} slide={slide} onSwipe={offScan} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
+      <input ref={signedPdf} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; if (f) setPdf({ name: f.name.replace(/\.pdf$/i, ''), pdf: f }); }} />
       {tool && <Suspense fallback={null}><Tools tool={tool} L={L} lang={lang} me={me} onClose={() => setTool(null)} onRead={setPdf} onPrint={(l, p) => { setTool(null); landed.current(l, p); }} /></Suspense>}
       {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); setTool(null); landed.current(l); }} /></Suspense>}
       <ClockStrip />

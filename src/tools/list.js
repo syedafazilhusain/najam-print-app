@@ -1,4 +1,4 @@
-import { Cake, FileUser, HeartHandshake, IdCard, PenLine, QrCode, ScanFace, ScanLine, FileText } from 'lucide-react';
+import { BadgeCheck, Cake, FileUser, HeartHandshake, IdCard, PenLine, QrCode, ScanFace, FileText } from 'lucide-react';
 
 // The free tools. words: what people may type to find one.
 export const TOOLS = [
@@ -9,6 +9,6 @@ export const TOOLS = [
   { id: 'biodata', icon: HeartHandshake, bg: 'bg-c1', name: ['Marriage biodata', 'शादी का बायोडाटा', 'شادی کا بایوڈاٹا'], words: 'marriage biodata shaadi lagna rishta शादी बायोडाटा लग्न' },
   { id: 'qr', icon: QrCode, bg: 'bg-c6', name: ['QR maker', 'QR बनाएँ', 'QR بنائیں'], words: 'qr code maker upi wifi whatsapp link poster' },
   { id: 'pdf', icon: FileText, bg: 'bg-c2', name: ['PDF tools', 'PDF टूल्स', 'PDF ٹولز'], words: 'pdf reader edit merge join split sign lock password compress watermark page पीडीएफ' },
-  { id: 'scan', icon: ScanLine, bg: 'bg-c5', name: ['Scanner', 'स्कैनर', 'اسکینر'], words: '' },
+  { id: 'aadhaar', icon: BadgeCheck, bg: 'bg-c5', name: ['Aadhaar right tick', 'आधार पर राइट टिक', 'آدھار پر رائٹ ٹک'], words: 'aadhaar aadhar eaadhaar signature valid verify digital sign tick question mark pan digilocker आधार साइन' },
   { id: 'age', icon: Cake, bg: 'bg-c4', name: ['Age for forms', 'फ़ॉर्म के लिए उम्र', 'فارم کے لیے عمر'], words: 'age calculator umar date of birth उम्र आयु' },
 ];
