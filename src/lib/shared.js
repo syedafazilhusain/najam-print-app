@@ -8,11 +8,12 @@ const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 async function fromShell() {
   const got = N().shared();
   if (!got) return [];
-  const { id, files } = JSON.parse(got);
+  const { id, files, open } = JSON.parse(got);
   const out = [];
+  out.open = open; // "Open with" on a PDF: to read it, not to order
   for (let i = 0; i < files.length; i += 1) {
     const { name, mime, size } = files[i];
-    if (size > 25 * 1048576) { out.push({ name, size }); continue; } // too big: only the name, for the message
+    if (size > (open ? 80 : 25) * 1048576) { out.push({ name, size }); continue; } // too big: only the name, for the message
     const parts = [];
     for (let at = 0; at < size;) {
       const part = bytes(N().sharedPart(id, i, at));

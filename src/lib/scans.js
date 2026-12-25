@@ -16,7 +16,7 @@ const run = async (name, mode, go) => {
 };
 const quiet = (p, d) => p.catch(() => d); // private mode or a full phone: the scanner works, it just keeps nothing
 
-const KEEP = 30;
+const KEEP = 60;
 export const allScans = () => quiet(run('done', 'readonly', (s) => s.getAll()).then((l) => l.sort((a, b) => b.at - a.at)), []);
 export async function keepScan(scan) {
   await quiet(run('done', 'readwrite', (s) => s.put(scan)));
@@ -25,8 +25,12 @@ export async function keepScan(scan) {
 }
 export const dropScan = (id) => quiet(run('done', 'readwrite', (s) => s.delete(id)));
 
-let turn = Promise.resolve();
-export const saveDraft = (d) => { turn = turn.then(() => quiet(run('draft', 'readwrite', (s) => (d ? s.put(d, 'now') : s.delete('now'))))); return turn; };
+export const getScan = (id) => quiet(run('done', 'readonly', (s) => s.get(id)), null);
+
+// Photos are big, so the draft is written a moment after the last change and not at every tap.
+let turn = Promise.resolve(); let wait = null;
+const put = (d) => { turn = turn.then(() => quiet(run('draft', 'readwrite', (s) => (d ? s.put(d, 'now') : s.delete('now'))))); return turn; };
+export const saveDraft = (d) => { clearTimeout(wait); if (!d) { put(null); return; } wait = setTimeout(() => put(d), 900); };
 export const loadDraft = () => quiet(run('draft', 'readonly', (s) => s.get('now')).then((d) => (d && Date.now() - d.at < 24 * 3600000 && d.pages?.length ? d : null)), null);
 
 // Some phones close the app while the camera is open. This mark opens the scanner again, with its pages.

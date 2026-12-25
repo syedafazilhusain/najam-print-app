@@ -55,6 +55,15 @@ export async function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+const base64 = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(blob); });
+const testFile = () => new File(['x'], 'a.pdf', { type: 'application/pdf' });
+export const canSendFile = () => { if (N()) return Boolean(N().shareFile); try { return Boolean(navigator.canShare?.({ files: [testFile()] })); } catch { return false; } };
+/** Opens the phone's share list with a file in it. */
+export async function sendFile(file) {
+  if (N()?.shareFile) { N().shareFile(await base64(file), file.name, file.type); return; }
+  await navigator.share({ files: [file], title: file.name }).catch(() => {});
+}
+
 export const nativeNotify = (title, body, pic) => {
   if (!N()) return false;
   if (pic && N().notifyPic) N().notifyPic(title, body, pic); else N().notify(title, body);

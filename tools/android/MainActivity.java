@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -74,6 +76,8 @@ public class MainActivity extends BridgeActivity {
     // the sender's permission ends with this screen. The page then collects them with shared() and sharedPart().
     private static final int MAX_FILES = 20;
     private static final long MAX_BYTES = 25L * 1048576;
+    private static final long MAX_OPEN = 80L * 1048576; // a PDF that is only read
+    private boolean sharedOpen;
     private final Object sharedLock = new Object();
     private String sharedList = "";
     private String sharedId = "";
@@ -81,11 +85,14 @@ public class MainActivity extends BridgeActivity {
     private void takeShared(Intent i) {
         String act = i == null ? null : i.getAction();
         boolean many = Intent.ACTION_SEND_MULTIPLE.equals(act);
-        if (!many && !Intent.ACTION_SEND.equals(act)) return;
+        boolean open = Intent.ACTION_VIEW.equals(act); // "Open with" on a PDF
+        if (!many && !open && !Intent.ACTION_SEND.equals(act)) return;
         if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; // reopened from the recent apps
         List<Uri> uris = new ArrayList<>();
         try {
-            if (many) {
+            if (open) {
+                if (i.getData() != null && "content".equals(i.getData().getScheme())) uris.add(i.getData());
+            } else if (many) {
                 List<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
                 if (l != null) uris.addAll(l);
             } else {
@@ -95,11 +102,13 @@ public class MainActivity extends BridgeActivity {
         } catch (RuntimeException e) {
             return;
         }
+        if (open && uris.isEmpty()) return;
         setIntent(new Intent(Intent.ACTION_MAIN));
-        new Thread(() -> copyShared(uris)).start();
+        new Thread(() -> copyShared(uris, open)).start();
     }
 
-    private void copyShared(List<Uri> uris) {
+    private void copyShared(List<Uri> uris, boolean open) {
+        long most = open ? MAX_OPEN : MAX_BYTES;
         String id = String.valueOf(System.nanoTime());
         File dir = new File(getCacheDir(), "shared-" + id);
         JSONArray list = new JSONArray();
@@ -113,7 +122,7 @@ public class MainActivity extends BridgeActivity {
                 long size = 0;
                 try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(f)) {
                     byte[] buf = new byte[65536];
-                    for (int n; size <= MAX_BYTES && (n = in.read(buf)) > 0; size += n) out.write(buf, 0, n);
+                    for (int n; size <= most && (n = in.read(buf)) > 0; size += n) out.write(buf, 0, n);
                 }
                 String mime = getContentResolver().getType(u);
                 list.put(new JSONObject().put("name", sharedName(u, mime)).put("mime", mime == null ? "" : mime).put("size", size));
@@ -124,6 +133,7 @@ public class MainActivity extends BridgeActivity {
         synchronized (sharedLock) {
             dropShared();
             sharedId = id;
+            sharedOpen = open;
             sharedList = list.toString();
         }
         runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('najam-shared'))", null));
@@ -157,7 +167,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String shared() {
             synchronized (sharedLock) {
-                return sharedId.isEmpty() ? "" : "{\"id\":\"" + sharedId + "\",\"files\":" + sharedList + "}";
+                return sharedId.isEmpty() ? "" : "{\"id\":\"" + sharedId + "\",\"open\":" + sharedOpen + ",\"files\":" + sharedList + "}";
             }
         }
 
@@ -304,6 +314,27 @@ public class MainActivity extends BridgeActivity {
         public void share(String text) {
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+        }
+
+        /** The phone's share list for a file: WhatsApp, Gmail, Drive. */
+        @JavascriptInterface
+        public void shareFile(String b64, String name, String mime) {
+            try {
+                File dir = new File(getCacheDir(), "out");
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 3600000) f.delete();
+                dir.mkdirs();
+                File f = new File(dir, name.replaceAll("[\\\\/:*?\"<>|]", "_"));
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(Base64.decode(b64, Base64.DEFAULT));
+                }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri(name, uri));
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Not shared. Save the file and share it from Downloads.", Toast.LENGTH_LONG).show());
+            }
         }
 
         @JavascriptInterface

@@ -61,6 +61,15 @@ if kind == 'customer':  # "Najam Print" in the share list of WhatsApp, Gmail and
 {types}            </intent-filter>
 ''' for a in ('SEND', 'SEND_MULTIPLE'))
     edit(app + 'src/main/AndroidManifest.xml', (r'</activity>', takes + '        </activity>'))
+    # "Open with Najam Print" for any PDF on the phone.
+    edit(app + 'src/main/AndroidManifest.xml', (r'</activity>', '''
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>'''))
     # The scanner opens the phone's own camera. Since Android 11 an app sees the camera app only when it says so here.
     edit(app + 'src/main/AndroidManifest.xml', (r'</manifest>', '''    <queries>
         <intent>

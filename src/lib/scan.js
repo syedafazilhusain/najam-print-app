@@ -230,8 +230,8 @@ const KNOWN = [210 / 297, 85.6 / 53.98, 216 / 356, 216 / 279];
 const far = (a, b) => Math.abs(Math.log(a / b));
 const snap = (r) => { const s = KNOWN.flatMap((k) => [k, 1 / k]).sort((a, b) => far(a, r) - far(b, r))[0]; return far(s, r) < 0.045 ? s : r; };
 
-/** Cuts the paper out and lays it flat. turn: quarter turns to the right. */
-export function flatten(img, corners, { max = 2200, turn = 0, ratio } = {}) {
+/** Cuts the paper out and lays it flat. turn: quarter turns to the right. tilt: a small turn in radians, for lines that run crooked on the paper. */
+export function flatten(img, corners, { max = 2200, turn = 0, tilt = 0, ratio } = {}) {
   const p = corners.map(([x, y]) => [x * img.width, y * img.height]);
   const across = Math.max(dist(p[0], p[1]), dist(p[3], p[2])); const down = Math.max(dist(p[0], p[3]), dist(p[1], p[2]));
   const whole = corners.every(([x, y], i) => x === WHOLE[i][0] && y === WHOLE[i][1]);
@@ -242,12 +242,16 @@ export function flatten(img, corners, { max = 2200, turn = 0, ratio } = {}) {
   w = Math.max(8, Math.round(w * k)); h = Math.max(8, Math.round(h * k));
   const m = square(p);
   const odd = turn % 2; const W = odd ? h : w; const H = odd ? w : h;
-  const out = new Uint8ClampedArray(W * H * 4);
+  const out = new Uint8ClampedArray(W * H * 4).fill(255);
   const { data, width, height } = img;
+  const cs = Math.cos(tilt); const sn = Math.sin(tilt);
   for (let y = 0; y < h; y += 1) {
-    const v = (y + 0.5) / h;
+    const yy = y + 0.5 - h / 2;
     for (let x = 0; x < w; x += 1) {
-      const u = (x + 0.5) / w;
+      const xx = x + 0.5 - w / 2;
+      const u = tilt ? (xx * cs - yy * sn) / w + 0.5 : (x + 0.5) / w;
+      const v = tilt ? (xx * sn + yy * cs) / h + 0.5 : (y + 0.5) / h;
+      if (u < 0 || v < 0 || u > 1 || v > 1) continue; // stays white
       const z = m[6] * u + m[7] * v + 1;
       const sx = Math.min(width - 1.001, Math.max(0, (m[0] * u + m[1] * v + m[2]) / z - 0.5));
       const sy = Math.min(height - 1.001, Math.max(0, (m[3] * u + m[4] * v + m[5]) / z - 0.5));
@@ -265,6 +269,21 @@ export function flatten(img, corners, { max = 2200, turn = 0, ratio } = {}) {
 }
 
 /* ---------- making it clean ---------- */
+
+// What a soft copy of the picture lacks: added back, it makes letters crisp. Weak grain is left out.
+function edges(data, w, h) {
+  const l = new Float32Array(w * h);
+  for (let i = 0, k = 0; i < l.length; i += 1, k += 4) l[i] = 0.3 * data[k] + 0.59 * data[k + 1] + 0.11 * data[k + 2];
+  const mid = new Float32Array(w * h); const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { const i = y * w + x; const a = x > 1 ? i - 2 : i; const b = x < w - 2 ? i + 2 : i; mid[i] = (l[a] + 2 * l[x ? i - 1 : i] + 2 * l[i] + 2 * l[x < w - 1 ? i + 1 : i] + l[b]) / 8; }
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const i = y * w + x; const s = (mid[y > 1 ? i - 2 * w : i] + 2 * mid[y ? i - w : i] + 2 * mid[i] + 2 * mid[y < h - 1 ? i + w : i] + mid[y < h - 2 ? i + 2 * w : i]) / 8;
+    const d = l[i] - s; const a = Math.abs(d);
+    out[i] = a < 3 ? 0 : (d - Math.sign(d) * 3) * 1.25;
+  }
+  return out;
+}
+const at = (v) => (Math.min(1, Math.max(0, v)) * 1024) | 0;
 
 // The colour of the bare paper in every part of the page: shadows and yellow light show up here and go away.
 function light(img, reach) {
@@ -304,17 +323,87 @@ function light(img, reach) {
   };
 }
 
-export const FILTERS = ['clean', 'grey', 'bw', 'photo'];
-/** clean: colours on white paper. grey, bw: the same without colour. photo: as the camera saw it. */
+/* ---------- which way is up ---------- */
+
+// Ink as 0 to 1 on a small copy, without the shadows.
+function inkOf(img, side) {
+  const { w, h, ch } = small(img, side);
+  const grey = new Float32Array(w * h);
+  for (let i = 0; i < grey.length; i += 1) grey[i] = Math.min(ch[0][i], ch[1][i], ch[2][i]);
+  const paper = blur(spread(grey, w, h, Math.round(side / 50), 1), w, h, 4);
+  const edge = Math.round(Math.min(w, h) * 0.03); // the cut edge of the paper is no writing
+  const ink = new Float32Array(w * h);
+  for (let y = edge; y < h - edge; y += 1) for (let x = edge; x < w - edge; x += 1) { const i = y * w + x; const d = 1 - grey[i] / Math.max(30, paper[i]); ink[i] = d > 0.16 ? Math.min(1, d * 1.8) : 0; }
+  return { w, h, ink };
+}
+// Lines of writing give rows full of ink next to empty rows. How sharp that is, for a page turned by a.
+function rows(p, a, across) {
+  const { w, h, ink } = p;
+  const W = across ? h : w; const H = across ? w : h;
+  const t = Math.tan(a); const n = H + Math.ceil(Math.abs(t) * W) + 2; const off = t < 0 ? 0 : t * W;
+  const sum = new Float32Array(n);
+  for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) { const v = ink[across ? x * w + y : y * w + x]; if (v) sum[Math.round(y - x * t + off)] += v; }
+  let e = 0; let all = 0;
+  for (let i = 1; i < n; i += 1) { e += (sum[i] - sum[i - 1]) ** 2; all += sum[i]; }
+  return { e: all ? e / (all * all) : 0, sum, all };
+}
+
+/** { turn, tilt } that make the writing on a flat page level and upright. Changes nothing when it is not sure. */
+export function level(img) {
+  const p = inkOf(img, 560);
+  const flat = rows(p, 0, false);
+  if (flat.all < p.w * p.h * 0.004) return { turn: 0, tilt: 0 }; // hardly any writing
+  const best = (across) => {
+    let top = { e: 0, a: 0 };
+    for (let d = -7; d <= 7; d += 0.5) { const a = (d * Math.PI) / 180; const r = rows(p, a, across); if (r.e > top.e) top = { e: r.e, a }; }
+    for (let d = -4; d <= 4; d += 1) { const a = top.a + (d * 0.1 * Math.PI) / 180; const r = rows(p, a, across); if (r.e > top.e) top = { e: r.e, a }; }
+    return top;
+  };
+  const lie = best(false); const stand = best(true);
+  const wide = (r, n) => r.e * n; // a longer row collects more ink
+  const sideways = wide(stand, p.w) > wide(lie, p.h) * 1.7;
+  if (!sideways && wide(lie, p.h) < wide(stand, p.w) * 1.15) return { turn: 0, tilt: 0 };
+  const pick = sideways ? stand : lie;
+
+  // Upright or on its head: small letters fill the middle of a line, and more tall strokes rise above it than hang
+  // below it. Hindi has its long line at the top of the letters.
+  const { sum } = rows(p, pick.a, sideways);
+  const peak = Float32Array.from(sum).sort()[Math.floor(sum.length * 0.93)];
+  let above = 0; let below = 0; let bar = 0; let lines = 0;
+  for (let i = 1; i < sum.length - 1; i += 1) {
+    if (sum[i] < peak * 0.12) continue;
+    let j = i; while (j < sum.length - 1 && sum[j] >= peak * 0.12) j += 1;
+    const n = j - i;
+    if (n >= 5 && n <= 34) {
+      let hi = 0; let at = i; for (let k = i; k < j; k += 1) if (sum[k] > hi) { hi = sum[k]; at = k; }
+      let a = i; while (sum[a] < hi * 0.5) a += 1;
+      let b = j - 1; while (sum[b] < hi * 0.5) b -= 1;
+      for (let k = i; k < a; k += 1) above += sum[k] / hi;
+      for (let k = b + 1; k < j; k += 1) below += sum[k] / hi;
+      if (b - a >= 2) bar += ((a + b) / 2 - at) / (b - a);
+      lines += 1;
+    }
+    i = j;
+  }
+  const lean = lines >= 5 ? (above - below) / Math.max(0.5, above + below) + (bar / lines) * 1.1 : 0; // positive: the first rows are the top
+  // turned on its side the first rows are the left edge: with the top there, one quarter turn to the right puts it up
+  const tilt = lines >= 4 && Math.abs(pick.a) > 0.0035 ? pick.a : 0;
+  if (sideways) return { turn: lean < -0.25 ? 3 : 1, tilt: -tilt };
+  return { turn: lean < -0.3 ? 2 : 0, tilt };
+}
+
+export const FILTERS = ['enhance', 'clean', 'grey', 'bw', 'photo'];
+/** enhance: like clean, with sharper letters and fuller colours. clean: colours on white paper. grey, bw: the same without colour. photo: as the camera saw it. */
 export function clean(img, how, card) {
   if (how === 'photo') return img;
   const { data, width, height } = img;
   const bg = light(img, card ? 9 : 3); // the photo and the coloured bands of a card are no shadow
   const out = new Uint8ClampedArray(data.length);
-  const lo = how === 'bw' ? 0.5 : 0.1; const hi = how === 'bw' ? 0.8 : 0.87;
+  const lo = how === 'bw' ? 0.5 : how === 'enhance' ? 0.16 : 0.1; const hi = how === 'bw' ? 0.8 : 0.87;
   const curve = new Uint8Array(1025);
-  for (let i = 0; i <= 1024; i += 1) { const t = Math.min(1, Math.max(0, (i / 1024 - lo) / (hi - lo))); curve[i] = 255 * (how === 'bw' ? t * t * (3 - 2 * t) : t ** 1.18); }
+  for (let i = 0; i <= 1024; i += 1) { const t = Math.min(1, Math.max(0, (i / 1024 - lo) / (hi - lo))); curve[i] = 255 * (how === 'bw' ? t * t * (3 - 2 * t) : t ** (how === 'enhance' ? 1.5 : 1.3)); }
   const line = [0, 1, 2].map(() => new Float32Array(width));
+  const sharp = how === 'enhance' ? edges(data, width, height) : null;
   for (let y = 0; y < height; y += 1) {
     const gy = Math.min(bg.h - 1, Math.max(0, (y + 0.5) / bg.cell - 0.5)); const y0 = gy | 0; const y1 = Math.min(bg.h - 1, y0 + 1); const fy = gy - y0;
     for (let c = 0; c < 3; c += 1) for (let x = 0; x < width; x += 1) {
@@ -325,7 +414,10 @@ export function clean(img, how, card) {
     for (let x = 0; x < width; x += 1) {
       const i = (y * width + x) * 4;
       const r = Math.min(1, data[i] / Math.max(40, line[0][x])); const g = Math.min(1, data[i + 1] / Math.max(40, line[1][x])); const b = Math.min(1, data[i + 2] / Math.max(40, line[2][x]));
-      if (how === 'clean') { out[i] = curve[(r * 1024) | 0]; out[i + 1] = curve[(g * 1024) | 0]; out[i + 2] = curve[(b * 1024) | 0]; } else {
+      if (sharp) {
+        const s = sharp[y * width + x] / Math.max(60, line[1][x]); const m = 0.3 * r + 0.59 * g + 0.11 * b; const q = 1.22;
+        out[i] = curve[at(m + (r - m) * q + s)]; out[i + 1] = curve[at(m + (g - m) * q + s)]; out[i + 2] = curve[at(m + (b - m) * q + s)];
+      } else if (how === 'clean') { out[i] = curve[(r * 1024) | 0]; out[i + 1] = curve[(g * 1024) | 0]; out[i + 2] = curve[(b * 1024) | 0]; } else {
         const v = curve[((0.3 * r + 0.59 * g + 0.11 * b) * 1024) | 0];
         out[i] = v; out[i + 1] = v; out[i + 2] = v;
       }
@@ -333,6 +425,35 @@ export function clean(img, how, card) {
     }
   }
   return { data: out, width, height };
+}
+
+/** Rubs things out: every stroke is filled with the colour of the paper around it. strokes: [{ pts: [[x, y]], width }], in parts of the width (y too). */
+export function wipe(img, strokes, white) {
+  const { data, width, height } = img;
+  const bg = white ? null : light(img, 3);
+  const disc = (cx, cy, r) => {
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(height - 1, Math.ceil(cy + r)); y += 1) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, Math.ceil(cx + r)); x += 1) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      const i = (y * width + x) * 4; const m = bg ? Math.min(bg.h - 1, (y / bg.cell) | 0) * bg.w + Math.min(bg.w - 1, (x / bg.cell) | 0) : 0;
+      for (let c = 0; c < 3; c += 1) data[i + c] = bg ? bg.ch[c][m] : 255;
+    }
+  };
+  strokes.forEach(({ pts, width: w }) => {
+    const r = Math.max(1, (w * width) / 2);
+    pts.forEach((p, i) => {
+      const a = i ? pts[i - 1] : p; const n = Math.max(1, Math.ceil((dist(a, p) * width) / (r * 0.4)));
+      for (let k = 1; k <= n; k += 1) disc((a[0] + ((p[0] - a[0]) * k) / n) * width, (a[1] + ((p[1] - a[1]) * k) / n) * width, r);
+    });
+  });
+  return img;
+}
+/** The same strokes after the page got a quarter turn to the right. ratio: height by width before the turn. */
+export const turnStrokes = (strokes, ratio) => strokes.map((s) => ({ pts: s.pts.map(([x, y]) => [(ratio - y) / ratio, x / ratio]), width: s.width / ratio }));
+/** An open book: the left and the right page of one photo. */
+export function halves(q) {
+  const m = square(q); const on = (u, v) => { const z = m[6] * u + m[7] * v + 1; return [(m[0] * u + m[1] * v + m[2]) / z, (m[3] * u + m[4] * v + m[5]) / z]; };
+  const top = on(0.5, 0); const low = on(0.5, 1);
+  return [[q[0], top, low, q[3]], [top, q[1], q[2], low]];
 }
 
 /* ---------- the PDF ---------- */
