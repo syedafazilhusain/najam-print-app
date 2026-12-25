@@ -6,6 +6,7 @@ import { develop, draw, forget, spot, straighten, warm } from '../lib/darkroom';
 import { allScans, dropScan, keepScan, loadDraft, markOpen, saveDraft } from '../lib/scans';
 import { appVersion, canSendFile, isApp, saveBlob, sendFile } from '../lib/native';
 import { useBack } from '../lib/back';
+import { useSwipe } from '../lib/swipe';
 import WordsSheet, { copyText } from './WordsSheet';
 import { Modal } from '../ui';
 
@@ -19,7 +20,7 @@ export const pdfName = (name) => `${(name || 'PDF').replace(/\.pdf$/i, '').repla
 export const fileOf = (s) => new File([s.pdf], pdfName(s.name), { type: 'application/pdf' });
 
 /* Paper in, clean PDF out. Everything happens on the phone. onPrint gets the PDF as a file, onRead opens it in the reader. */
-export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fresh }) {
+export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fresh, onSwipe, slide = '' }) {
   const [pages, setPagesNow] = useState([]);
   const list = useRef([]); // the same pages, for work that ends later
   const setPages = (f) => { const l = typeof f === 'function' ? f(list.current) : f; list.current = l; setPagesNow(l); };
@@ -191,16 +192,19 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   const keep = async (s) => { await saveBlob(s.pdf, pdfName(s.name)); setNote(L('Saved on your phone.', 'फ़ोन में सेव हो गया।', 'فون میں محفوظ ہو گیا۔')); };
   const edit = (s) => load(s.work.pages, s.work.mode, s);
 
+  const off = Boolean(busy) || work > 0;
+  // As one of the app's screens: a finger sideways goes on to the next one, unless pages are being worked on.
+  useSwipe(box, box, (way, ask) => { if (!ask) onSwipe(way); return true; }, (step === 'camera' || step === 'files') && !pages.length && !off, true);
+
   const looks = { enhance: L('Enhance', 'एन्हांस', 'اینہانس'), clean: L('Clean', 'साफ़', 'صاف'), grey: L('Grey', 'ग्रे', 'گرے'), bw: L('Black & white', 'ब्लैक एंड व्हाइट', 'بلیک اینڈ وائٹ'), photo: L('Original', 'असली', 'اصلی') };
   const second = card && pages.length === 1 && !old;
-  const off = Boolean(busy) || work > 0;
   const wide = 'flex w-full items-center gap-4 rounded-[var(--r)] p-5 text-start transition active:scale-[.98] disabled:opacity-50';
   const tool = 'flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium leading-tight disabled:opacity-30';
   const title = { crop: L('Set the corners', 'कोने सेट करें', 'کونے سیٹ کریں'), erase: L('Rub out', 'मिटाएँ', 'مٹائیں'), done: L('Your PDF is ready', 'PDF तैयार है', 'PDF تیار ہے'), files: L('My files', 'मेरी फ़ाइलें', 'میری فائلیں') }[step]
     || (!pages.length ? L('One moment', 'एक पल', 'ایک لمحہ') : card ? L('ID card', 'आईडी कार्ड', 'آئی ڈی کارڈ') : L(`Page ${at + 1} of ${pages.length}`, `पेज ${at + 1} / ${pages.length}`, `صفحہ ${at + 1} / ${pages.length}`));
 
   return createPortal(
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Scanner', 'स्कैनर', 'اسکینر')} className="fixed inset-0 z-[46] flex flex-col bg-page text-ink outline-none">
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Scanner', 'स्कैनर', 'اسکینر')} className={`fixed inset-0 z-[46] flex flex-col bg-page text-ink outline-none ${slide}`}>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { markOpen(false); const l = Array.from(e.target.files); e.target.value = ''; files(l, e.target.dataset.how); }} />
       <input ref={album} type="file" accept="image/*" multiple hidden onChange={(e) => { const l = Array.from(e.target.files); e.target.value = ''; files(l, e.target.dataset.how); }} />
       <input ref={pdf} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; if (f) onOpen(f); }} />

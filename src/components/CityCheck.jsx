@@ -1,15 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, LocateFixed, MapPin, Phone, Search } from 'lucide-react';
+import { Check, Loader2, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { findPhone, interestSent, isNear, loadSpot, sendInterest } from '../lib/area';
 import { isApp } from '../lib/native';
-import { SHOP } from '../data/shopData';
+import { useBack } from '../lib/back';
 import { parseSpot, placeAt, searchIndia } from '../lib/places';
 import { Labelled } from '../ui';
 import { LANGS } from './LangPicker';
 import { Moving } from './ClosedScreen';
 import { loadMe } from './Login';
-
-const STATE = { pending: ['Sent to the shop', 'दुकान को भेज दिया', 'دکان کو بھیج دیا'], accepted: ['Approved. Printing soon', 'मंज़ूर हुआ। जल्दी प्रिंट होगा', 'منظور ہوا۔ جلدی پرنٹ ہوگا'], printed: ['Ready', 'तैयार है', 'تیار ہے'], out: ['On the way', 'रास्ते में है', 'راستے میں ہے'] };
 
 // What Kagzu says while he looks for the person.
 const SAY = {
@@ -36,13 +34,14 @@ function Scene({ L, mood, children }) {
   );
 }
 
-/* The app stays shut until the phone's location is known. Outside Amravati there is only the survey. */
-export default function CityCheck({ L, lang, setLang, active, onIn }) {
+/* Before an order the phone has to be seen in Amravati. Outside there is the survey, and the rest of the app stays open. */
+export default function CityCheck({ L, lang, setLang, onIn, onClose }) {
   const [step, setStep] = useState(() => { const p = loadSpot(); return p && !isNear(p) ? (interestSent() ? 'thanks' : 'survey') : 'ask'; });
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState('');
   const [found, setFound] = useState(false);
   const box = useRef(null);
+  useBack(onClose);
   useEffect(() => { box.current?.scrollTo(0, 0); box.current?.focus(); }, [step]);
 
   const settings = () => (isApp()
@@ -67,34 +66,27 @@ export default function CityCheck({ L, lang, setLang, active, onIn }) {
   useEffect(() => { let on = true; if (step !== 'ask') findPhone().then((p) => on && isNear(p) && onIn()).catch(() => {}); return () => { on = false; }; }, []);
   const Again = <button type="button" onClick={find} disabled={finding} className="btn w-full text-ink">{finding ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}{L('Check my location again', 'मेरी लोकेशन फिर से देखें', 'میری لوکیشن پھر سے دیکھیں')}</button>;
   const Langs = (
-    <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute inset-x-3 top-3 z-10 flex justify-center gap-1.5">
-      {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
+    <div role="radiogroup" aria-label={L('Language', 'भाषा')} dir="ltr" className="absolute start-3 top-3 z-10 flex gap-1">
+      {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-3 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
     </div>
   );
+  const Leave = <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें')} className="absolute end-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white"><X size={21} /></button>;
   const Problem = error && <p role="alert" className="mt-3 rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-medium text-letter">{error}</p>;
 
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Your location', 'आपकी लोकेशन', 'آپ کی لوکیشن')} className="safe-t fixed inset-0 z-50 overflow-y-auto bg-page outline-none">
       <div className="mx-auto flex min-h-full max-w-lg flex-col p-4">
-        {step === 'ask' ? <Scene L={L} mood={found ? 'found' : finding ? 'look' : error ? 'lost' : 'wait'}>{Langs}</Scene> : (
+        {step === 'ask' ? <Scene L={L} mood={found ? 'found' : finding ? 'look' : error ? 'lost' : 'wait'}>{Langs}{Leave}</Scene> : (
           <div className={`relative flex shrink-0 items-end justify-center rounded-[34px] bg-brand pb-2 ${step === 'survey' ? 'h-[186px]' : 'h-[236px]'}`}>
-            {Langs}
+            {Langs}{Leave}
             <img src={`./art/${step === 'thanks' ? 'printu-jump' : 'printu-hi'}.webp`} alt="" className={step === 'survey' ? 'h-[122px]' : 'printu h-[166px]'} />
           </div>
         )}
 
-        {active.length > 0 && (
-          <section className="mt-4 rounded-[24px] bg-c4 p-4 text-letter">
-            <h2 className="text-[17px]">{L('Your order', 'आपका ऑर्डर', 'آپ کا آرڈر')}</h2>
-            {active.map((o) => <p key={o.id} className="mt-1 flex justify-between gap-3"><b className="num font-semibold" dir="ltr">{o.code}</b><span className="text-[15px]">{L(...STATE[o.status])}</span></p>)}
-            <a href={`tel:${SHOP.phones[0].tel}`} className="mt-1 flex min-h-[44px] items-center gap-2 font-semibold underline underline-offset-4"><Phone size={17} />{L('Call shop', 'कॉल करें')}</a>
-          </section>
-        )}
-
         {step === 'ask' && (
           <>
-            <h1 className="mt-4 text-[26px]">{L('First, set your location', 'पहले अपनी लोकेशन सेट करें', 'پہلے اپنی لوکیشن سیٹ کریں')}</h1>
-            <p className="mt-1.5 text-soft">{L('The app works only in Amravati. It opens as soon as we see that you are here.', 'ऐप सिर्फ़ अमरावती में चलती है। आप यहीं हैं, यह दिखते ही खुल जाएगी।', 'ایپ صرف امراوتی میں چلتی ہے۔ آپ یہیں ہیں، یہ دکھتے ہی کھل جائے گی۔')}</p>
+            <h1 className="mt-4 text-[26px]">{L('Set your location to order', 'ऑर्डर के लिए लोकेशन सेट करें', 'آرڈر کے لیے لوکیشن سیٹ کریں')}</h1>
+            <p className="mt-1.5 text-soft">{L('We take orders only in Amravati. Scanner, PDF and everything else works everywhere.', 'ऑर्डर सिर्फ़ अमरावती में लेते हैं। स्कैनर, PDF और बाकी सब हर जगह चलता है।', 'آرڈر صرف امراوتی میں لیتے ہیں۔ اسکینر، PDF اور باقی سب ہر جگہ چلتا ہے۔')}</p>
             {Problem}
             <div className="safe-b space-y-2 pt-3">
               <p className="text-[14px] text-soft">{L('The shop sees only whether you are in Amravati, not your exact place.', 'दुकान को सिर्फ़ यह दिखता है कि आप अमरावती में हैं या नहीं, आपकी सही जगह नहीं।', 'دکان کو صرف یہ دکھتا ہے کہ آپ امراوتی میں ہیں یا نہیں، آپ کی صحیح جگہ نہیں۔')} <a href="./privacy.html" className="underline underline-offset-4">{L('Privacy', 'प्राइवेसी')}</a></p>
@@ -108,9 +100,10 @@ export default function CityCheck({ L, lang, setLang, active, onIn }) {
         {step === 'thanks' && (
           <>
             <h1 className="mt-5 text-[26px]">{L('Thank you! Your answer has reached us.', 'शुक्रिया! आपका जवाब हम तक पहुँच गया।', 'شکریہ! آپ کا جواب ہم تک پہنچ گیا۔')}</h1>
-            <p className="mt-2 text-soft">{L('We will open first in the city that sends the most answers. Share the app with your friends there. It will open here once we reach your city.', 'जिस शहर से सबसे ज़्यादा जवाब आएँगे, हम पहले वहीं आएँगे। अपने शहर के दोस्तों को भी ऐप भेजें। हम वहाँ पहुँचेंगे, तब ऐप खुल जाएगी।', 'جس شہر سے سب سے زیادہ جواب آئیں گے، ہم پہلے وہیں آئیں گے۔ اپنے شہر کے دوستوں کو بھی ایپ بھیجیں۔ ہم وہاں پہنچیں گے، تب ایپ کھل جائے گی۔')}</p>
+            <p className="mt-2 text-soft">{L('We will open first in the city that sends the most answers. Share the app with your friends there. You can order here once we reach your city.', 'जिस शहर से सबसे ज़्यादा जवाब आएँगे, हम पहले वहीं आएँगे। अपने शहर के दोस्तों को भी ऐप भेजें। हम वहाँ पहुँचेंगे, तब ऑर्डर भी शुरू हो जाएगा।', 'جس شہر سے سب سے زیادہ جواب آئیں گے، ہم پہلے وہیں آئیں گے۔ اپنے شہر کے دوستوں کو بھی ایپ بھیجیں۔ ہم وہاں پہنچیں گے، تب آرڈر بھی شروع ہو جائے گا۔')}</p>
             <div className="safe-b mt-auto space-y-1 pt-6">
               {Problem}
+              <button type="button" onClick={onClose} className="btn-main min-h-[58px] w-full text-[17px]">{L('Back to the app', 'ऐप में वापस जाएँ', 'ایپ میں واپس جائیں')}</button>
               {Again}
               <button type="button" onClick={() => setStep('survey')} className="btn w-full text-soft">{L('Change my answer', 'जवाब बदलें', 'جواب بدلیں')}</button>
             </div>
@@ -179,7 +172,7 @@ function Survey({ L, start, onSent, children }) {
   return (
     <form onSubmit={send} noValidate className="flex flex-1 flex-col">
       <h1 className="mt-5 text-[26px]">{L('Sorry, we are not in your city yet', 'सॉरी, हम अभी आपके शहर में नहीं हैं', 'سوری، ہم ابھی آپ کے شہر میں نہیں ہیں')}</h1>
-      <p className="mt-2 text-soft">{L('Want this service in your city? Fill in this short survey. We will open soonest in the city that sends the most answers.', 'अपने शहर में यह सर्विस चाहिए? यह छोटा सा सर्वे भर दें। जिस शहर से सबसे ज़्यादा जवाब आएँगे, हम सबसे पहले वहाँ आएँगे।', 'اپنے شہر میں یہ سروس چاہیے؟ یہ چھوٹا سا سروے بھر دیں۔ جس شہر سے سب سے زیادہ جواب آئیں گے، ہم سب سے پہلے وہاں آئیں گے۔')}</p>
+      <p className="mt-2 text-soft">{L('You cannot order here yet, but the scanner, PDF and everything else works. Want us in your city? Fill in this short survey. The city with the most answers comes first.', 'यहाँ से अभी ऑर्डर नहीं होगा, पर स्कैनर, PDF और बाकी सब चलता रहेगा। अपने शहर में हमें चाहिए? यह छोटा सा सर्वे भर दें। जिस शहर से सबसे ज़्यादा जवाब, पहले वहीं आएँगे।', 'یہاں سے ابھی آرڈر نہیں ہوگا، پر اسکینر، PDF اور باقی سب چلتا رہے گا۔ اپنے شہر میں ہمیں چاہیے؟ یہ چھوٹا سا سروے بھر دیں۔ جس شہر سے سب سے زیادہ جواب، پہلے وہیں آئیں گے۔')}</p>
 
       <div className="mt-5 space-y-4">
         <Labelled label={L('Your name', 'आपका नाम')} error={errs.name}>

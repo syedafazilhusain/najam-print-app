@@ -2,7 +2,7 @@ import { appVersion, deviceName, isApp } from './native';
 import { kmFromShop } from './delivery';
 import { hasSession, phoneArea, phoneCheckin, submitInterest } from './supabase';
 
-// The app works only in Amravati city and close around it (Badnera, Walgaon, Nandgaon Peth), up to this far from the shop.
+// Orders are taken only in Amravati city and close around it (Badnera, Walgaon, Nandgaon Peth), up to this far from the shop.
 // The database checks the same distance before it takes an order (14-orders-only-in-amravati.sql).
 export const AREA_KM = 15;
 export const isNear = (p) => kmFromShop(p.lat, p.lng) <= AREA_KM;
@@ -19,8 +19,9 @@ export function loadSpot() {
 }
 const age = () => Date.now() - (loadSpot()?.at || 0);
 export const spotOld = () => Math.abs(age()) > 3600000; // looked at again, quietly, after an hour
-// The app opens only for a phone found in the area within the last day.
+// An order needs a phone that was found in the area within the last day.
 export const inArea = () => { const p = loadSpot(); return Boolean(p && isNear(p) && Math.abs(age()) < 86400000); };
+export const farAway = () => { const p = loadSpot(); return Boolean(p && !isNear(p)); };
 export const interestSent = () => get('najam_interest') === '1';
 
 const where = (options) => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, options));

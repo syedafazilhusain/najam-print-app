@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 
 // Things that use a sideways finger themselves: rows of cards, sliders, writing boxes, anything open on top.
-const busy = (el, end) => {
-  if (el.closest?.('input, textarea, select, [role="dialog"], audio, video, canvas')) return true;
+const busy = (el, end, layer) => {
+  if (el.closest?.('input, textarea, select, audio') || (!layer && el.closest?.('video, canvas')) || (el.closest?.('[role="dialog"]') || null) !== (layer ? end : null)) return true;
   for (let n = el; n && n !== end; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
   return false;
 };
 
-/* Swipe sideways to the next or the previous screen. area: where the finger may be; page: what moves with it. */
-export function useSwipe(area, page, go, on) {
+/* Swipe sideways to the next or the previous screen. area: where the finger may be; page: what moves with it.
+   layer: the area is itself a screen on top (the scanner). */
+export function useSwipe(area, page, go, on, layer) {
   const run = useRef(go);
   run.current = go;
   useEffect(() => {
@@ -25,7 +26,7 @@ export function useSwipe(area, page, go, on) {
     const drop = () => { if (from?.on) put(0, true); from = null; };
     const down = (e) => {
       drop();
-      if (e.touches.length !== 1 || busy(e.target, box) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (e.touches.length !== 1 || busy(e.target, box, layer) || (!layer && document.querySelector('[role="dialog"][aria-modal="true"]'))) return;
       from = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), on: false };
     };
     const move = (e) => {

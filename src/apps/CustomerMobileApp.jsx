@@ -27,7 +27,7 @@ import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudge
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import CityCheck from '../components/CityCheck';
-import { checkin, findPhone, inArea, isNear, spotOld } from '../lib/area';
+import { checkin, farAway, findPhone, inArea, isNear, spotOld } from '../lib/area';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar } from '../components/Home';
@@ -62,18 +62,9 @@ export default function CustomerMobileApp() {
   const places = savedPlaces || loadPlaces(orders);
   const keepPlaces = (p) => setPlaces(savePlaces(p));
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
-  // Nothing in the app opens until the phone is seen in Amravati. It is looked at again on later visits.
-  const [shutOut, setShutOut] = useState(() => !inArea());
-  useEffect(() => {
-    if (shutOut) return undefined;
-    const look = () => {
-      if (document.visibilityState !== 'visible' || !spotOld()) return;
-      findPhone().then((p) => !isNear(p) && setShutOut(true)).catch(() => !inArea() && setShutOut(true));
-    };
-    look();
-    document.addEventListener('visibilitychange', look);
-    return () => document.removeEventListener('visibilitychange', look);
-  }, [shutOut]);
+  // The app opens everywhere. Only an order needs the phone to be in Amravati, so the location is asked for then.
+  const [gate, setGate] = useState(false);
+  useEffect(() => { checkin(); }, []);
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
@@ -215,13 +206,14 @@ export default function CustomerMobileApp() {
   useEffect(() => { loadCart().then((l) => { if (l.length) setFiles((f) => [...l, ...f]); setCartIn(true); }); }, []);
   useEffect(() => { if (cartIn) saveCart(files); }, [files, cartIn]);
   useEffect(() => {
-    if (shutOut || !cartIn) return undefined; // they wait until the phone is seen in the city
+    if (!cartIn) return undefined;
     const look = () => takeShared().then((l) => { if (l.open) { if (l[0]?.arrayBuffer) setPdf({ name: l[0].name, pdf: l[0] }); } else if (l.length) landed.current(l); });
     look();
     window.addEventListener('najam-shared', look);
     return () => window.removeEventListener('najam-shared', look);
-  }, [shutOut, cartIn]);
+  }, [cartIn]);
 
+  const [slide, setSlide] = useState(''); // the side the scanner comes in from
   const [scanning, setScanning] = useState(() => wasOpen() && 'files');
   const [pdf, setPdf] = useState(null); // a PDF that is open for reading: { id?, name, pdf }
   const [filed, setFiled] = useState(0); // goes up when a file in "My files" changes
@@ -258,7 +250,7 @@ export default function CustomerMobileApp() {
   const leaving = useRef(null);
   leaving.current = () => planNudges(L, { now: Date.now(), settings, cart: files.length > 0 && !placed, active: active.length > 0, delivery: settings.delivery.on });
   useEffect(() => {
-    const flip = () => (document.visibilityState === 'visible' || !inArea() ? holdNudges() : leaving.current());
+    const flip = () => (document.visibilityState === 'visible' || farAway() ? holdNudges() : leaving.current());
     flip();
     document.addEventListener('visibilitychange', flip);
     return () => document.removeEventListener('visibilitychange', flip);
@@ -277,37 +269,46 @@ export default function CustomerMobileApp() {
 
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
-    const light = (login && !pdf) || shutOut;
+    const light = (login && !pdf) || gate;
     const dark = !light || theme === 'dark';
     barStyle(dark);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
-  }, [login, pdf, shutOut, theme, look.colour]);
+  }, [login, pdf, gate, theme, look.colour]);
 
-  // The three screens slide past each other, in the order of the buttons at the bottom.
+  // The screens slide past each other, in the order of the buttons at the bottom.
   const was = useRef({ tab, way: '' });
   if (was.current.tab !== tab) { const n = ['print', 'orders', 'shop']; was.current = { tab, way: n.indexOf(tab) > n.indexOf(was.current.tab) ? 'page-next' : 'page-back' }; }
   const whole = useRef(null);
   const page = useRef(null);
   useSwipe(whole, page, (way, ask) => { // finger to the left: the next screen (the other way round in Urdu)
-    const n = ['print', 'orders', 'shop'];
-    const to = n[n.indexOf(tab) - way * (lang === 'ur' ? -1 : 1)];
-    if (to && !ask) setTab(to);
+    const step = -way * (lang === 'ur' ? -1 : 1);
+    const n = ['print', 'orders', 'scan', 'shop'];
+    const to = n[n.indexOf(tab) + step];
+    if (to && !ask) { if (to === 'scan') { setSlide(step > 0 ? 'page-next' : 'page-back'); setScanning('camera'); } else setTab(to); }
     return Boolean(to);
-  }, !shutOut);
+  }, !gate);
+  const offScan = (way) => { setScanning(false); setTab(-way * (lang === 'ur' ? -1 : 1) > 0 ? 'shop' : 'orders'); };
+  const onward = () => { setGate(false); if (me) setCheckout(true); else setLogin('order'); };
+  const outside = () => { setCheckout(false); setLogin(null); setGate(true); };
+  const toOrder = () => {
+    if (!canOrder) { setAskedShut(true); return; }
+    if (!inArea()) { setGate(true); return; }
+    onward();
+    if (spotOld()) findPhone().then((p) => !isNear(p) && outside()).catch(() => {}); // looked at again, quietly
+  };
   const start = tab === 'print' && !placed && files.length === 0;
-  const shut = hasTimes && !open && !login && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
+  const shut = hasTimes && !open && !login && !gate && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
-  if (shutOut) return <CityCheck L={L} lang={lang} setLang={setLang} active={active} onIn={() => setShutOut(false)} />;
 
   return (
     <div ref={whole} className="mx-auto flex min-h-[100dvh] max-w-lg flex-col overflow-x-clip bg-page sm:border-x sm:border-line">
       <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf,image/*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden"
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
-      {scanning && !shutOut && <Suspense fallback={null}><Scanner L={L} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
-      {pdf && !shutOut && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); landed.current(l); }} /></Suspense>}
+      {scanning && <Suspense fallback={null}><Scanner L={L} slide={slide} onSwipe={offScan} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
+      {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); landed.current(l); }} /></Suspense>}
       <ClockStrip />
       <div aria-hidden="true" className="safe-t bg-brand" />
       {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
@@ -357,12 +358,12 @@ export default function CustomerMobileApp() {
             <div className="flex items-center justify-between gap-4">
               <div className="num"><p className="text-3xl font-bold leading-none tracking-tight">₹{formatINR(totals.totalAmount)}</p>
                 <p className="mt-1 text-[15px]">{totals.totalSavings > 0 ? L(`Bulk rate saves ₹${formatINR(totals.totalSavings)}`, `₹${formatINR(totals.totalSavings)} की बचत`, `₹${formatINR(totals.totalSavings)} کی بچت`) : L('Pay at the shop', 'दुकान पर दें')}</p></div>
-              <button type="button" disabled={reading || files.some(badRange)} onClick={() => (!canOrder ? setAskedShut(true) : me ? setCheckout(true) : setLogin('order'))} className="btn bg-letter px-8 text-lg text-white disabled:opacity-45">{canOrder ? L('Continue', 'आगे बढ़ें') : L('Closed', 'बंद है', 'بند ہے')}</button>
+              <button type="button" disabled={reading || files.some(badRange)} onClick={toOrder} className="btn bg-letter px-8 text-lg text-white disabled:opacity-45">{canOrder ? L('Continue', 'आगे बढ़ें') : L('Closed', 'बंद है', 'بند ہے')}</button>
             </div>
           </div>
         )}
         <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
-          <Dock light className="pointer-events-auto" active={tab} onChange={(t) => (t === 'scan' ? setScanning('camera') : setTab(t))} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
+          <Dock light className="pointer-events-auto" active={tab} onChange={(t) => { if (t === 'scan') { setSlide(''); setScanning('camera'); } else setTab(t); }} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
         </div>
       </div>
 
@@ -374,7 +375,8 @@ export default function CustomerMobileApp() {
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
-      {checkout && me && <Checkout L={L} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} st={st} settings={settings} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
+      {gate && <CityCheck L={L} lang={lang} setLang={setLang} onIn={onward} onClose={() => setGate(false)} />}
+      {checkout && me && <Checkout L={L} onOutside={outside} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} st={st} settings={settings} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
       {shut && <ClosedScreen L={L} st={st} now={now} canOrder={canOrder} onSend={() => { seen(); pick(); }} onClose={seen} />}
     </div>
@@ -507,7 +509,7 @@ function FileCard({ item, L, sizes, addOns, settings, patch, remove }) {
 }
 
 
-function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, st, settings, patch, onClose, onPlaced }) {
+function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, items, totals, st, settings, patch, onClose, onPlaced }) {
   const now = Date.now();
   const holds = !st.open && settings.hours.orders;
   const refused = !st.open && !holds; // the shop closed while this was being filled in
@@ -584,7 +586,7 @@ function Checkout({ L, places, onPlaces, ship, canUpi, me, onEdit, items, totals
       }
     } catch (err) {
       setStep('');
-      if (/NOT_IN_AREA/.test(err.message)) { setFail(L('Orders are taken only in Amravati. Close the app, open it again and set your location.', 'ऑर्डर सिर्फ़ अमरावती में लिए जाते हैं। ऐप बंद करके फिर खोलें और लोकेशन सेट करें।', 'آرڈر صرف امراوتی میں لیے جاتے ہیں۔ ایپ بند کر کے پھر کھولیں اور لوکیشن سیٹ کریں۔')); return; }
+      if (/NOT_IN_AREA/.test(err.message)) { onOutside(); return; }
       if (/SHOP_CLOSED/.test(err.message)) { setFail(L('The shop has just closed, so the order was not placed.', 'दुकान अभी बंद हो गई, इसलिए ऑर्डर नहीं हुआ।', 'دکان ابھی بند ہو گئی، اس لیے آرڈر نہیں ہوا۔')); return; }
       setFail(`${L('Order was not placed. Check your internet and press the button again, or send the file on WhatsApp.', 'ऑर्डर नहीं हुआ। इंटरनेट देखकर बटन फिर दबाइए, या फ़ाइल WhatsApp पर भेजिए।')} (${err.message || err})`);
     }
