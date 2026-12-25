@@ -25,6 +25,14 @@ export const farAway = () => { const p = loadSpot(); return Boolean(p && !isNear
 export const interestSent = () => get('najam_interest') === '1';
 
 const where = (options) => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, options));
+// The place the customer chose for the order counts as much as the phone's own.
+export function chosen(p) {
+  const near = isNear(p);
+  held = { lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6), at: Date.now() };
+  set('najam_spot', JSON.stringify(held));
+  checkin();
+  return near;
+}
 // Throws 'denied', 'off' or 'rough' (the phone gave only a vague area, so nobody is let in or sent away on it).
 export async function findPhone() {
   if (!navigator.geolocation) throw new Error('off');

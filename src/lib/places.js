@@ -21,6 +21,8 @@ export function loadPlaces(orders = []) {
   out.main = out[p.main] ? p.main : KINDS.find((k) => out[k]) || 'home';
   return out;
 }
+// Only the saved addresses, without the last GPS place.
+export const keptPlaces = (p) => Object.fromEntries(KINDS.filter((k) => p?.[k]).map((k) => [k, p[k]]));
 export function savePlaces(p) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); localStorage.removeItem('najam_home'); } catch { /* full */ }
   return p;

@@ -68,17 +68,17 @@ export function pickupHours(settings, day, at = Date.now()) {
 }
 
 /* ---------- in words ---------- */
-const PART = [[4, 'रात', 'رات'], [12, 'सुबह', 'صبح'], [16, 'दोपहर', 'دوپہر'], [20, 'शाम', 'شام'], [24, 'रात', 'رات']];
+const PART = [[4, 'रात', 'رات', 'रात्री'], [12, 'सुबह', 'صبح', 'सकाळी'], [16, 'दोपहर', 'دوپہر', 'दुपारी'], [20, 'शाम', 'شام', 'संध्याकाळी'], [24, 'रात', 'رات', 'रात्री']];
 export function clock(L, hhmm) {
   const m = mins(hhmm) % 1440;
   const h = Math.floor(m / 60);
   const t = `${h % 12 || 12}:${String(m % 60).padStart(2, '0')}`;
   const p = PART.find((x) => h < x[0]);
-  return L(`${t}\u00a0${h < 12 ? 'AM' : 'PM'}`, `${p[1]} ${t}`, `${p[2]} ${t}`);
+  return L(`${t}\u00a0${h < 12 ? 'AM' : 'PM'}`, `${p[1]} ${t}`, `${p[2]} ${t}`, `${p[3]} ${t}`);
 }
 const hhmm = (at) => new Date(at + IST).toISOString().slice(11, 16);
 export const clockAt = (L, at) => clock(L, hhmm(at));
-const date = (L, at, o) => new Date(at).toLocaleDateString(L('en-IN', 'hi-IN', 'ur-IN-u-nu-latn'), { timeZone: 'Asia/Kolkata', ...o });
+const date = (L, at, o) => new Date(at).toLocaleDateString(L('en-IN', 'hi-IN', 'ur-IN-u-nu-latn', 'mr-IN-u-nu-latn'), { timeZone: 'Asia/Kolkata', ...o });
 
 // "tomorrow at 10:00 AM"
 export function whenWords(L, at, now = Date.now()) {
@@ -87,7 +87,7 @@ export function whenWords(L, at, now = Date.now()) {
   if (gap === 0) return L(`today at ${t}`, `आज ${t} बजे`, `آج ${t} بجے`);
   if (gap === 1) return L(`tomorrow at ${t}`, `कल ${t} बजे`, `کل ${t} بجے`);
   const d = date(L, at, { weekday: 'long', day: 'numeric', month: 'short' });
-  return L(`${d} at ${t}`, `${d}, ${t} बजे`, `${d}، ${t} بجے`);
+  return L(`${d} at ${t}`, `${d}, ${t} बजे`, `${d}، ${t} بجے`, `${d}, ${t}`);
 }
 export function opensLine(L, st, now) {
   if (!st.opens) return L('We will open again soon', 'हम जल्दी फिर खुलेंगे', 'ہم جلد پھر کھلیں گے');
@@ -117,7 +117,7 @@ export function timeLeft(L, ms) {
   return [h && L(`${h} hr`, `${h} घंटे`, `${h} گھنٹے`), r && L(`${r} min`, `${r} मिनट`, `${r} منٹ`)].filter(Boolean).join(' ');
 }
 
-const span = (L, a, b) => L(`${clock(L, a)} to ${clock(L, b)}`, `${clock(L, a)} से ${clock(L, b)}`, `${clock(L, a)} سے ${clock(L, b)}`);
+const span = (L, a, b) => L(`${clock(L, a)} to ${clock(L, b)}`, `${clock(L, a)} से ${clock(L, b)}`, `${clock(L, a)} سے ${clock(L, b)}`, `${clock(L, a)} ते ${clock(L, b)}`);
 const dayName = (L, d) => date(L, (3 + d) * DAY + DAY / 2 - IST, { weekday: "long" });
 // One line for the usual time, one for every weekday that differs, one for each coming holiday.
 export function hoursLines(L, h, now = Date.now()) {
@@ -128,7 +128,7 @@ export function hoursLines(L, h, now = Date.now()) {
     ...odd.map(([d, v]) => `${dayName(L, +d)}${L(', ', ', ', '، ')}${v === 'closed' ? L('closed', 'बंद', 'بند') : span(L, v[0], v[1])}`),
     ...h.off.filter((o) => o.to >= dateKey(now)).sort((a, b) => (a.from < b.from ? -1 : 1)).slice(0, 3).map((o) => {
       const f = (k) => date(L, Date.parse(`${k}T12:00:00+05:30`), { day: 'numeric', month: 'short' });
-      const d = o.from === o.to ? f(o.from) : L(`${f(o.from)} to ${f(o.to)}`, `${f(o.from)} से ${f(o.to)}`, `${f(o.from)} سے ${f(o.to)}`);
+      const d = o.from === o.to ? f(o.from) : L(`${f(o.from)} to ${f(o.to)}`, `${f(o.from)} से ${f(o.to)}`, `${f(o.from)} سے ${f(o.to)}`, `${f(o.from)} ते ${f(o.to)}`);
       return `${L('Closed', 'बंद:', 'بند:')} ${d}${o.note ? ` (${o.note})` : ''}`;
     }),
   ];

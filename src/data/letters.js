@@ -13,6 +13,7 @@ export const DATES = ['from', 'to', 'last'];
 const S = 'office city name cls roll'.split(' '); const B = 'bank city name account mobile address'.split(' ');
 /* Each: id, group, name, fields, and for en, hi, mr: [to, subject, body]. */
 export const LETTERS = [
+  { id: 'blank', name: ['Empty page, write anything', 'खाली पेज, कुछ भी लिखें', 'خالی صفحہ، کچھ بھی لکھیں', 'रिकामे पान, काहीही लिहा'], fields: ['name'], en: ['', '', ''], hi: ['', '', ''], mr: ['', '', ''] },
   { id: 'sick', name: ['Leave from school', 'स्कूल से छुट्टी', 'اسکول سے چھٹی'], fields: [...S, 'from', 'to', 'reason'],
     en: ['The Principal\n{office}\n{city}', 'Application for leave', 'Respected Sir/Madam,\n\nI, {name}, am a student of class {cls} in your school (roll number {roll}). I will not be able to attend school from {from} to {to} because of {reason}.\n\nI request you to kindly grant me leave for these days. I will complete the missed lessons.\n\nThank you.'],
     hi: ['प्रधानाचार्य महोदय\n{office}\n{city}', 'छुट्टी के लिए आवेदन', 'आदरणीय महोदय/महोदया,\n\nमैं, {name}, आपके स्कूल की कक्षा {cls} में पढ़ता/पढ़ती हूँ (रोल नंबर {roll})। {reason} के कारण मैं {from} से {to} तक स्कूल नहीं आ पाऊँगा/पाऊँगी।\n\nआपसे निवेदन है कि मुझे इन दिनों की छुट्टी देने की कृपा करें। छूटी हुई पढ़ाई मैं पूरी कर लूँगा/लूँगी।\n\nधन्यवाद।'],

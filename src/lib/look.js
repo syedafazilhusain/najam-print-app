@@ -11,8 +11,8 @@ export const PALETTES = [
   ['Violet', '#5B3DF5', '#FFC21A'], ['Blue', '#1457D9', '#FFD23F'], ['Green', '#0B7A4B', '#FFD23F'], ['Red', '#C4213A', '#FFD66B'],
   ['Pink', '#B8246F', '#FFD0E4'], ['Teal', '#0A7280', '#FFC966'], ['Brown', '#7A4322', '#FFD08A'], ['Black', '#1C1930', '#FFC21A'],
 ];
-// Three layouts of the same app. Names, colours, sections and pictures stay when the shop changes from one to another.
-export const UIS = { bold: 'Colourful', market: 'Delivery app', simple: 'Simple' };
+// Eight layouts of the same app. Names, colours, sections and pictures stay when the shop changes from one to another.
+export const UIS = { bold: 'Colourful', market: 'Delivery app', simple: 'Simple', blocks: 'Blocks', night: 'Night', menu: 'Rate card', poster: 'Poster', fast: 'Fast order' };
 export const SHAPES = { round: '24px', soft: '14px', square: '5px', circle: '999px' };
 export const CARD_COLOURS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'brand', 'letter'];
 export const SECTIONS = { offers: 'Offers', print: 'Print types and prices', tools: 'Free tools', videos: 'Videos', forms: 'Forms and certificates', note: 'Files are safe note' };
@@ -42,7 +42,7 @@ export const DEFAULT_LOOK = {
 };
 
 const text = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
-const words = (v, max) => [0, 1, 2].map((i) => text(v?.[i], max));
+const words = (v, max) => [0, 1, 2, 3].map((i) => text(v?.[i], max));
 const one = (v, list, d) => (list.includes(v) ? v : d);
 const path = (v) => (typeof v === 'string' && /^[\w./-]{1,120}$/.test(v) && !v.includes('..') ? v : '');
 export const goodLink = (v) => (typeof v === 'string' && /^(https:\/\/|tel:\+?\d)/i.test(v.trim()) ? v.trim().slice(0, 300) : '');
@@ -115,7 +115,7 @@ export const videosOf = (look, now = Date.now()) => (look?.videos || VIDEOS.map(
   }));
 
 /* The shop's own words when it wrote some, in every language it wrote them. */
-export const say = (L, own, ...usual) => (own?.some(Boolean) ? (() => { const any = own.find(Boolean); return L(own[0] || any, own[1] || own[0] || any, own[2] || own[0] || any); })() : L(...usual));
+export const say = (L, own, ...usual) => (own?.some(Boolean) ? (() => { const any = own.find(Boolean); return L(own[0] || any, own[1] || own[0] || any, own[2] || own[0] || any, own[3] || own[1] || own[0] || any); })() : L(...usual));
 
 const three = (hex) => rgb(hex).join(' ');
 export const lookVars = (look) => ({

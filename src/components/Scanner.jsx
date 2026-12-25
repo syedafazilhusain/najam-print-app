@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpenText, Camera, Check, ChevronLeft, ChevronRight, Copy, Crop, Download, Eraser, Flashlight, FlashlightOff, FolderOpen, IdCard, Images, Layers, Loader2, Pencil, Plus, Printer, RotateCw, ScanText, Share2, Timer, Trash2, Undo2, X, Redo2 } from 'lucide-react';
 import { FILTERS, WHOLE, goodShape, halves, makePdf, turnStrokes } from '../lib/scan';
@@ -6,6 +6,7 @@ import { develop, draw, forget, spot, straighten, warm } from '../lib/darkroom';
 import { allScans, dropScan, keepScan, loadDraft, markOpen, saveDraft, getPast, getScan, keepPast, trimPast } from '../lib/scans';
 import { appVersion, canSendFile, isApp, saveBlob, sendFile } from '../lib/native';
 import { useBack } from '../lib/back';
+import { Shop } from '../tools/shell';
 import { useSwipe } from '../lib/swipe';
 import WordsSheet, { copyText } from './WordsSheet';
 import { Modal } from '../ui';
@@ -21,6 +22,7 @@ export const fileOf = (s) => new File([s.pdf], pdfName(s.name), { type: 'applica
 
 /* Paper in, clean PDF out. Everything happens on the phone. onPrint gets the PDF as a file, onRead opens it in the reader. */
 export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fresh, onSwipe, slide = '' }) {
+  const shop = useContext(Shop);
   const [pages, setPagesNow] = useState([]);
   const list = useRef([]); // the same pages, for work that ends later
   const setPages = (f) => { const l = typeof f === 'function' ? f(list.current) : f; list.current = l; setPagesNow(l); };
@@ -299,7 +301,7 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
         <div className="min-h-0 flex-1 overflow-y-auto"><div className="safe-b mx-auto max-w-lg space-y-3 p-4">
           <div className="panel flex items-center gap-4 p-4"><button type="button" onClick={() => onRead(named())} aria-label={L('Open the PDF', 'PDF खोलें', 'PDF کھولیں')}><Thumb blob={made.thumb} className="h-[104px] w-[76px]" /></button><div className="min-w-0 flex-1"><label className="block text-[15px] font-semibold">{L('Name', 'नाम', 'نام')}<input className="field mt-1.5 font-semibold" dir="auto" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onBlur={named} /></label>
             <p className="num mt-1.5 text-[14px] text-soft">{size(L, made)}</p></div></div>
-          <button type="button" className="btn min-h-[60px] w-full bg-sun text-[18px] text-letter" onClick={() => onPrint([fileOf(named())])}><Printer size={22} />{L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>
+          <button type="button" className="btn min-h-[60px] w-full bg-sun text-[18px] text-letter" onClick={() => onPrint([fileOf(named())])}><Printer size={22} />{shop ? L('Print', 'प्रिंट') : L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>
           <div className="grid grid-cols-2 gap-2">
             {canSendFile() && <button type="button" className="btn-line px-3" onClick={() => sendFile(fileOf(named()))}><Share2 size={20} />{L('Share', 'शेयर करें', 'شیئر کریں')}</button>}
             <button type="button" className={`btn-line px-3 ${canSendFile() ? '' : 'col-span-2'}`} onClick={() => keep(named())}><Download size={20} />{L('Save on phone', 'फ़ोन में सेव', 'فون میں محفوظ')}</button>

@@ -25,14 +25,14 @@ const swap = (list, i, by) => { const l = [...list]; [l[i], l[i + by]] = [l[i + 
 
 /* One name for everybody, or a separate one for Hindi and Urdu. */
 function Words({ label, value, onChange, usual, max = 60, long }) {
-  const [more, setMore] = useState(Boolean(value[1] || value[2]));
+  const [more, setMore] = useState(Boolean(value[1] || value[2] || value[3]));
   const put = (i, v) => onChange(value.map((x, n) => (n === i ? v : x)));
   const Box = long ? 'textarea' : 'input';
   return (
     <div className="space-y-2">
       <Labelled label={label}><Box className="field font-semibold" rows={long ? 3 : undefined} maxLength={max} value={value[0]} placeholder={usual} onChange={(e) => put(0, e.target.value)} dir="auto" /></Labelled>
-      {more ? ['Hindi', 'Urdu'].map((n, i) => <Labelled key={n} label={`${label}, in ${n}`} hint="empty: same as above"><Box className="field" rows={long ? 3 : undefined} maxLength={max} value={value[i + 1]} onChange={(e) => put(i + 1, e.target.value)} dir="auto" /></Labelled>)
-        : <button type="button" className="min-h-[40px] text-[15px] font-semibold underline underline-offset-4" onClick={() => setMore(true)}>Write it in Hindi and Urdu too</button>}
+      {more ? ['Hindi', 'Urdu', 'Marathi'].map((n, i) => <Labelled key={n} label={`${label}, in ${n}`} hint="empty: same as above"><Box className="field" rows={long ? 3 : undefined} maxLength={max} value={value[i + 1]} onChange={(e) => put(i + 1, e.target.value)} dir="auto" /></Labelled>)
+        : <button type="button" className="min-h-[40px] text-[15px] font-semibold underline underline-offset-4" onClick={() => setMore(true)}>Write it in Hindi, Urdu and Marathi too</button>}
     </div>
   );
 }
@@ -159,8 +159,8 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
 
             <section className={card}>
               <h2 className="text-xl">Choose the look</h2>
-              <p className="mb-3 mt-1 text-[14px] text-soft">Your names, colours, pictures and videos stay the same in all three.</p>
-              <div role="radiogroup" aria-label="Look of the app" className="grid grid-cols-3 gap-2.5" style={lookVars(look)}>
+              <p className="mb-3 mt-1 text-[14px] text-soft">Your names, colours, pictures and videos stay the same in all of them.</p>
+              <div role="radiogroup" aria-label="Look of the app" className="grid grid-cols-3 gap-2.5 sm:grid-cols-4" style={lookVars(look)}>
                 {Object.entries(UIS).map(([id, name]) => {
                   const on = (look.ui || 'bold') === id;
                   return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => set({ ui: id })} className={`rounded-[22px] p-2 text-center text-[15px] font-semibold leading-tight ${on ? 'bg-tint ring-[3px] ring-act' : 'ring-1 ring-line'}`}><LookPicture id={id} /><span className="mt-2 flex min-h-[36px] items-center justify-center">{name}</span></button>;
@@ -348,6 +348,14 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
 
 /* A small drawing of each look, in the shop's own colours. */
 function LookPicture({ id }) {
+  const more = {
+    blocks: <span className="flex h-full flex-col bg-[#F5F4FA] p-2"><i className="block h-2 w-3/4 rounded-full bg-letter/75" /><span className="mt-2 grid flex-[1.2] grid-cols-[1.3fr_1fr] grid-rows-2 gap-1.5"><i className="row-span-2 block rounded-[8px] bg-brand" /><i className="block rounded-[8px] bg-c4" /><i className="block rounded-[8px] bg-c5" /></span><span className="mt-2 flex flex-1 gap-1.5 overflow-hidden">{['bg-c2', 'bg-c3', 'bg-c1'].map((c) => <i key={c} className={`block w-1/2 shrink-0 rounded-[8px] ${c}`} />)}</span><i className="mt-2 block h-3.5 shrink-0 rounded-full bg-letter" /></span>,
+    night: <span className="flex h-full flex-col items-center bg-[#100E20] p-2"><i className="mt-1 block h-10 w-10 rounded-full bg-brand" /><i className="mt-2 block h-2 w-3/4 rounded-full bg-white" /><i className="mt-2 block h-3.5 w-full rounded-full bg-sun" /><span className="mt-2 grid w-full flex-1 grid-cols-2 gap-1.5">{[1, 2, 3, 4].map((n) => <i key={n} className="block rounded-[7px] bg-[#1D1A36] ring-1 ring-white/10" />)}</span><i className="mt-2 block h-3.5 w-full shrink-0 rounded-full bg-[#1D1A36]" /></span>,
+    menu: <span className="flex h-full flex-col bg-[#F7EEDC] p-2"><span className="block rounded-[7px] border border-dashed border-letter/40 bg-[#FFFCF3] p-1.5"><i className="mx-auto block h-2 w-3/4 rounded-full bg-letter/70" /><i className="mt-1.5 block h-3 rounded-full bg-brand" /></span><span className="mt-2 flex flex-1 flex-col justify-around rounded-[7px] border border-dashed border-letter/40 bg-[#FFFCF3] px-1.5">{[45, 38, 50, 34, 42].map((n) => <span key={n} className="flex items-end gap-1"><i className="block h-1.5 rounded-full bg-letter/50" style={{ width: `${n}%` }} /><i className="block flex-1 border-b border-dotted border-letter/50" /><i className="block h-1.5 w-2 rounded-full bg-letter/75" /></span>)}</span></span>,
+    poster: <span className="flex h-full flex-col bg-[#F5F4FA]"><span className="block rounded-b-[12px] bg-sun p-2 pb-2.5"><i className="block h-3 w-11/12 rounded-[3px] bg-letter" /><i className="mt-1 block h-3 w-3/5 rounded-[3px] bg-letter" /><i className="mt-4 block h-3.5 rounded-full bg-letter" /></span><span className="grid flex-1 grid-cols-2 gap-1.5 p-2">{['bg-c2', 'bg-c3', 'bg-c5', 'bg-c6'].map((c) => <i key={c} className={`block rounded-[8px] ${c}`} />)}</span><i className="m-1.5 mt-0 block h-3.5 shrink-0 rounded-full bg-letter" /></span>,
+    fast: <span className="flex h-full flex-col bg-[#F5F4FA] p-2"><i className="block h-2 w-3/4 rounded-full bg-letter/75" /><span className="mt-2 flex gap-1 overflow-hidden">{[1, 2, 3].map((n) => <i key={n} className={`block h-3 w-8 shrink-0 rounded-full ${n === 1 ? 'bg-letter' : 'bg-white'}`} />)}</span><span className="mt-2 block overflow-hidden rounded-[8px] bg-white"><span className="flex items-center gap-1.5 p-1.5"><i className="block h-8 w-8 rounded-[6px] bg-c2" /><i className="block h-3 w-6 rounded-[3px] bg-letter" /></span><i className="block h-4 bg-brand" /></span><span className="mt-2 block flex-1 space-y-1.5 rounded-[8px] bg-white p-1.5">{[70, 55, 62].map((n) => <i key={n} className="block h-1.5 rounded-full bg-letter/30" style={{ width: `${n}%` }} />)}</span></span>,
+  }[id];
+  if (more) return <span aria-hidden="true" className="block aspect-[9/16] w-full overflow-hidden rounded-[14px] text-start not-italic">{more}</span>;
   const bar = (w, c = 'bg-letter/25', h = 'h-1.5') => <span className={`block rounded-full ${h} ${c}`} style={{ width: w }} />;
   return (
     <span aria-hidden="true" className="flex aspect-[9/16] w-full flex-col overflow-hidden rounded-[14px] bg-[#F5F4FA] text-start">
@@ -367,8 +375,8 @@ function LookPicture({ id }) {
   );
 }
 
-const AT = { en: 0, hi: 1, ur: 2 };
-const LANG = { en: 'English', hi: 'Hindi', ur: 'Urdu' };
+const AT = { en: 0, hi: 1, ur: 2, mr: 3 };
+const LANG = { en: 'English', hi: 'Hindi', ur: 'Urdu', mr: 'Marathi' };
 
 /* What a tap can change: a line with its own place in the design, or any other words. */
 function readAt(look, id) {
@@ -437,16 +445,16 @@ function Preview({ toForm, look, setLook, settings, offers, className }) {
   const show = () => document.querySelector(`[data-pic] [data-sec="${on}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const replay = () => { show(); setPlay((p) => ({ id: on, n: (p?.n || 0) + 1 })); };
   const i = AT[lang];
-  const write = (id, text) => setLook((l) => writeAt(l, id, [0, 1, 2].map((n) => (n === i ? text : readAt(l, id)?.[n] || ''))));
+  const write = (id, text) => setLook((l) => writeAt(l, id, [0, 1, 2, 3].map((n) => (n === i ? text : readAt(l, id)?.[n] || ''))));
 
   return (
     <div className={`min-w-0 flex-1 flex-col items-center overflow-hidden bg-tint p-3 lg:flex lg:max-w-[460px] ${className}`}>
-      <div className={`w-full max-w-[300px] ${mode === 'sections' ? 'hidden' : ''}`}><Segmented label="Language" value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }, { id: 'ur', label: 'اردو' }]} /></div>
+      <div className={`w-full max-w-[300px] ${mode === 'sections' ? 'hidden' : ''}`}><Segmented label="Language" value={lang} onChange={setLang} options={[{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिंदी' }, { id: 'mr', label: 'मराठी' }, { id: 'ur', label: 'اردو' }]} /></div>
       <div className="w-full max-w-[300px] pt-2"><Segmented label="What to change" value={mode} onChange={setMode} options={[{ id: 'words', label: 'Words' }, { id: 'sections', label: 'Size, animation' }]} /></div>
       <p className="py-2 text-center text-[15px] font-semibold">{mode === 'words' ? 'Tap any words to change them' : 'Tap a section to pick it'}</p>
       {mode === 'sections' && <style>{`[data-pic] [data-sec="${on}"] { outline: 3px solid rgb(var(--sun)); outline-offset: -1px; box-shadow: 0 0 0 5px rgb(28 25 48); position: relative; z-index: 1; }`}</style>}
       <div className="min-h-0 w-full max-w-[390px] flex-1 overflow-y-auto rounded-[30px] bg-page shadow-soft ring-4 ring-letter" aria-label="How customers see it" data-pic="">
-        <div lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className="select-none pb-8" onClickCapture={tap} onMouseDownCapture={(e) => e.preventDefault()}>
+        <div lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className={`select-none pb-8 bg-page text-ink ui-${clean.ui} ${clean.ui === 'night' ? '' : 'ui-light'}`} onClickCapture={tap} onMouseDownCapture={(e) => e.preventDefault()}>
           <Home still play={play} L={L} settings={s} st={shopState(settings, now)} now={now} offers={offers} pick={() => {}} bar={<HomeBar ui={clean.ui} L={L} lang={lang} setLang={() => {}} me={null} places={{}} onPlaces={() => {}} delivery={settings.delivery} toMe={() => {}} />} />
         </div>
       </div>

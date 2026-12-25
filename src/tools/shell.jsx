@@ -1,8 +1,11 @@
-import React, { useRef } from 'react';
+import React, { createContext, useContext, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Download, Loader2, Printer, Share2 } from 'lucide-react';
 import { useBack } from '../lib/back';
 import { canSendFile, saveBlob, sendFile } from '../lib/native';
+
+// In the shop's own app a print goes straight to the printer.
+export const Shop = createContext(false);
 
 /* A free tool as a full screen of its own. The phone's back button goes one step back. */
 export function Screen({ L, title, onClose, children, foot }) {
@@ -23,13 +26,14 @@ export function Screen({ L, title, onClose, children, foot }) {
 
 /* What to do with something that is ready. make() gives the file, so it is made only when it is wanted. */
 export function Outs({ L, make, onPrint, printName, busy, setBusy, say }) {
+  const shop = useContext(Shop);
   const go = (what) => async () => {
     if (busy) return;
     setBusy(what); say('');
     try {
       const f = await make(what);
       if (f) {
-        if (what === 'print') onPrint(f);
+        if (what === 'print') await onPrint(f);
         else if (what === 'share') await sendFile(f);
         else { await saveBlob(f, f.name); say(L('Saved on your phone.', 'फ़ोन में सेव हो गया।', 'فون میں محفوظ ہو گیا۔')); }
       }
@@ -40,7 +44,7 @@ export function Outs({ L, make, onPrint, printName, busy, setBusy, say }) {
   const share = canSendFile();
   return (
     <div className="space-y-2">
-      {onPrint && <button type="button" disabled={Boolean(busy)} onClick={go('print')} className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter">{pic('print', Printer)}{printName || L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>}
+      {onPrint && <button type="button" disabled={Boolean(busy)} onClick={go('print')} className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter">{pic('print', Printer)}{shop ? L('Print', 'प्रिंट') : printName || L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>}
       <div className={`grid gap-2 ${share ? 'grid-cols-2' : ''}`}>
         {share && <button type="button" disabled={Boolean(busy)} onClick={go('share')} className="btn-line px-3">{pic('share', Share2)}{L('Share', 'शेयर करें', 'شیئر کریں')}</button>}
         <button type="button" disabled={Boolean(busy)} onClick={go('save')} className="btn-line px-3">{pic('save', Download)}{L('Save on phone', 'फ़ोन में सेव', 'فون میں محفوظ')}</button>

@@ -16,7 +16,7 @@ const mb = (n) => (n > 1023 * 1024 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.
 const iconBtn = 'flex h-12 w-11 shrink-0 items-center justify-center disabled:opacity-30';
 
 /* A PDF, open: read it, write on it, change its pages. file: { id?, name, pdf: Blob }. Nothing leaves the phone. */
-export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
+export default function PdfStudio({ L, shop, file, onPrint, onSaved, onClose }) {
   const [bytes, setBytes] = useState(null);
   const [doc, setDoc] = useState(null);
   const [name, setName] = useState(nameOf(file.name));
@@ -58,7 +58,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
     const over = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     if (file.id) getPast(file.id).then((h) => { if (!gone) { setPast(h.past); setNext(h.next); } });
-    file.pdf.arrayBuffer().then((b) => checkSignature(new Uint8Array(b))).then((s) => !gone && setSign(s)).catch(() => !gone && setSign({ state: 'offline', by: '' }));
+    if (shop) file.pdf.arrayBuffer().then((b) => checkSignature(new Uint8Array(b))).then((s) => !gone && setSign(s)).catch(() => !gone && setSign({ state: 'offline', by: '' }));
     file.pdf.arrayBuffer().then((b) => show(new Uint8Array(b))).catch((e) => !gone && (e.message === 'locked' ? file.pdf.arrayBuffer().then((b) => { setBytes(new Uint8Array(b)); setState('ask'); }) : setState('broken')));
     return () => { gone = true; document.body.style.overflow = over; held.current?.close(); };
   }, [file, show]);
@@ -259,7 +259,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
       {ticked && (
         <Modal title={L('Ready, with the right tick', 'राइट टिक के साथ तैयार', 'رائٹ ٹک کے ساتھ تیار')} onClose={() => { URL.revokeObjectURL(ticked.pic); setTicked(null); }}>
           <img src={ticked.pic} alt={L('First page of the copy', 'कॉपी का पहला पेज', 'کاپی کا پہلا صفحہ')} className="mb-3 max-h-[46dvh] w-full rounded-[14px] border border-line object-contain" />
-          <button type="button" className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter" onClick={() => onPrint([ticked.file])}><Printer size={22} />{L('Print this at the shop', 'दुकान से प्रिंट करवाएँ', 'دکان سے پرنٹ کروائیں')}</button>
+          <button type="button" className="btn min-h-[58px] w-full bg-sun text-[17px] text-letter" onClick={() => onPrint([ticked.file])}><Printer size={22} />{L('Print', 'प्रिंट')}</button>
           <div className={`mt-2 grid gap-2 ${canSendFile() ? 'grid-cols-2' : ''}`}>{canSendFile() && <button type="button" className="btn-line px-3" onClick={() => sendFile(ticked.file)}><Share2 size={20} />{L('Share', 'शेयर', 'شیئر')}</button>}<button type="button" className="btn-line px-3" onClick={() => saveBlob(ticked.file, ticked.file.name)}><Download size={20} />{L('Save on phone', 'फ़ोन में सेव', 'فون میں محفوظ')}</button></div>
         </Modal>
       )}

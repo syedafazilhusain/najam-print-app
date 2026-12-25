@@ -1,13 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronRight, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Camera, ChevronRight, LayoutGrid, FilePlus2, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DATES, FIELDS, LETTERS } from '../data/letters';
 import { photoCanvas } from '../lib/cutout';
-import { BIO, HEADS, JOBS, biodata, biodataStart, letter, letterText, resume } from '../lib/papers';
+import { BIO, BIODATAS, HEADS, JOBS, RESUMES, SAMPLE_BIO, SAMPLE_JOB, biodata, biodataStart, letter, letterText, resume } from '../lib/papers';
 import { paperPdf, smallPicture } from '../lib/paper';
 import { keepScan } from '../lib/scans';
-import { Labelled } from '../ui';
-import { Chips, Outs, Screen, fileOf, keep, kept } from './shell';
+import { Labelled, Segmented } from '../ui';
+import { Chips, Outs, Screen, Shop, fileOf, keep, kept } from './shell';
 
+const PAGE_LANGS = [['en', 'English'], ['hi', 'हिंदी'], ['mr', 'मराठी'], ['ur', 'اردو']];
 const COLOURS = ['#1F3A5F', '#5B3DF5', '#0B6B4F', '#9B1C31', '#15132B', '#A34E00'];
 const Colours = ({ L, value, onChange, list = COLOURS }) => <Labelled group label={L('Colour', 'रंग', 'رنگ')}><div role="radiogroup" className="flex flex-wrap gap-3">{list.map((c, i) => <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={`${L('Colour', 'रंग', 'رنگ')} ${i + 1}`} onClick={() => onChange(c)} style={{ background: c }} className={`h-11 w-11 rounded-full ring-offset-2 ring-offset-page ${value === c ? 'ring-[3px] ring-violet' : ''}`} />)}</div></Labelled>;
 const Field = ({ label, hint, value, onChange, long, max = 90, ...o }) => <Labelled label={label} hint={hint}>{long ? <textarea className="field" dir="auto" rows={3} maxLength={max} value={value || ''} onChange={(e) => onChange(e.target.value)} {...o} /> : <input className="field" dir="auto" maxLength={max} value={value || ''} onChange={(e) => onChange(e.target.value)} {...o} />}</Labelled>;
@@ -47,15 +48,49 @@ function Pages({ paper }) {
   return <div ref={box} />;
 }
 
+/* All the designs as small pages, to choose by eye. */
+function Gallery({ L, kind, v, group, onPick }) {
+  const box = useRef({}); const list = designs(kind, group);
+  const [face, setFace] = useState(null);
+  useEffect(() => { load(v.photo || './art/person.webp').then(setFace); }, [v.photo]);
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const own = kind === 'resume' ? (v.name && v.study?.some((x) => x.a) ? v : SAMPLE_JOB) : (v.values?.[0] || []).filter(Boolean).length > 4 ? v : { ...v, values: SAMPLE_BIO[v.lang], extra: [] };
+      for (const [id, , colour] of list) {
+        if (!on) return;
+        const p = await (kind === 'resume' ? resume : biodata)({ ...own, design: id, colour }, v.withPhoto === false ? null : face, 0.46).catch(() => null);
+        const c = box.current[id]; if (on && p && c) { const s = p.pages[0].canvas; c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); }
+        await new Promise((ok) => { setTimeout(ok, 0); });
+      }
+    })();
+    return () => { on = false; };
+  }, [group, v.withPhoto, v.lang, face, kind]);
+  return (
+    <div role="radiogroup" aria-label={L('Design', 'डिज़ाइन', 'ڈیزائن')} className="grid grid-cols-2 gap-3 min-[430px]:grid-cols-3">
+      {list.map(([id, name, colour], i) => (
+        <button key={id} type="button" role="radio" aria-checked={v.design === id} onClick={() => onPick(id, colour)} className="text-center">
+          <canvas ref={(c) => { box.current[id] = c; }} width="365" height="517" className={`block w-full rounded-[12px] bg-tint shadow-soft ${v.design === id ? 'ring-[3px] ring-violet ring-offset-2 ring-offset-page' : 'ring-1 ring-line'}`} />
+          <span className="num mt-1.5 block text-[14px] font-semibold">{i + 1}. {name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+const designs = (kind, group) => (kind === 'resume' ? RESUMES : Object.entries(BIODATAS).filter(([, d]) => !group || d.kind === group).map(([id, d]) => [id, d.name, d.colour]));
+
 export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead }) {
-  const KEY = `najam_${kind}`;
+  const KEY = `najam_${kind}`; const shop = useContext(Shop);
   const [v, setV] = useState(() => {
-    if (kind === 'resume') return kept(KEY, { ...JOBS, name: me?.name || '', phone: me?.phone || '' });
-    if (kind === 'biodata') return kept(KEY, biodataStart(lang));
-    return kept(KEY, { lang: lang === 'hi' ? 'hi' : 'en', name: me?.name || '', mobile: me?.phone || '', city: '' });
+    if (kind === 'resume') { const old = kept(KEY, { ...JOBS, name: me?.name || '', phone: me?.phone || '' }); return RESUMES.some(([x]) => x === old.design) ? old : { ...old, design: 'classic' }; }
+    if (kind === 'biodata') { const old = kept(KEY, biodataStart(lang)); return old.v === 2 && BIODATAS[old.design] ? old : biodataStart(lang); }
+    return kept(KEY, { lang: lang === 'hi' || lang === 'mr' ? lang : 'en', name: me?.name || '', mobile: me?.phone || '', city: '' });
   });
   const put = (x) => setV((o) => { const n = { ...o, ...x }; keep(KEY, n); return n; });
   const [id, setId] = useState(''); // the chosen application
+  const [pick, setPick] = useState(kind !== 'letter'); // choosing a design
+  const [group, setGroup] = useState('modern');
+  const [sure, setSure] = useState(false);
   const [text, setText] = useState(null); // its words, once the person looks at them
   const [paper, setPaper] = useState(null);
   const [busy, setBusy] = useState(''); const [note, setNote] = useState('');
@@ -66,7 +101,7 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
     setBusy('see'); setNote('');
     try {
       const n = { ...v, ...over };
-      const p = kind === 'resume' ? await resume(n, await load(n.photo)) : kind === 'biodata' ? await biodata(n, await load(n.photo)) : await letter({ lang: n.lang, ...words, name: n.name, date: day });
+      const p = kind === 'resume' ? await resume(n, n.withPhoto === false ? null : await load(n.photo)) : kind === 'biodata' ? await biodata(n, n.withPhoto === false ? null : await load(n.photo)) : await letter({ lang: n.lang, ...words, name: n.name, date: day });
       setPaper(p);
     } catch { setNote(L('This did not work. Please try again.', 'यह नहीं हो पाया। दोबारा कोशिश करें।', 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔')); }
     setBusy('');
@@ -87,7 +122,7 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
   if (paper) return (
     <Screen L={L} key="see" title={title} onClose={() => { setPaper(null); setNote(''); }} foot={<Outs L={L} make={make} onPrint={onPrint} busy={busy} setBusy={setBusy} say={setNote} />}>
       <div className="space-y-4">
-        {kind === 'resume' && <Chips label={L('Design', 'डिज़ाइन', 'ڈیزائن')} value={v.design} disabled={Boolean(busy)} onChange={(design) => { put({ design }); show({ design }); }} options={[['side', L('Design 1', 'डिज़ाइन 1', 'ڈیزائن 1')], ['top', L('Design 2', 'डिज़ाइन 2', 'ڈیزائن 2')], ['plain', L('Simple', 'सादा', 'سادہ')]]} />}
+        {kind !== 'letter' && <button type="button" className="btn-line w-full" onClick={() => { setPaper(null); setPick(true); }}><LayoutGrid size={19} />{L('Another design', 'दूसरा डिज़ाइन', 'دوسرا ڈیزائن', 'दुसरे डिझाइन')}</button>}
         {kind !== 'letter' && <Colours L={L} value={v.colour} onChange={(colour) => { put({ colour }); show({ colour }); }} />}
         {Note}
         <Pages paper={paper} />
@@ -96,6 +131,20 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
           <button type="button" className="btn-line px-3" disabled={Boolean(busy)} onClick={async () => { setBusy('read'); try { onRead({ name: file, pdf: await make() }); } catch { setNote(L('This did not work. Please try again.', 'यह नहीं हो पाया। दोबारा कोशिश करें।', 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔')); } setBusy(''); }}>{L('Sign, lock and more', 'साइन, लॉक और बहुत कुछ', 'سائن، لاک اور بہت کچھ')}</button>
         </div>
         <p className="text-[14px] text-soft">{L('A copy stays in Scan, My files.', 'एक कॉपी स्कैन की "मेरी फ़ाइलें" में रहती है।', 'ایک کاپی اسکین کی "میری فائلیں" میں رہتی ہے۔')}</p>
+      </div>
+    </Screen>
+  );
+
+  const clear = shop && (sure ? <div className="flex items-center gap-2 rounded-[20px] bg-tint p-2 ps-4"><span className="flex-1 font-semibold">{L('Clear everything?', 'सब हटा दें?', 'سب ہٹا دیں؟', 'सर्व काढायचे?')}</span><button type="button" className="btn min-h-[44px] bg-bad px-4 text-paper" onClick={() => { const n = kind === 'resume' ? { ...JOBS, design: v.design, colour: v.colour, withPhoto: v.withPhoto } : { ...biodataStart(v.lang), design: v.design, colour: v.colour, withPhoto: v.withPhoto }; keep(KEY, n); setV(n); held.current = null; setSure(false); }}>{L('Yes', 'हाँ', 'ہاں')}</button><button type="button" className="btn min-h-[44px] px-4" onClick={() => setSure(false)}>{L('No', 'नहीं', 'نہیں')}</button></div>
+    : <button type="button" className="btn-line w-full" onClick={() => setSure(true)}><FilePlus2 size={19} />{L('New customer, empty form', 'नया ग्राहक, खाली फ़ॉर्म', 'نیا گاہک، خالی فارم', 'नवीन ग्राहक, रिकामा फॉर्म')}</button>);
+  if (pick) return (
+    <Screen L={L} key="pick" title={title} onClose={onClose}>
+      <div className="space-y-4">
+        <Segmented label={L('Photo', 'फ़ोटो', 'فوٹو')} value={v.withPhoto !== false} onChange={(withPhoto) => put({ withPhoto })} options={[{ id: true, label: L('With photo', 'फ़ोटो के साथ', 'فوٹو کے ساتھ', 'फोटोसह') }, { id: false, label: L('Without photo', 'बिना फ़ोटो', 'بغیر فوٹو', 'फोटोशिवाय') }]} />
+        {kind === 'biodata' && <Segmented label={L('Design', 'डिज़ाइन', 'ڈیزائن')} value={group} onChange={setGroup} options={[{ id: 'modern', label: L('Modern', 'मॉडर्न', 'ماڈرن', 'मॉडर्न') }, { id: 'rich', label: L('Rich', 'शाही', 'شاہی', 'शाही') }]} />}
+        {kind === 'biodata' && <Chips label={L('Language', 'भाषा')} value={v.lang} onChange={(x) => put({ lang: x })} options={PAGE_LANGS} />}
+        <p className="text-[15px] text-soft">{L('Tap a design. You can change it later too.', 'डिज़ाइन चुनें। बाद में भी बदल सकते हैं।', 'ڈیزائن چنیں۔ بعد میں بھی بدل سکتے ہیں۔', 'डिझाइन निवडा. नंतरही बदलता येते.')}</p>
+        <Gallery L={L} kind={kind} v={v} group={kind === 'biodata' ? group : ''} onPick={(design, colour) => { put({ design, colour }); held.current = null; setPick(false); const full = kind === 'resume' ? v.name && (v.study.some((x) => x.a) || v.work.some((x) => x.a)) : v.values[0]?.length > 2; if (full) show({ design, colour }); }} />
       </div>
     </Screen>
   );
@@ -126,10 +175,10 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
   );
 
   if (kind === 'resume') return (
-    <Screen L={L} title={title} onClose={onClose} foot={See}>
-      <div className="space-y-4">{Note}
+    <Screen L={L} key="form" title={title} onClose={() => setPick(true)} foot={See}>
+      <div className="space-y-4">{Note}{clear}
         <p className="text-[15px] text-soft">{L('Write in English. Leave out what you do not need.', 'अंग्रेज़ी में लिखें। जो ज़रूरी नहीं, खाली छोड़ दें।', 'انگریزی میں لکھیں۔ جو ضروری نہیں، خالی چھوڑ دیں۔')}</p>
-        <PhotoField L={L} value={v.photo} onChange={(photo) => put({ photo })} />
+        {v.withPhoto !== false && <PhotoField L={L} value={v.photo} onChange={(photo) => put({ photo })} />}
         <Field label={L('Your name', 'आपका नाम')} value={v.name} onChange={(name) => put({ name })} />
         <Field label={L('What work do you do or want?', 'कौन सा काम करते हैं या चाहिए?', 'کون سا کام کرتے ہیں یا چاہیے؟')} value={v.title} placeholder="Accountant" onChange={(t) => put({ title: t })} />
         <Field label={L('Mobile number', 'मोबाइल नंबर')} value={v.phone} inputMode="tel" onChange={(phone) => put({ phone })} />
@@ -140,6 +189,13 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
         <Rows L={L} title={L('Work done before', 'पहले किया हुआ काम', 'پہلے کیا ہوا کام')} rows={v.work} onChange={(work) => put({ work })} add={L('Add more', 'और जोड़ें', 'اور جوڑیں')} cols={[['a', L('Post', 'पद', 'عہدہ')], ['b', L('Company or shop', 'कंपनी या दुकान', 'کمپنی یا دکان')], ['c', L('From when to when', 'कब से कब तक', 'کب سے کب تک'), { placeholder: '2022 to 2024', max: 30 }], ['d', L('What did you do there?', 'वहाँ क्या काम किया?', 'وہاں کیا کام کیا؟'), { long: true, max: 500 }]]} />
         <Field long max={300} label={L('Skills', 'क्या क्या आता है', 'کیا کیا آتا ہے')} hint={L('put a comma between them', 'बीच में कॉमा लगाएँ', 'بیچ میں کوما لگائیں')} placeholder="Tally, MS Excel, Typing" value={v.skills} onChange={(skills) => put({ skills })} />
         <Field label={L('Languages you speak', 'कौन सी भाषाएँ आती हैं', 'کون سی زبانیں آتی ہیں')} placeholder="Hindi, Marathi, English" value={v.langs} onChange={(langs) => put({ langs })} />
+        <section className="panel space-y-3 p-4"><h3 className="text-[18px]">{L('Personal details', 'निजी जानकारी', 'ذاتی معلومات', 'वैयक्तिक माहिती')}</h3>
+          <Field label={L("Father's name", 'पिता का नाम', 'والد کا نام', 'वडिलांचे नाव')} value={v.father} onChange={(father) => put({ father })} />
+          <Field label={L('Date of birth', 'जन्म तारीख', 'تاریخ پیدائش')} value={v.dob} max={20} placeholder="12/04/2001" onChange={(dob) => put({ dob })} />
+          <Field label={L('Gender', 'लिंग', 'جنس', 'लिंग')} value={v.gender} max={20} placeholder="Male" onChange={(gender) => put({ gender })} />
+          <Field label={L('Married or single', 'शादीशुदा या अविवाहित', 'شادی شدہ یا غیر شادی شدہ', 'विवाहित की अविवाहित')} value={v.marital} max={20} placeholder="Single" onChange={(marital) => put({ marital })} />
+          <label className="flex min-h-[48px] items-center gap-3 font-semibold"><input type="checkbox" className="h-6 w-6 accent-[rgb(var(--act))]" checked={Boolean(v.declare)} onChange={(e) => put({ declare: e.target.checked })} />{L('Declaration and place for the sign', 'घोषणा और साइन की जगह', 'اقرار اور سائن کی جگہ', 'घोषणा आणि सहीची जागा')}</label>
+        </section>
         <Field label={L('Anything else', 'और कुछ', 'اور کچھ')} hint={L('hobbies, licence, awards', 'शौक, लाइसेंस, इनाम', 'شوق، لائسنس، انعام')} max={200} value={v.more} onChange={(more) => put({ more })} />
       </div>
     </Screen>
@@ -147,10 +203,10 @@ export default function PaperMaker({ L, lang, kind, me, onClose, onPrint, onRead
 
   const parts = BIO[v.lang].slice(1);
   return (
-    <Screen L={L} title={title} onClose={onClose} foot={See}>
-      <div className="space-y-4">{Note}
-        <Labelled group label={L('Language of the biodata', 'बायोडाटा की भाषा', 'بایوڈاٹا کی زبان')}><Chips label={L('Language', 'भाषा')} value={v.lang} onChange={(x) => put({ lang: x })} options={[['en', 'English'], ['hi', 'हिंदी'], ['mr', 'मराठी'], ['ur', 'اردو']]} /></Labelled>
-        <PhotoField L={L} value={v.photo} onChange={(photo) => put({ photo })} />
+    <Screen L={L} key="form" title={title} onClose={() => setPick(true)} foot={See}>
+      <div className="space-y-4">{Note}{clear}
+        <Labelled group label={L('Language of the biodata', 'बायोडाटा की भाषा', 'بایوڈاٹا کی زبان')}><Chips label={L('Language', 'भाषा')} value={v.lang} onChange={(x) => put({ lang: x })} options={PAGE_LANGS} /></Labelled>
+        {v.withPhoto !== false && <PhotoField L={L} value={v.photo} onChange={(photo) => put({ photo })} />}
         <Labelled label={L('Line at the top', 'सबसे ऊपर की लाइन', 'سب سے اوپر کی لائن')}><select className="field" value={v.head} onChange={(e) => put({ head: e.target.value })}>{HEADS.map((h) => <option key={h} value={h}>{h || L('Nothing', 'कुछ नहीं', 'کچھ نہیں')}</option>)}</select></Labelled>
         <p className="text-[15px] text-soft">{L('Only what you fill in is printed.', 'जो भरेंगे, सिर्फ़ वही छपेगा।', 'جو بھریں گے، صرف وہی چھپے گا۔')}</p>
         {parts.map(([name, labels], i) => (

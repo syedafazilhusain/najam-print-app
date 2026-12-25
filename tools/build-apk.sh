@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the signed APKs into public/app: tools/build-apk.sh [customer|counter], or both.
+# Builds the signed APKs into public/app: tools/build-apk.sh [customer|counter|admin], or all.
 # tools/build-apk.sh play builds the Play Store bundle: OUT=/path/NajamPrint.aab
 # First raise that app's number in tools/apk-version.json. Needed only when the icon or the Android shell changes;
 # every other change reaches the phones through the website.
@@ -32,4 +32,5 @@ if [ "$ONLY" = play ]; then # the .aab for the Play Console, written outside the
 fi
 one customer com.najamcybercafe.customer "Najam Print" "$SITE/?mode=customer#app" NajamPrint.apk
 one counter com.najamcybercafe.counter "Najam Counter" "$SITE/?mode=counter#counter-app" NajamCounter.apk
+one admin com.najamcybercafe.admin "Najam Admin" "$SITE/?mode=admin#admin-app" NajamAdmin.apk
 rm -rf android tools/.web capacitor.config.json

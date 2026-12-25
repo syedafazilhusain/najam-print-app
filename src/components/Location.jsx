@@ -16,7 +16,7 @@ const kmWords = (L, p) => { const km = kmFromShop(p.lat, p.lng); return L(`${km.
 /* Choosing where we are and where a print should go, the way food apps do it:
    search, current location or a saved address; then the pin on the map; then house number and landmark.
    need: only a full address will do (home delivery), so the current location goes on to the map. */
-export default function Location({ L, places, onSave, maxKm, need, onClose }) {
+export default function Location({ L, places, onSave, maxKm, need, order, onClose }) {
   const [step, setStep] = useState('list'); // list | map | details
   const [q, setQ] = useState(''); const [found, setFound] = useState(null);
   const [busy, setBusy] = useState(''); // gps | search
@@ -113,6 +113,7 @@ export default function Location({ L, places, onSave, maxKm, need, onClose }) {
 
       {step === 'list' && (
         <div className="min-h-0 flex-1 overflow-y-auto"><div className="safe-b mx-auto max-w-lg space-y-4 py-4">
+          {order && <p className="px-4 text-[15px] text-soft">{L('We take orders only in Amravati. Choose your area or a saved address.', 'ऑर्डर सिर्फ़ अमरावती में लेते हैं। अपना इलाका या सेव किया पता चुनें।', 'آرڈر صرف امراوتی میں لیتے ہیں۔ اپنا علاقہ یا محفوظ پتہ چنیں۔', 'आम्ही फक्त अमरावतीत ऑर्डर घेतो. तुमचा भाग किंवा सेव्ह केलेला पत्ता निवडा.')}</p>}
           <div className="px-4">{box}</div>
           {Note}
           {q.trim().length > 1 ? (

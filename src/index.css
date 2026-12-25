@@ -19,18 +19,21 @@
   color-scheme: light;
 }
 /* small coloured words and icons follow the main colour */
-:root:not(.dark) { --violet: var(--brand); }
-.dark {
+:root:not(.dark), .ui-light { --violet: var(--brand); }
+/* two of the looks bring their own paper colour */
+.ui-menu:not(.dark) { --page: 247 238 220; --paper: 255 252 243; --line: 228 216 190; --tint: 240 228 203; --soft: 110 96 76; }
+.dark, .ui-night {
   --page: 16 14 32; --paper: 29 26 54; --ink: 245 243 255; --soft: 172 167 204; --line: 52 47 88;
   --violet: 176 158 255; --tint: 47 42 84; --act: 185 168 255; --onact: 21 19 43; --ok: 116 222 160; --bad: 255 148 156;
   color-scheme: dark;
 }
+:root.ui-night { --violet: 176 158 255; }
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
   body { @apply bg-page text-ink font-sans text-[16px] leading-snug antialiased; -webkit-tap-highlight-color: transparent; }
   h1, h2, h3 { font-weight: 600; line-height: 1.18; letter-spacing: -.02em; text-wrap: balance; }
-  :lang(hi) h1 { line-height: 1.35; }
+  :lang(hi) h1, :lang(mr) h1 { line-height: 1.35; }
   :focus-visible { outline: 3px solid rgb(var(--act)); outline-offset: 2px; }
   input, textarea, select { font: inherit; }
 }
@@ -62,7 +65,7 @@
 [lang=ur] * { letter-spacing: 0 !important; }
 [lang=ur] :is(h1, h2, h3, .leading-tight, .leading-snug) { line-height: 1.95; }
 
-.dark .shadow-soft, .dark .panel { box-shadow: none; }
+.dark .shadow-soft, .dark .panel, .ui-night .shadow-soft, .ui-night .panel { box-shadow: none; }
 
 @keyframes pop { from { transform: scale(.7) rotate(-8deg); opacity: 0; } 70% { transform: scale(1.06); } }
 .pop { animation: pop .45s cubic-bezier(.2, .9, .3, 1); }
@@ -127,7 +130,9 @@
   .print-image { display: block; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
-    .print-image img { width: 100%; max-height: 270mm; object-fit: contain; }
+  .print-image img { width: 100%; max-height: 270mm; object-fit: contain; break-after: page; }
+  .print-image img:last-child { break-after: auto; }
+  .print-exact img { width: 210mm; height: 296.8mm; max-height: none; display: block; }
   .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; max-height: none !important; overflow: visible !important; }
   .no-print { display: none !important; }
   /* a bill: only the pop-up, from the top of the page */

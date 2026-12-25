@@ -1,15 +1,15 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Images, Loader2, RefreshCw } from 'lucide-react';
 import { cutFrame, findPerson, fitJpeg, frameFace, frameInk, newCanvas, paintBehind, photoCanvas, touchUp } from '../lib/cutout';
 import { clean } from '../lib/scan';
 import { Labelled } from '../ui';
-import { Chips, Outs, Screen, fileOf, keep, kept } from './shell';
+import { Chips, Outs, Screen, Shop, fileOf, keep, kept } from './shell';
 
 const BACKS = [['', 'Original', 'असली', 'اصلی'], ['#FFFFFF', 'White', 'सफ़ेद', 'سفید'], ['#CFE6FA', 'Light blue', 'हल्का नीला', 'ہلکا نیلا'], ['#2F6FD6', 'Blue', 'नीला', 'نیلا'], ['#D9DBE0', 'Grey', 'ग्रे', 'گرے'], ['#C62828', 'Red', 'लाल', 'لال']];
 const day = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 
 /* The photo behind a fixed window: one finger moves it, two make it bigger. */
-function Framer({ L, photo, ratio, at, onChange, guide }) {
+export function Framer({ L, photo, ratio, at, onChange, guide }) {
   const view = useRef(null); const now = useRef(at); now.current = at;
   const fingers = useRef(new Map());
   const W = 600; const H = Math.round(W / ratio);
@@ -56,7 +56,7 @@ const SIZES = { photo: [413, 531, 20, 50], sign: [350, 150, 10, 20] };
 
 /* kind: passport (print, 35 x 45 mm) or form (a photo or signature in the size an online form asks for). */
 export default function PhotoMaker({ L, kind, onClose, onPrint }) {
-  const form = kind === 'form';
+  const form = kind === 'form'; const shop = useContext(Shop); const [many, setMany] = useState('8');
   const [what, setWhat] = useState('photo'); // photo | sign | own
   const [own, setOwn] = useState(() => kept('najam_form_size', { w: '300', h: '400', min: '20', max: '100' }));
   const sign = form && what === 'sign';
@@ -115,8 +115,14 @@ export default function PhotoMaker({ L, kind, onClose, onPrint }) {
     for (let i = 0; i < 8; i += 1) { const x = 56 + (i % 4) * 425; const y = 60 + Math.floor(i / 4) * 549; g.drawImage(one, x, y); g.strokeStyle = '#C9C9C9'; g.lineWidth = 1; g.strokeRect(x - 0.5, y - 0.5, 414, 532); }
     return c;
   };
+  const page = () => { // rows of five on A4, 300 dots an inch
+    const c = newCanvas(2480, 3508); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 2480, 3508); const one = cutFrame(shown, at, 413, 531, back || '#FFFFFF');
+    for (let i = 0; i < Number(many); i += 1) { const x = 150 + (i % 5) * 441; const y = 120 + Math.floor(i / 5) * 556; g.drawImage(one, x, y); g.strokeStyle = '#C9C9C9'; g.strokeRect(x - 0.5, y - 0.5, 414, 532); }
+    return c;
+  };
   const jpg = (c) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('picture'))), 'image/jpeg', 0.95));
-  const make = async () => {
+  const make = async (what_) => {
+    if (shop && !form && what_ === 'print') return many === '8' ? saveSheet() : fileOf(await jpg(page()), `Passport photos A4 ${day()}`, 'jpg');
     if (!form) return fileOf(await jpg(cut()), `Passport photo ${day()}`, 'jpg');
     const b = await fitJpeg(cut(), Math.min(min, max), max);
     if (!b) { setNote(L('It does not fit in so few KB. Allow more KB, or make the size smaller.', 'इतने कम KB में नहीं आएगी। KB बढ़ाएँ या साइज़ छोटा करें।', 'اتنے کم KB میں نہیں آئے گی۔ KB بڑھائیں یا سائز چھوٹا کریں۔')); return null; }
@@ -137,7 +143,7 @@ export default function PhotoMaker({ L, kind, onClose, onPrint }) {
   return (
     <Screen L={L} title={title} onClose={onClose} foot={src && !work && (form
       ? <Outs L={L} make={make} busy={busy} setBusy={setBusy} say={setNote} />
-      : <Outs L={L} make={make} busy={busy} setBusy={setBusy} say={setNote} onPrint={paper === '35x45' ? onPrint : null} printName={L('Print 8 photos at the shop', 'दुकान से 8 फ़ोटो प्रिंट करवाएँ', 'دکان سے 8 فوٹو پرنٹ کروائیں')} />)}>
+      : <Outs L={L} make={make} busy={busy} setBusy={setBusy} say={setNote} onPrint={paper === '35x45' ? (f) => onPrint(f, many === '8' ? { width: '152.4mm' } : { exact: true }) : null} printName={L('Print 8 photos at the shop', 'दुकान से 8 फ़ोटो प्रिंट करवाएँ', 'دکان سے 8 فوٹو پرنٹ کروائیں')} />)}>
       <input ref={cam} type="file" accept="image/*" capture={sign ? 'environment' : 'user'} hidden onChange={take} />
       <input ref={album} type="file" accept="image/*" hidden onChange={take} />
       <div className="space-y-5">
@@ -172,6 +178,7 @@ export default function PhotoMaker({ L, kind, onClose, onPrint }) {
             </div>}
             {!sign && <label className="flex items-center gap-3 text-[15px] font-semibold">{L('Light', 'रोशनी', 'روشنی')}<input type="range" min="-30" max="40" value={light} onChange={(e) => { setLight(Number(e.target.value)); setMade(null); }} className="min-h-[44px] flex-1 accent-[rgb(var(--brand))]" /></label>}
             {form && <p className="num text-center text-[15px] text-soft" dir="ltr">{w} x {h} px{made ? `, ${(made / 1024).toFixed(1)} KB` : ''}</p>}
+            {shop && !form && paper === '35x45' && <Labelled group label={L('How many to print', 'कितनी प्रिंट करनी हैं', 'کتنی پرنٹ کرنی ہیں', 'किती प्रिंट करायचे')}><Chips label={L('How many to print', 'कितनी प्रिंट करनी हैं', 'کتنی پرنٹ کرنی ہیں', 'किती प्रिंट करायचे')} value={many} onChange={setMany} options={[['8', '8 (4 x 6)'], ['10', '10 (A4)'], ['20', '20 (A4)'], ['30', '30 (A4)']]} /></Labelled>}
             {!form && paper === '35x45' && <button type="button" className="btn w-full" disabled={Boolean(busy)} onClick={async () => { const f = await saveSheet(); const { saveBlob } = await import('../lib/native'); await saveBlob(f, f.name); setNote(L('Saved on your phone.', 'फ़ोन में सेव हो गया।', 'فون میں محفوظ ہو گیا۔')); }}>{L('Save a 4 x 6 sheet with 8 photos', '8 फ़ोटो वाली 4 x 6 शीट सेव करें', '8 فوٹو والی 4 x 6 شیٹ محفوظ کریں')}</button>}
             <button type="button" className="btn w-full text-soft" onClick={() => { setSrc(null); setNote(''); setMade(null); }}><RefreshCw size={18} />{L('Another photo', 'दूसरी फ़ोटो', 'دوسری فوٹو')}</button>
           </>

@@ -25,15 +25,15 @@ import { clockAt, hoursLines, openLine, opensLine, pickupHours, noOrderLine, sho
 import { NEWS_PIC, newsLine, useLine } from '../lib/lines';
 import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudgesOn } from '../lib/nudge';
 import ClosedScreen from '../components/ClosedScreen';
-import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, markPhone, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import { bringPlaces, createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, markPhone, sendPlaces, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import CityCheck from '../components/CityCheck';
 import { Back } from '../lib/back';
-import { checkin, farAway, findPhone, inArea, isNear, spotOld } from '../lib/area';
+import { checkin, chosen, farAway } from '../lib/area';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
 import Home, { ClockStrip, HomeBar, barOf } from '../components/Home';
 import Location, { KindIcon, PlacesRow, TooFar, kindName } from '../components/Location';
-import { KINDS, loadPlaces, savePlaces } from '../lib/places';
+import { KINDS, keptPlaces, loadPlaces, savePlaces } from '../lib/places';
 import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, lookOf } from '../ui';
 import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
 import { calculateItemPricing, formatBytes, formatDateTime, formatINR, generatePickupCode, loadSavedOrders, readFileAsDataUrl, readPdf, saveOrders } from '../utils/pdfUtils';
@@ -61,12 +61,20 @@ export default function CustomerMobileApp() {
   const [me, setMe] = useState(loadMe);
   const [savedPlaces, setPlaces] = useState(null);
   const places = savedPlaces || loadPlaces(orders);
-  const keepPlaces = (p) => setPlaces(savePlaces(p));
+  const keepPlaces = (p) => { setPlaces(savePlaces(p)); sendPlaces(keptPlaces(p)).catch(() => {}); };
+  // After a reinstall the addresses come back from the shop's database; what this phone has goes there.
+  const placesBack = () => {
+    const mine = keptPlaces(loadPlaces());
+    if (Object.keys(mine).length) { sendPlaces(mine).catch(() => {}); return; }
+    bringPlaces().then((p) => { const old = keptPlaces(p); if (Object.keys(old).length && !Object.keys(keptPlaces(loadPlaces())).length) setPlaces(savePlaces({ ...loadPlaces(), ...old, main: KINDS.find((k) => old[k]) })); }).catch(() => {});
+  };
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
-  // The app opens everywhere. Only an order needs the phone to be in Amravati, so the location is asked for then.
+  // Orders are only for Amravati. A saved address or a chosen area is enough, the phone's own location is not needed.
+  const [where, setWhere] = useState(false); // choosing the place before an order
   const [gate, setGate] = useState(false);
   useEffect(() => {
     checkin();
+    markPhone().catch(() => {}).then(placesBack);
     markPhone().then((r) => { if (r === 'ok' && loadMe()?.asked) { const m = { ...loadMe(), asked: false }; saveMe(m); setMe(m); fetchOrders('customer').then((l) => setOrders(l.filter((o) => !o.hidden))).catch(() => {}); } }).catch(() => {});
   }, []);
   const [uid, setUid] = useState(null);
@@ -78,8 +86,9 @@ export default function CustomerMobileApp() {
   useEffect(() => {
     holdLook(look);
     const vars = Object.entries(lookVars(look));
+    document.documentElement.classList.add(`ui-${look.ui}`);
     vars.forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); // on the page itself: pop-ups are drawn outside this screen
-    return () => vars.forEach(([k]) => document.documentElement.style.removeProperty(k));
+    return () => { document.documentElement.classList.remove(`ui-${look.ui}`); vars.forEach(([k]) => document.documentElement.style.removeProperty(k)); };
   }, [look]);
   const [hasTimes, setHasTimes] = useState(false); // the shop's own timing has arrived
   const [seenShut, setSeenShut] = useState('');
@@ -221,8 +230,7 @@ export default function CustomerMobileApp() {
   const [scanning, setScanning] = useState(() => wasOpen() && 'files');
   const [pdf, setPdf] = useState(null); // a PDF that is open for reading: { id?, name, pdf }
   const [tool, setTool] = useState(null); // one of the free tools
-  const signedPdf = useRef(null);
-  const openTool = (id) => { if (id === 'pdf') { setSlide(''); setScanning('files'); } else if (id === 'aadhaar') signedPdf.current.click(); else setTool(id); };
+  const openTool = (id) => { if (id === 'pdf') { setSlide(''); setScanning('files'); } else setTool(id); };
   const [gone, setGone] = useState(null); // a file taken out a moment ago
   const goneTimer = useRef(0);
   const [filed, setFiled] = useState(0); // goes up when a file in "My files" changes
@@ -279,7 +287,7 @@ export default function CustomerMobileApp() {
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
     const light = (login && !pdf) || gate || (look.ui !== 'bold' && !pdf && !scanning && !tool);
-    const dark = !light || theme === 'dark';
+    const dark = !light || theme === 'dark' || (look.ui === 'night' && !gate);
     barStyle(dark);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
   }, [login, pdf, gate, theme, look.colour, look.ui, scanning, tool]);
@@ -295,15 +303,14 @@ export default function CustomerMobileApp() {
     const to = n[n.indexOf(tab) + step];
     if (to && !ask) { if (to === 'scan') { setSlide(step > 0 ? 'page-next' : 'page-back'); setScanning('camera'); } else setTab(to); }
     return Boolean(to);
-  }, !gate);
+  }, !gate && !where);
   const offScan = (way) => { setScanning(false); setTab(-way * (lang === 'ur' ? -1 : 1) > 0 ? 'shop' : 'orders'); };
   const onward = () => { setGate(false); if (me) setCheckout(true); else setLogin('order'); };
   const outside = () => { setCheckout(false); setLogin(null); setGate(true); };
   const toOrder = () => {
     if (!canOrder) { setAskedShut(true); return; }
-    if (!inArea()) { setGate(true); return; }
-    onward();
-    if (spotOld()) findPhone().then((p) => !isNear(p) && outside()).catch(() => {}); // looked at again, quietly
+    const at = places[places.main];
+    if (at && chosen(at)) onward(); else setWhere(true);
   };
   const start = tab === 'print' && !placed && files.length === 0;
   const shut = hasTimes && !open && !login && !gate && !tool && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
@@ -325,7 +332,6 @@ export default function CustomerMobileApp() {
         </div>
       )}
       {scanning && <Suspense fallback={null}><Scanner L={L} slide={slide} onSwipe={offScan} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
-      <input ref={signedPdf} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; if (f) setPdf({ name: f.name.replace(/\.pdf$/i, ''), pdf: f }); }} />
       {tool && <Suspense fallback={null}><Tools tool={tool} L={L} lang={lang} me={me} onClose={() => setTool(null)} onRead={setPdf} onPrint={(l, p) => { setTool(null); landed.current(l, p); }} /></Suspense>}
       {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); setTool(null); landed.current(l); }} /></Suspense>}
       <ClockStrip ui={look.ui} />
@@ -382,18 +388,19 @@ export default function CustomerMobileApp() {
           </div>
         )}
         <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
-          <Dock light={look.ui === 'bold'} flat={look.ui === 'market'} className="pointer-events-auto" active={tab} onChange={(t) => { if (t === 'scan') { setSlide(''); setScanning('camera'); } else setTab(t); }} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
+          <Dock light={['bold', 'night', 'fast'].includes(look.ui)} flat={['market', 'menu'].includes(look.ui)} className="pointer-events-auto" active={tab} onChange={(t) => { if (t === 'scan') { setSlide(''); setScanning('camera'); } else setTab(t); }} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
         </div>
       </div>
 
       {login && !pdf && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
           onSaved={(m) => {
-            setMe(m); setSignedIn(true); checkin(); requestNotificationPermission();
+            placesBack(); setMe(m); setSignedIn(true); checkin(); requestNotificationPermission();
             fetchOrders('customer').then(setOrders).catch(() => {});
             if (m.asked) say(L('Welcome back. Your old orders return once the shop confirms your number.', 'फिर स्वागत है। दुकान आपका नंबर पक्का कर ले, फिर पुराने ऑर्डर आ जाएँगे।'), 9000);
             if (login === 'order') setCheckout(true); if (login === 'edit') say(L('Saved', 'सेव हो गया')); setLogin(null); }} />
       )}
+      {where && <Location L={L} order places={places} onSave={(p) => { keepPlaces(p); const at = p[p.main]; if (at) setTimeout(() => (chosen(at) ? onward() : setGate(true)), 0); }} maxKm={settings.delivery.maxKm} onClose={() => setWhere(false)} />}
       {gate && <CityCheck L={L} lang={lang} setLang={setLang} onIn={onward} onClose={() => setGate(false)} />}
       {checkout && me && <Checkout L={L} onOutside={outside} places={places} onPlaces={keepPlaces} ship={settings.delivery} canUpi={goodUpi(settings.upi)} me={me} onEdit={() => { setCheckout(false); setLogin('order'); }} items={items} totals={totals} st={st} settings={settings} patch={patch} onClose={() => setCheckout(false)} onPlaced={onPlaced} />}
       {bill && <BillModal order={bill} onClose={() => setBill(null)} />}
@@ -657,7 +664,7 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
           <p className="mb-1.5 text-[15px] font-semibold">{home ? L('When should we bring it?', 'कब लाएँ?') : L('When will you come?', 'कब आएँगे?')}</p>
           <div role="radiogroup" aria-label={L('Pickup day', 'पिकअप का दिन')} className="grid grid-cols-4 gap-2">
             {[{ v: -1, top: L('Soon', 'जल्दी'), low: st.open ? L('when ready', 'तैयार होते ही') : st.opens ? L(`from ${clockAt(L, st.opens)}`, `${clockAt(L, st.opens)} से`, `${clockAt(L, st.opens)} سے`) : L('when we open', 'दुकान खुलते ही', 'دکان کھلتے ہی') },
-              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i]), off: !slots(i).length }))].map((c) => {
+              ...days.map((d, i) => ({ v: i, top: d.shortDate.split(' ')[0], low: L(['Today', 'Tomorrow', d.shortDate.split(' ')[1]][i], ['आज', 'कल', 'परसों'][i], ['آج', 'کل', 'پرسوں'][i], ['आज', 'उद्या', 'परवा'][i]), off: !slots(i).length }))].map((c) => {
               const on = when === 'soon' ? c.v === -1 : day === c.v;
               return (
                 <button key={c.v} type="button" role="radio" aria-checked={on} disabled={c.off} onClick={() => { if (c.v < 0) setWhen('soon'); else { setWhen('later'); setDay(c.v); if (!slots(c.v).includes(time)) setTime(slots(c.v)[0]); } }}

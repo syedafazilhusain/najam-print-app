@@ -38,9 +38,9 @@ export async function ensureCustomer() {
 }
 
 // Puts this phone on the shop's list. The database lets no unlisted or removed phone in.
-export async function isOwner() {
+export async function isOwner(app) {
   const key = readJson('najam_alert_owner')?.key;
-  const { data, error } = await db('owner').rpc('owner_checkin', { p_name: deviceName(), p_app: isApp() ? 'app' : 'web', p_key_hash: key ? await sha256(key) : null });
+  const { data, error } = await db('owner').rpc('owner_checkin', { p_name: deviceName(), p_app: app || (isApp() ? 'app' : 'web'), p_key_hash: key ? await sha256(key) : null });
   if (error) throw error;
   return data === true;
 }
@@ -124,7 +124,8 @@ export async function customerLogin({ name, phone }) {
   await ensureCustomer();
   const { data, error } = await db('customer').rpc('customer_login', { p_name: name, p_phone: phone });
   if (error) throw error;
-  return data === 'asked' ? (await markPhone().catch(() => null)) || data : (markPhone().catch(() => {}), data);
+  const seen = await markPhone().catch(() => null);
+  return data === 'asked' ? seen || data : data;
 }
 // Tells the database which phone this is, so its old orders return after a reinstall. 'ok' when nothing is left to ask the shop.
 export async function markPhone() {
@@ -133,6 +134,19 @@ export async function markPhone() {
   const { data, error } = await db('customer').rpc('phone_mark', { p_key: await sha256(`najam-customer:${key}`) });
   if (error) throw error;
   return data === 'none' ? null : data;
+}
+
+// Saved addresses also live with the customer's details, so they return after a reinstall.
+export async function sendPlaces(places) {
+  if (!await hasSession('customer')) return;
+  const { error } = await db('customer').rpc('save_my_places', { p_places: places });
+  if (error) throw error;
+}
+export async function bringPlaces() {
+  if (!await hasSession('customer')) return null;
+  const { data, error } = await db('customer').rpc('my_places');
+  if (error) throw error;
+  return data;
 }
 
 // 'open': an approved order is still going on, so nothing was deleted.
@@ -407,7 +421,7 @@ export async function fetchSettings(role) {
   return data ? mapRowToSettings(data) : null;
 }
 
-export async function saveSettings(s) {
+export async function saveSettings(s, admin) {
   const { data, error } = await db('owner')
     .from('shop_settings')
     .upsert(
@@ -419,7 +433,7 @@ export async function saveSettings(s) {
         paper_sizes: s.paperSizes,
         add_ons: s.addOns,
         delivery: s.delivery,
-        upi: s.upi.trim() || null,
+        ...(admin && { upi: s.upi.trim() || null }), // the database lets only the admin change it
       },
       { onConflict: 'id' }
     )
@@ -437,6 +451,22 @@ export async function saveHours({ status, hours }) {
 }
 
 /* ---------- how the customer app looks ---------- */
+/* ---------- admin ---------- */
+const ask = async (name, args) => { const { data, error } = await db('owner').rpc(name, args); if (error) throw error; return data; };
+export const adminState = () => ask('admin_state');
+export const adminEnter = (pin) => ask('admin_enter', { p_pin: pin });
+export const adminChangePin = (pin) => ask('admin_change_pin', { p_pin: pin });
+export const undoChange = (id, force = false) => ask('admin_undo', { p_id: id, p_force: force });
+export async function fetchChanges(many = 100) {
+  const { data, error } = await db('owner').from('shop_log').select('*').order('id', { ascending: false }).limit(many);
+  if (error) throw error;
+  return data.map((l) => ({ id: l.id, at: l.at, who: l.who, byAdmin: l.by_admin, kind: l.kind, ref: l.ref, name: l.name, act: l.act, old: l.old, new: l.new, undoneAt: l.undone_at }));
+}
+export function subscribeChanges(onChange) {
+  const client = db('owner');
+  const channel = client.channel('shop-log').on('postgres_changes', { event: '*', schema: 'public', table: 'shop_log' }, onChange).subscribe();
+  return () => client.removeChannel(channel);
+}
 export async function saveLook(look) {
   const { data, error } = await db('owner').from('shop_settings').update({ look }).eq('id', 'main').select().single();
   if (error) throw error;

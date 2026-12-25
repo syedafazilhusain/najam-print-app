@@ -114,7 +114,7 @@ function Cities({ answers, phones, onRemoved }) {
   );
 }
 
-export default function Customers({ orders, onBill, asks, onAnswered }) {
+export default function Customers({ admin, orders, onBill, asks, onAnswered }) {
   const [people, setPeople] = useState([]);
   const [problem, setProblem] = useState('');
   const [q, setQ] = useState('');
@@ -162,7 +162,7 @@ export default function Customers({ orders, onBill, asks, onAnswered }) {
           </section>
         );
       })}
-      <Segmented label="Show" value={view} onChange={setView} options={[{ id: 'people', label: 'Logged in' }, { id: 'guests', label: 'Not logged in' }, { id: 'cities', label: 'Other cities' }]} />
+      {admin && <Segmented label="Show" value={view} onChange={setView} options={[{ id: 'people', label: 'Logged in' }, { id: 'guests', label: 'Not logged in' }, { id: 'cities', label: 'Other cities' }]} />}
       {problem && <p role="alert" className="text-bad">{problem}</p>}
       {view === 'guests' && <Guests phones={guests} />}
       {view === 'cities' && <Cities answers={answers} phones={phones} onRemoved={(id) => setAnswers((l) => l.filter((a) => a.id !== id))} />}

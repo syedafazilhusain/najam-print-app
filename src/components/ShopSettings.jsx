@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
-import { ownerChangePassword, saveSettings } from '../lib/supabase';
+import { adminChangePin, ownerChangePassword, saveSettings } from '../lib/supabase';
 import { Labelled, Segmented } from '../ui';
 import { goodUpi } from '../lib/upi';
 import { PAPER_SIZES } from '../utils/pdfUtils';
@@ -10,7 +10,7 @@ const BUILT_IN = PAPER_SIZES.map((s) => s.id);
 const clean = (v) => Math.max(0, Number(v) || 0);
 
 /* part: which page of the settings is open. It stays in place while another page is open, so nothing typed is lost. */
-export default function ShopSettings({ part, settings, onSaved, theme, setTheme }) {
+export default function ShopSettings({ admin, part, settings, onSaved, theme, setTheme }) {
   const [draft, setDraft] = useState(settings);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState('');
@@ -31,7 +31,7 @@ export default function ShopSettings({ part, settings, onSaved, theme, setTheme 
         paperSizes: draft.paperSizes.map((s) => ({ ...s, label: s.label.trim() || 'Paper', bwRate: clean(s.bwRate), colorTextRate: clean(s.colorTextRate), colorPhotoRate: clean(s.colorPhotoRate) })),
         addOns: draft.addOns.map((a) => ({ ...a, price: clean(a.price) })),
         delivery: { on: draft.delivery.on, stepKm: clean(draft.delivery.stepKm) || 2, stepRate: clean(draft.delivery.stepRate), freeAbove: clean(draft.delivery.freeAbove), handling: clean(draft.delivery.handling), maxKm: clean(draft.delivery.maxKm) || 10, minOrder: clean(draft.delivery.minOrder) },
-      });
+      }, admin);
       setDirty(false);
       onSaved(saved);
       setState('Saved. Customers see it now.');
@@ -115,12 +115,22 @@ export default function ShopSettings({ part, settings, onSaved, theme, setTheme 
       {part === 'lock' && <section className="panel space-y-4 p-4">
         <h2 className="text-xl">This device</h2>
         <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
-        <Password />
+        {admin && <><Password /><AdminPin /></>}
       </section>}
     </div>
   );
 }
 
+function AdminPin() {
+  const [value, setValue] = useState(''); const [msg, setMsg] = useState('');
+  const submit = async (e) => { e.preventDefault(); if (value.length !== 6) { setMsg('The admin PIN has 6 digits.'); return; } try { await adminChangePin(value); setValue(''); setMsg('Admin PIN changed.'); } catch (x) { setMsg(`Not changed: ${x.message}`); } };
+  return (
+    <form onSubmit={submit}>
+      <Labelled label="New admin PIN" hint="6 digits"><span className="flex gap-2"><input className="field num" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={value} onChange={(e) => { setValue(e.target.value.replace(/\D/g, '')); setMsg(''); }} /><button type="submit" className="btn-line shrink-0">Change</button></span></Labelled>
+      {msg && <p role="status" className="mt-1.5 text-[15px]">{msg}</p>}
+    </form>
+  );
+}
 function Password() {
   const [value, setValue] = useState('');
   const [msg, setMsg] = useState('');

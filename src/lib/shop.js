@@ -34,11 +34,11 @@ export function withSale(settings, offers, at) {
 
 // Names the shop has not changed are shown in the customer's language.
 const NAMES = {
-  'ID card with lamination': ['आईडी कार्ड, लैमिनेशन के साथ', 'آئی ڈی کارڈ، لیمینیشن کے ساتھ'],
-  'Sticker sheet A4': ['स्टिकर शीट A4', 'اسٹیکر شیٹ A4'],
-  'Glossy photo paper A4': ['ग्लॉसी फ़ोटो पेपर A4', 'گلوسی فوٹو پیپر A4'],
-  'Bond paper A4': ['बॉन्ड पेपर A4', 'بانڈ پیپر A4'],
-  'Passport 4×6': ['पासपोर्ट 4×6', 'پاسپورٹ 4×6'],
+  'ID card with lamination': ['आईडी कार्ड, लैमिनेशन के साथ', 'آئی ڈی کارڈ، لیمینیشن کے ساتھ', 'आयडी कार्ड, लॅमिनेशनसह'],
+  'Sticker sheet A4': ['स्टिकर शीट A4', 'اسٹیکر شیٹ A4', 'स्टिकर शीट A4'],
+  'Glossy photo paper A4': ['ग्लॉसी फ़ोटो पेपर A4', 'گلوسی فوٹو پیپر A4', 'ग्लॉसी फोटो पेपर A4'],
+  'Bond paper A4': ['बॉन्ड पेपर A4', 'بانڈ پیپر A4', 'बाँड पेपर A4'],
+  'Passport 4×6': ['पासपोर्ट 4×6', 'پاسپورٹ 4×6', 'पासपोर्ट 4×6'],
 };
 export const sizeName = (s, L) => L(s.label, ...(NAMES[s.label] || [s.label, s.label]));
 

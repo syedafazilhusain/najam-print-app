@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, ChevronRight, Clock3, Download, Layers, LockKeyhole, Megaphone, Printer, Smartphone, Inbox, Eye, Loader2, LogOut, Palette, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import { History as HistoryIcon, Wrench, ArrowLeft, BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, ChevronRight, Clock3, Download, Layers, LockKeyhole, Megaphone, Printer, Smartphone, Inbox, Eye, Loader2, LogOut, Palette, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
@@ -8,6 +8,9 @@ import ShopPhones from '../components/ShopPhones';
 import Reasons from '../components/Reasons';
 import Incoming from '../components/Incoming';
 import Customers from '../components/Customers';
+import AdminGate from '../components/AdminGate';
+import Changes from '../components/Changes';
+import ShopTools from '../components/ShopTools';
 import Reports from '../components/Reports';
 import { PriceModal, UpiModal } from '../components/CounterMoney';
 import { goodUpi } from '../lib/upi';
@@ -31,7 +34,8 @@ import { formatDateTime, formatINR, getCodeExpiryStatus } from '../utils/pdfUtil
 const AppDesign = lazy(() => import('../components/AppDesign'));
 const DAY = 86400000;
 
-export default function CounterMobileApp() {
+/* The shop's app. admin: the same desk for the person who looks after everything, without alerts for orders. */
+export default function CounterMobileApp({ admin = false }) {
   const [theme, setTheme] = useTheme();
   const [auth, setAuth] = useState('checking'); // checking | out | in | offline
 
@@ -39,26 +43,27 @@ export default function CounterMobileApp() {
     setAuth('checking');
     try {
       if (!(await hasSession('owner'))) { setAuth('out'); return; }
-      if (await isOwner()) setAuth('in'); else { clearLock(); await stopAlerts('owner'); await ownerLogout(); setAuth('out'); } // removed from the shop's list
+      if (await isOwner(admin ? 'admin' : '')) setAuth('in'); else { clearLock(); await stopAlerts('owner'); await ownerLogout(); setAuth('out'); } // removed from the shop's list
     } catch { setAuth('offline'); }
   };
   useEffect(() => { check(); }, []);
 
   const logout = async () => { clearLock(); await stopAlerts('owner'); await ownerLogout().catch(() => {}); setAuth('out'); };
 
+  if (auth === 'in' && admin) return <AdminGate onLogout={logout}><Desk admin theme={theme} setTheme={setTheme} onLogout={logout} /></AdminGate>;
   if (auth === 'in') return <LockGate onGiveUp={logout}>{(newPin) => <Desk theme={theme} setTheme={setTheme} onLogout={logout} newPin={newPin} />}</LockGate>;
   return (
     <div className="min-h-[100dvh] bg-page">
       <div className="safe-t mx-auto max-w-md p-5">
-        {auth === 'checking' && <p className="flex items-center gap-2 text-soft"><Loader2 className="animate-spin" size={20} /> Opening the counter</p>}
+        {auth === 'checking' && <p className="flex items-center gap-2 text-soft"><Loader2 className="animate-spin" size={20} /> {admin ? 'Opening' : 'Opening the counter'}</p>}
         {auth === 'offline' && <><p className="mb-4">Could not reach the server. Check the internet and try again.</p><button type="button" className="btn-main" onClick={check}>Try again</button></>}
-        {auth === 'out' && <Login onIn={() => setAuth('in')} />}
+        {auth === 'out' && <Login admin={admin} onIn={check} />}
       </div>
     </div>
   );
 }
 
-function Login({ onIn }) {
+function Login({ admin, onIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -69,17 +74,17 @@ function Login({ onIn }) {
     setError('');
     const problem = await ownerLogin(email, password);
     setBusy(false);
-    if (problem) setError(problem); else { requestNotificationPermission(); onIn(); }
+    if (problem) setError(problem); else { if (!admin) requestNotificationPermission(); onIn(); }
   };
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="flex h-[232px] items-center justify-center rounded-[34px] bg-board"><img src="./art/lock.webp" alt="" className="pop h-[196px]" /></div>
-      <div className="pb-1 pt-2 text-center"><h1 className="text-[28px]">Shop counter</h1>
-        <p className="mt-1 text-soft">Log in once. This device stays logged in.</p></div>
+      <div className="pb-1 pt-2 text-center"><h1 className="text-[28px]">{admin ? 'Najam Admin' : 'Shop counter'}</h1>
+        <p className="mt-1 text-soft">{admin ? 'The same email and password as the shop. After this comes your admin PIN.' : 'Log in once. This device stays logged in.'}</p></div>
       <Labelled label="Email"><input className="field" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Labelled>
       <Labelled label="Password" error={error}><input className="field" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Labelled>
       <button type="submit" disabled={busy} className="btn-main min-h-[58px] w-full text-[17px]">{busy && <Loader2 size={20} className="animate-spin" />}Log in</button>
-      {!isApp() && <a href="./app/NajamCounter.apk" download className="btn-line w-full"><Download size={18} />Android app for the shop</a>}
+      {!isApp() && <a href={`./app/${admin ? 'NajamAdmin' : 'NajamCounter'}.apk`} download className="btn-line w-full"><Download size={18} />{admin ? 'Android app for the admin' : 'Android app for the shop'}</a>}
       <a href="./?mode=customer#app" className="block py-2 text-center text-soft underline underline-offset-4">Customer? Send a file here</a>
     </form>
   );
@@ -92,14 +97,16 @@ const COLUMNS = [
   { id: 'delivered', name: 'Done today', bg: 'bg-c5', art: 'done', empty: 'No pickups yet today.' },
 ];
 
-function Desk({ theme, setTheme, onLogout, newPin }) {
+function Desk({ admin, theme, setTheme, onLogout, newPin }) {
   const [orders, setOrders] = useState([]);
   const [settings, setSettings] = useState(() => mergeSettings(null));
   const [timed, setTimed] = useState(false); // the shop's timing has arrived
   const openNow = useRef(true); // while closed, new orders wait without a sound
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('orders');
+  const home = admin ? 'changes' : 'orders';
+  const TABS = admin ? ADMIN_TABS : SHOP_TABS; const PAGES = ALL_PAGES.filter(([id]) => (admin ? id !== 'earn' : !['shop', 'phones'].includes(id)));
+  const [tab, setTab] = useState(home);
   const [col, setCol] = useState('pending');
   const [q, setQ] = useState('');
   const [sound, setSound] = useState(true);
@@ -118,7 +125,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [later, setLater] = useState([]); // orders put off with "Decide later"
   const [asks, setAsks] = useState([]); // customers who want their old orders on a new phone
   const [bio, setBio] = useState(lockHasBio);
-  const [alerts, setAlerts] = useState(() => alertState());
+  const [alerts, setAlerts] = useState(() => (admin ? null : alertState()));
 
   const say = (m, ms = 6000) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), ms); };
   const put = (row) => setOrders((l) => (l.some((o) => o.id === row.id) ? l.map((o) => (o.id === row.id ? row : o)) : [row, ...l]));
@@ -132,7 +139,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       const fresh = seen.current ? list.filter((o) => o.status === 'pending' && !seen.current.has(o.id)) : [];
       seen.current ||= new Set();
       list.forEach((o) => { seen.current.add(o.id); if (o.payState === 'claimed') claims.current.add(`${o.id} claimed`); });
-      if (fresh.length && openNow.current) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
+      if (fresh.length && openNow.current && !admin) say(`New order ${fresh[0].code} from ${fresh[0].customerName}`);
       setOrders(list);
       // Customers' documents are not kept: cleared a day after pickup or for cancelled orders.
       const old = list.filter((o) => o.items.some((i) => i.storagePath) && (
@@ -153,19 +160,20 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       if (row.payState !== 'claimed') claims.current.delete(`${row.id} claimed`);
       else if (!claims.current.has(claim)) {
         claims.current.add(claim);
+        if (admin) return;
         say(`${row.customerName} says ₹${formatINR(row.totalAmount)} is paid for ${row.code}. Check your UPI app.`);
         sendDeviceNotification(`₹${formatINR(row.totalAmount)} paid for ${row.code}?`, 'Check your UPI app, then confirm it.', `pay-${row.code}`);
       }
       if (type === 'INSERT' && !seen.current?.has(row.id)) {
         seen.current?.add(row.id);
-        if (!openNow.current) return;
+        if (!openNow.current || admin) return;
         if (!canWatch()) sendDeviceNotification(`New order ${row.code}`, `${row.customerName}, ₹${formatINR(row.totalAmount)}`, row.code);
         say(`New order ${row.code} from ${row.customerName}`);
       }
     }, setLive);
-    const wake = () => { if (document.visibilityState === 'visible') { isOwner().then((ok) => { if (!ok) onLogout(); }).catch(() => {}); load(); setAlerts(alertState()); } };
+    const wake = () => { if (document.visibilityState === 'visible') { isOwner(admin ? 'admin' : '').then((ok) => { if (!ok) onLogout(); }).catch(() => {}); load(); if (!admin) setAlerts(alertState()); } };
     document.addEventListener('visibilitychange', wake);
-    startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`));
+    if (!admin) startAlerts('owner').then(() => setAlerts(alertState())).catch((e) => say(`Alerts did not start: ${e.message}`));
     const offAsks = subscribeAsks(() => fetchRestoreAsks().then(setAsks).catch(() => {}));
     const timer = setInterval(() => tick((n) => n + 1), 30000);
     return () => { off(); offAsks(); offSettings(); document.removeEventListener('visibilitychange', wake); clearInterval(timer); };
@@ -212,7 +220,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       delivered: orders.filter((o) => o.status === 'delivered' && new Date(o.deliveredAt).toDateString() === today),
     };
   }, [orders]);
-  useEffect(() => { document.title = `${lists.pending.length ? `(${lists.pending.length}) ` : ''}Najam counter`; }, [lists.pending.length]);
+  useEffect(() => { document.title = `${lists.pending.length ? `(${lists.pending.length}) ` : ''}${admin ? 'Najam Admin' : 'Najam counter'}`; }, [lists.pending.length]);
 
   const st = shopState(settings);
   openNow.current = st.open;
@@ -221,7 +229,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const wasOpen = useRef(null);
   useEffect(() => {
     if (!timed) return;
-    if (wasOpen.current === false && st.open && lists.pending.length && !canWatch()) sendDeviceNotification(`${lists.pending.length} ${lists.pending.length === 1 ? 'order' : 'orders'} waiting`, 'They came while the shop was closed.', 'opening');
+    if (!admin && wasOpen.current === false && st.open && lists.pending.length && !canWatch()) sendDeviceNotification(`${lists.pending.length} ${lists.pending.length === 1 ? 'order' : 'orders'} waiting`, 'They came while the shop was closed.', 'opening');
     wasOpen.current = st.open;
   }, [timed, st.open]);
   const query = q.trim().toLowerCase();
@@ -232,11 +240,11 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   return (
     <div className="min-h-[100dvh] bg-page pb-32 lg:pb-6">
       <Toast toast={toast} />
-      {tab !== 'orders' && <Back go={() => { if (tab === 'settings' && page) setPage(''); else setTab('orders'); }} />}
+      {tab !== home && <Back go={() => { if (tab === 'settings' && page) setPage(''); else setTab(home); }} />}
       <header className="safe-t sticky top-0 z-30 bg-page">
-        <TopBar counter over={st.open ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
+        <TopBar counter over={st.open ? 'Shop is open' : 'Shop is closed'} name={admin ? 'Najam Admin' : 'Najam counter'}>
           <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}{id === 'customers' && asks.length > 0 && <span className="num rounded-full bg-c1 px-2 text-[13px] font-semibold text-letter">{asks.length}</span>}</button>)}</nav>
-          <button type="button" className={roundBtn} onClick={() => setSound(!sound)} aria-label={sound ? 'Turn order sound off' : 'Turn order sound on'}>{sound ? <Bell size={20} /> : <BellOff size={20} />}</button>
+          {!admin && <button type="button" className={roundBtn} onClick={() => setSound(!sound)} aria-label={sound ? 'Turn order sound off' : 'Turn order sound on'}>{sound ? <Bell size={20} /> : <BellOff size={20} />}</button>}
           <button type="button" className={roundBtn} onClick={load} aria-label="Refresh orders"><RefreshCw size={20} className={loading ? 'animate-spin' : ''} /></button>
         </TopBar>
         <div className="flex flex-wrap items-center gap-3 px-3 pb-2.5 lg:px-5">
@@ -257,7 +265,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
       )}
       <main className="px-4 py-2 lg:p-5">
         {tab === 'orders' && !found && <div className="mb-3 lg:max-w-md"><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
-          {!st.open && lists.pending.length > 0 && <p className="num mt-2 px-1 text-[15px] text-soft">{lists.pending.length} new {lists.pending.length === 1 ? 'order is' : 'orders are'} waiting. {st.opens ? `This phone rings for them when the shop opens. ${opensLine((t) => t, st)}.` : 'This phone rings for them when you open.'}</p>}</div>}
+          {!admin && !st.open && lists.pending.length > 0 && <p className="num mt-2 px-1 text-[15px] text-soft">{lists.pending.length} new {lists.pending.length === 1 ? 'order is' : 'orders are'} waiting. {st.opens ? `This phone rings for them when the shop opens. ${opensLine((t) => t, st)}.` : 'This phone rings for them when you open.'}</p>}</div>}
         {tab === 'orders' && (found ? (
           <section>
             <h1 className="mb-3 text-2xl">{found.length ? `${found.length} found` : `No order matches "${q}"`}</h1>
@@ -282,7 +290,9 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
             </div>
           </>
         ))}
-        {tab === 'customers' && <Customers orders={orders} onBill={setBill} asks={asks} onAnswered={(id) => setAsks((l) => l.filter((a) => a.userId !== id))} />}
+        {tab === 'customers' && <Customers admin={admin} orders={orders} onBill={setBill} asks={asks} onAnswered={(id) => setAsks((l) => l.filter((a) => a.userId !== id))} />}
+        {tab === 'changes' && <Changes say={say} onUndone={() => { load(); fetchSettings('owner').then((s) => s && setSettings(mergeSettings(s))).catch(() => {}); }} />}
+        {tab === 'tools' && <ShopTools settings={settings} say={say} />}
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
@@ -291,28 +301,30 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
             ) : (
               <div className="mx-auto max-w-3xl space-y-4">
                 <ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
-                <button type="button" onClick={() => setDesign(true)} className="flex w-full items-center gap-4 rounded-[26px] bg-c6 p-4 text-left text-letter">
+                {admin && <button type="button" onClick={() => setDesign(true)} className="flex w-full items-center gap-4 rounded-[26px] bg-c6 p-4 text-left text-letter">
                   <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white"><Palette size={25} /></span>
-                  <span className="min-w-0 flex-1"><b className="block text-[19px] font-semibold">App design</b><span className="block text-[15px]">Choose from 3 looks. Videos, forms, words and colours too</span></span><ChevronRight size={22} className="shrink-0" />
-                </button>
+                  <span className="min-w-0 flex-1"><b className="block text-[19px] font-semibold">App design</b><span className="block text-[15px]">Choose from 8 looks. Videos, forms, words and colours too</span></span><ChevronRight size={22} className="shrink-0" />
+                </button>}
                 <ul className="panel divide-y divide-line overflow-hidden">{PAGES.map(([id, name, about, Icon, bg]) => (
                   <li key={id}><button type="button" onClick={() => { setPage(id); window.scrollTo(0, 0); }} className="flex min-h-[72px] w-full items-center gap-3.5 px-4 py-2.5 text-left">
                     <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-letter ${bg}`}><Icon size={21} /></span>
                     <span className="min-w-0 flex-1 leading-tight"><b className="block font-semibold">{name}</b><span className="mt-0.5 block text-[14px] text-soft">{about(settings, st)}</span></span><ChevronRight size={20} className="shrink-0 text-soft" /></button></li>))}</ul>
-                <ShareApp counter />
-                {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
+                <ShareApp apps={admin ? ['customer', 'counter', 'admin'] : ['customer', 'counter']} />
+                {!admin && canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
               </div>
             )}
             <div className="mx-auto max-w-3xl space-y-4">
               {page === 'time' && <><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /><ShopHours settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /></>}
               {page === 'offers' && <Offers onChange={setOffers} />}
               {page === 'phones' && <ShopPhones />}
-              {page === 'lock' && <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
+              {page === 'earn' && <Reports orders={orders} />}
+              {page === 'tools' && <ShopTools settings={settings} say={say} />}
+              {page === 'lock' && !admin && <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
                 <button type="button" className="btn-line w-full" onClick={newPin}>Change the 4-digit PIN</button>
                 {bioReady() && <Segmented label="Fingerprint" value={bio} onChange={(v) => { setBio(v); setLockBio(v); }} options={[{ id: true, label: 'Fingerprint on' }, { id: false, label: 'PIN only' }]} />}
               </section>}
             </div>
-            <ShopSettings part={page} settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
+            <ShopSettings admin={admin} part={page} settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
             {(!page || page === 'lock') && <button type="button" className="btn-line mx-auto mt-4 flex w-full max-w-3xl" onClick={onLogout}><LogOut size={18} />Log out of this device</button>}
           </>
         )}
@@ -325,9 +337,9 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         </div>
       )}
       <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg bg-gradient-to-t from-page from-55% to-transparent pt-3 lg:hidden">
-        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setPage(''); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
+        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setPage(''); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' && !admin ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
       </div>
-      {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} should={priceLooksWrong(asking[0], settings, offers) ? priceByRates(asking[0], settings, offers) : null} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
+      {!admin && asking.length > 0 && <Incoming order={asking[0]} count={asking.length} should={priceLooksWrong(asking[0], settings, offers) ? priceByRates(asking[0], settings, offers) : null} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
       {upi && <UpiModal order={upi} upi={settings.upi} onClose={() => setUpi(null)} onPaid={() => { move(upi, 'delivered'); setUpi(null); }} />}
       {price && <PriceModal order={price} suggested={priceLooksWrong(price, settings, offers) ? priceByRates(price, settings, offers) : null} onClose={() => setPrice(null)} onSave={async (n, note) => { put(await changePrice(price, n, note)); setPrice(null); }} />}
@@ -338,7 +350,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
 }
 const on = (l) => l.filter((x) => x.active !== false).length;
 /* Settings, each on a page of its own: id, name, what stands there now, picture, colour. */
-const PAGES = [
+const ALL_PAGES = [
   ['time', 'Shop timing', (s, st) => (st.open ? 'Open now' : 'Closed now'), Clock3, 'bg-c4'],
   ['rates', 'Print rates', (s) => `${on(s.paperSizes)} papers, bulk rate from ${s.bulkThreshold} pages`, Printer, 'bg-c1'],
   ['extras', 'Lamination and extras', (s) => `${Math.max(0, on(s.addOns.filter((a) => a.id !== 'none')))} showing`, Layers, 'bg-c3'],
@@ -346,9 +358,11 @@ const PAGES = [
   ['shop', 'UPI payment', (s) => s.upi || 'No UPI ID yet', QrCode, 'bg-c2'],
   ['offers', 'Offers', () => 'Send an offer to every customer', Megaphone, 'bg-c4'],
   ['phones', 'Phones with the shop app', () => 'See them, remove one you do not know', Smartphone, 'bg-c6'],
-  ['lock', 'PIN, password, theme', () => 'Safety and light or dark', LockKeyhole, 'bg-c5'],
+  ['earn', 'Earnings', () => 'Today, this month and every day', BarChart3, 'bg-c1'],
+  ['lock', 'PIN and theme', () => 'Safety and light or dark', LockKeyhole, 'bg-c5'],
 ];
-const TABS = [['orders', 'Orders', Inbox], ['customers', 'Customers', UsersRound], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
+const SHOP_TABS = [['orders', 'Orders', Inbox], ['tools', 'Tools', Wrench], ['customers', 'Customers', UsersRound], ['settings', 'Settings', Settings]];
+const ADMIN_TABS = [['changes', 'Changes', HistoryIcon], ['orders', 'Orders', Inbox], ['customers', 'Customers', UsersRound], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
 
 // The pickup time travels inside the note as [Pickup: ...].
 const split = (notes) => ({ pickup: notes.match(/\[Pickup: ([^\]]+)\]/)?.[1], note: notes.replace(/\[Pickup:[^\]]+\]/, '').replace(/^\s*·\s*/, '').trim() });
