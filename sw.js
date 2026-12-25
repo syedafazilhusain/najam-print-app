@@ -1,4 +1,4 @@
-const CACHE_NAME = 'najam-cyber-cafe-v10';
+const CACHE_NAME = 'najam-cyber-cafe-v11';
 const SHARED = 'najam-shared'; // files sent here with "Share", until the app takes them
 const KEEP = [CACHE_NAME, 'najam-videos', SHARED]; // films saved for offline stay through updates
 const PRECACHE_URLS = [
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (/\/app\/|version\.json|\.mp4/.test(request.url)) return; // big downloads and the update check always go to the network
 
   // Files in assets/ carry their content in their name and never change: the phone's copy opens at once.
-  if (/\/(assets|ocr)\//.test(request.url)) {
+  if (/\/(assets|ocr|seg)\//.test(request.url)) {
     event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((response) => {
       if (response.status === 200) { const clone = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {}); }
       return response;
