@@ -70,7 +70,7 @@ export default function CityCheck({ L, lang, setLang, onIn, onClose }) {
       {LANGS.map((l) => <button key={l.id} type="button" role="radio" lang={l.id} aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`min-h-[44px] rounded-full px-3 text-[15px] font-semibold ${lang === l.id ? 'bg-sun text-letter' : 'bg-white/15 text-white'}`}>{l.label}</button>)}
     </div>
   );
-  const Leave = <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें')} className="absolute end-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white"><X size={21} /></button>;
+  const Leave = <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें')} className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white"><X size={21} /></button>;
   const Problem = error && <p role="alert" className="mt-3 rounded-[20px] bg-c1 px-4 py-3 text-[15px] font-medium text-letter">{error}</p>;
 
   return (
