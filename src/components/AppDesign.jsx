@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, ImagePlus, Loader2, Minus, Play, Plus, RotateCcw, Trash2, Undo2, Video, X } from 'lucide-react';
 import { VIDEOS } from '../data/videos';
-import { ANIMS, CARD_COLOURS, DEFAULT_LOOK, NOTHING, PALETTES, SECTIONS, cleanLook, formsOf, goodLink, lookVars, mediaUrl, range, readable, videosOf, withScale } from '../lib/look';
+import { useBack } from '../lib/back';
+import { ANIMS, CARD_COLOURS, DEFAULT_LOOK, NOTHING, PALETTES, SECTIONS, UIS, cleanLook, formsOf, goodLink, lookVars, mediaUrl, range, readable, videosOf, withScale } from '../lib/look';
 import { addMedia, dropMedia, saveLook } from '../lib/supabase';
 import { filmFrom, pictureFrom } from '../lib/media';
 import { withOwn, wordsIn } from '../lib/prefs';
@@ -130,6 +131,8 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
     onClose();
   };
 
+  useBack(() => (view === 'see' ? setView('edit') : close()));
+
   const card = 'panel p-4';
   const head = 'mb-3 text-xl';
   const move = (list, i, put, name) => (
@@ -153,6 +156,18 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
       <div className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 overflow-y-auto ${view === 'edit' ? '' : 'hidden'} lg:block`}>
           <div className="mx-auto max-w-2xl space-y-4 px-4 py-4">
+
+            <section className={card}>
+              <h2 className="text-xl">Choose the look</h2>
+              <p className="mb-3 mt-1 text-[14px] text-soft">Your names, colours, pictures and videos stay the same in all three.</p>
+              <div role="radiogroup" aria-label="Look of the app" className="grid grid-cols-3 gap-2.5" style={lookVars(look)}>
+                {Object.entries(UIS).map(([id, name]) => {
+                  const on = (look.ui || 'bold') === id;
+                  return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => set({ ui: id })} className={`rounded-[22px] p-2 text-center text-[15px] font-semibold leading-tight ${on ? 'bg-tint ring-[3px] ring-act' : 'ring-1 ring-line'}`}><LookPicture id={id} /><span className="mt-2 flex min-h-[36px] items-center justify-center">{name}</span></button>;
+                })}
+              </div>
+              <button type="button" className="btn-line mt-3 w-full lg:hidden" onClick={() => setView('see')}><Eye size={19} />See it on the phone</button>
+            </section>
 
             <section className={card}>
               <h2 className={head}>Videos</h2>
@@ -331,6 +346,27 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
     </div>, document.body);
 }
 
+/* A small drawing of each look, in the shop's own colours. */
+function LookPicture({ id }) {
+  const bar = (w, c = 'bg-letter/25', h = 'h-1.5') => <span className={`block rounded-full ${h} ${c}`} style={{ width: w }} />;
+  return (
+    <span aria-hidden="true" className="flex aspect-[9/16] w-full flex-col overflow-hidden rounded-[14px] bg-[#F5F4FA] text-start">
+      {id === 'bold' && <><span className="block space-y-1.5 rounded-b-[14px] bg-brand p-2 pb-2.5"><span className="block h-2.5 rounded-full bg-white" />{bar('60%', 'bg-white/90', 'h-2')}{bar('42%', 'bg-white/60')}<span className="block h-3.5 rounded-full bg-sun" /></span>
+        <span className="grid flex-1 content-start grid-cols-3 gap-1.5 p-2">{['bg-c2', 'bg-c4', 'bg-c3', 'bg-c5', 'bg-c1', 'bg-c6'].map((c) => <span key={c} className={`block aspect-square rounded-[6px] ${c}`} />)}</span>
+        <span className="m-1.5 block h-3.5 rounded-full bg-white shadow-soft" /></>}
+      {id === 'market' && <><span className="block space-y-1.5 bg-white p-2">{bar('50%', 'bg-letter/70')}<span className="block h-2.5 rounded-[4px] ring-1 ring-letter/20" /></span>
+        <span className="mx-2 mt-1.5 block overflow-hidden rounded-[7px] bg-brand"><span className="block p-1.5">{bar('55%', 'bg-white/90', 'h-2')}</span><span className="block h-2.5 bg-sun" /></span>
+        <span className="block flex-1 space-y-1.5 p-2">{['bg-c2', 'bg-c3', 'bg-c4'].map((c) => <span key={c} className="flex items-center gap-1 rounded-[6px] bg-white p-1"><span className="block flex-1 space-y-1">{bar('80%', 'bg-letter/50')}{bar('40%')}</span><span className={`block h-5 w-6 rounded-[5px] ${c}`} /></span>)}</span>
+        <span className="flex h-3.5 items-center justify-around bg-white">{[1, 2, 3, 4].map((n) => <span key={n} className={`block h-1.5 w-1.5 rounded-full ${n === 1 ? 'bg-brand' : 'bg-letter/25'}`} />)}</span></>}
+      {id === 'simple' && <><span className="block space-y-1.5 p-2">{bar('70%', 'bg-letter/75', 'h-2')}{bar('45%')}</span>
+        <span className="mx-2 flex h-9 items-center justify-center rounded-[8px] bg-brand"><span className="block h-4 w-4 rounded-full bg-sun" /></span>
+        <span className="mx-2 mt-1.5 grid grid-cols-4 gap-1">{[1, 2, 3, 4].map((n) => <span key={n} className="block h-4 rounded-[5px] bg-white" />)}</span>
+        <span className="mx-2 mt-1.5 block flex-1 space-y-1.5 rounded-[7px] bg-white p-1.5">{[70, 55, 64, 48].map((n) => <span key={n} className="flex justify-between">{bar(`${n}%`, 'bg-letter/40')}{bar('14%', 'bg-letter/70')}</span>)}</span>
+        <span className="m-1.5 block h-3.5 rounded-full bg-letter" /></>}
+    </span>
+  );
+}
+
 const AT = { en: 0, hi: 1, ur: 2 };
 const LANG = { en: 'English', hi: 'Hindi', ur: 'Urdu' };
 
@@ -411,7 +447,7 @@ function Preview({ toForm, look, setLook, settings, offers, className }) {
       {mode === 'sections' && <style>{`[data-pic] [data-sec="${on}"] { outline: 3px solid rgb(var(--sun)); outline-offset: -1px; box-shadow: 0 0 0 5px rgb(28 25 48); position: relative; z-index: 1; }`}</style>}
       <div className="min-h-0 w-full max-w-[390px] flex-1 overflow-y-auto rounded-[30px] bg-page shadow-soft ring-4 ring-letter" aria-label="How customers see it" data-pic="">
         <div lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} style={{ ...lookVars(clean), '--safe-area-inset-top': '0px' }} className="select-none pb-8" onClickCapture={tap} onMouseDownCapture={(e) => e.preventDefault()}>
-          <Home still play={play} L={L} settings={s} st={shopState(settings, now)} now={now} offers={offers} pick={() => {}} bar={<HomeBar L={L} lang={lang} setLang={() => {}} me={null} places={{}} onPlaces={() => {}} delivery={settings.delivery} toMe={() => {}} />} />
+          <Home still play={play} L={L} settings={s} st={shopState(settings, now)} now={now} offers={offers} pick={() => {}} bar={<HomeBar ui={clean.ui} L={L} lang={lang} setLang={() => {}} me={null} places={{}} onPlaces={() => {}} delivery={settings.delivery} toMe={() => {}} />} />
         </div>
       </div>
       {mode === 'sections' && cur && (

@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, Download, Inbox, Eye, Loader2, LogOut, Palette, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, BarChart3, Bell, BellOff, Bike, Check, ChevronRight, Clock3, Download, Layers, LockKeyhole, Megaphone, Printer, Smartphone, Inbox, Eye, Loader2, LogOut, Palette, Phone, QrCode, ReceiptText, RefreshCw, Search, Settings, UsersRound, X } from 'lucide-react';
 import BillModal, { describeItem } from '../components/BillModal';
 import FilePreviewEditorModal from '../components/FilePreviewEditorModal';
 import LockGate, { clearLock, lockHasBio, setLockBio } from '../components/Lock';
 import Offers from '../components/Offers';
 import ShopPhones from '../components/ShopPhones';
+import Reasons from '../components/Reasons';
 import Incoming from '../components/Incoming';
 import Customers from '../components/Customers';
 import Reports from '../components/Reports';
@@ -13,6 +14,7 @@ import { goodUpi } from '../lib/upi';
 import { priceByRates, priceLooksWrong } from '../lib/priceCheck';
 import DeliveryBox from '../components/DeliveryBox';
 import { VoicePlayer } from '../components/Voice';
+import { Back } from '../lib/back';
 import ShareApp from '../components/ShareApp';
 import ShopSettings from '../components/ShopSettings';
 import { useTheme } from '../lib/prefs';
@@ -109,6 +111,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   const [price, setPrice] = useState(null);
   const [preview, setPreview] = useState(null);
   const [design, setDesign] = useState(false);
+  const [page, setPage] = useState(''); // of the settings
   const [, tick] = useState(0);
   const seen = useRef(null); // order ids already announced; null until the first load
   const claims = useRef(new Set()); // payments already announced
@@ -181,12 +184,12 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     catch { put(order); say(`${order.code} was not changed. Check the internet and try again.`); }
   };
 
-  const move = async (order, status) => {
-    put({ ...order, status, deliveredAt: status === 'delivered' ? new Date().toISOString() : null });
+  const move = async (order, status, why) => {
+    put({ ...order, status, cancelNote: status === 'cancelled' ? why || '' : '', deliveredAt: status === 'delivered' ? new Date().toISOString() : null });
     setUndo(null);
     clearAlert(order.id);
     try {
-      put(await updateOrderStatus(order.id, status));
+      put(await updateOrderStatus(order.id, status, why));
       setUndo({ order, status });
       setTimeout(() => setUndo((u) => (u?.order.id === order.id ? null : u)), 8000);
     } catch {
@@ -229,6 +232,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
   return (
     <div className="min-h-[100dvh] bg-page pb-32 lg:pb-6">
       <Toast toast={toast} />
+      {tab !== 'orders' && <Back go={() => { if (tab === 'settings' && page) setPage(''); else setTab('orders'); }} />}
       <header className="safe-t sticky top-0 z-30 bg-page">
         <TopBar counter over={st.open ? 'Shop is open' : 'Shop is closed'} name="Najam counter">
           <nav className="mr-2 hidden gap-1 rounded-full bg-letter p-1.5 lg:flex">{TABS.map(([id, name, Icon]) => <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-medium ${tab === id ? 'bg-white text-letter' : 'text-white/80'}`}><Icon size={18} />{name}{id === 'customers' && asks.length > 0 && <span className="num rounded-full bg-c1 px-2 text-[13px] font-semibold text-letter">{asks.length}</span>}</button>)}</nav>
@@ -282,25 +286,34 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         {tab === 'reports' && <Reports orders={orders} />}
         {tab === 'settings' && (
           <>
-            <button type="button" onClick={() => setDesign(true)} className="mx-auto mb-4 flex w-full max-w-3xl items-center gap-4 rounded-[26px] bg-c6 p-4 text-left text-letter">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white"><Palette size={25} /></span>
-              <span><b className="block text-[19px] font-semibold">App design</b><span className="block text-[15px]">Videos, sections, names, sizes and colours of the customer app</span></span>
-            </button>
-            <div className="mx-auto mb-4 max-w-3xl space-y-3"><ShareApp counter />
-              {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
-            </div>
-            <div className="mx-auto mb-4 max-w-3xl space-y-4">
-              <ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
-              <ShopHours settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
-              <Offers onChange={setOffers} />
-              <ShopPhones />
-              <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
+            {page ? (
+              <button type="button" onClick={() => setPage('')} className="mx-auto mb-3 flex min-h-[48px] w-full max-w-3xl items-center gap-2 text-left text-[21px] font-semibold"><ArrowLeft size={24} />{PAGES.find((x) => x[0] === page)[1]}</button>
+            ) : (
+              <div className="mx-auto max-w-3xl space-y-4">
+                <ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} />
+                <button type="button" onClick={() => setDesign(true)} className="flex w-full items-center gap-4 rounded-[26px] bg-c6 p-4 text-left text-letter">
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white"><Palette size={25} /></span>
+                  <span className="min-w-0 flex-1"><b className="block text-[19px] font-semibold">App design</b><span className="block text-[15px]">Choose from 3 looks. Videos, forms, words and colours too</span></span><ChevronRight size={22} className="shrink-0" />
+                </button>
+                <ul className="panel divide-y divide-line overflow-hidden">{PAGES.map(([id, name, about, Icon, bg]) => (
+                  <li key={id}><button type="button" onClick={() => { setPage(id); window.scrollTo(0, 0); }} className="flex min-h-[72px] w-full items-center gap-3.5 px-4 py-2.5 text-left">
+                    <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-letter ${bg}`}><Icon size={21} /></span>
+                    <span className="min-w-0 flex-1 leading-tight"><b className="block font-semibold">{name}</b><span className="mt-0.5 block text-[14px] text-soft">{about(settings, st)}</span></span><ChevronRight size={20} className="shrink-0 text-soft" /></button></li>))}</ul>
+                <ShareApp counter />
+                {canWatch() && <button type="button" className="btn-line w-full" onClick={testAlert}><Bell size={18} />Ring a test alert</button>}
+              </div>
+            )}
+            <div className="mx-auto max-w-3xl space-y-4">
+              {page === 'time' && <><ShopSwitch settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /><ShopHours settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} /></>}
+              {page === 'offers' && <Offers onChange={setOffers} />}
+              {page === 'phones' && <ShopPhones />}
+              {page === 'lock' && <section className="panel space-y-3 p-4"><h2 className="text-xl">App lock</h2>
                 <button type="button" className="btn-line w-full" onClick={newPin}>Change the 4-digit PIN</button>
                 {bioReady() && <Segmented label="Fingerprint" value={bio} onChange={(v) => { setBio(v); setLockBio(v); }} options={[{ id: true, label: 'Fingerprint on' }, { id: false, label: 'PIN only' }]} />}
-              </section>
+              </section>}
             </div>
-            <ShopSettings settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
-            <button type="button" className="btn-line mx-auto mt-4 flex w-full max-w-3xl" onClick={onLogout}><LogOut size={18} />Log out of this device</button>
+            <ShopSettings part={page} settings={settings} onSaved={(s) => setSettings(mergeSettings(s))} theme={theme} setTheme={setTheme} />
+            {(!page || page === 'lock') && <button type="button" className="btn-line mx-auto mt-4 flex w-full max-w-3xl" onClick={onLogout}><LogOut size={18} />Log out of this device</button>}
           </>
         )}
       </main>
@@ -312,7 +325,7 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
         </div>
       )}
       <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg bg-gradient-to-t from-page from-55% to-transparent pt-3 lg:hidden">
-        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
+        <Dock className="pointer-events-auto" active={tab} onChange={(id) => { setTab(id); setPage(''); setQ(''); }} tabs={TABS.map(([id, name, Icon]) => [id, Icon, name, id === 'orders' ? lists.pending.length : id === 'customers' ? asks.length : 0])} />
       </div>
       {asking.length > 0 && <Incoming order={asking[0]} count={asking.length} should={priceLooksWrong(asking[0], settings, offers) ? priceByRates(asking[0], settings, offers) : null} sound={sound} {...split(asking[0].notes)} decide={move} later={() => setLater((l) => [...l, ...asking.map((o) => o.id)])} />}
       {bill && <BillModal order={bill} toCustomer onClose={() => setBill(null)} />}
@@ -323,6 +336,18 @@ function Desk({ theme, setTheme, onLogout, newPin }) {
     </div>
   );
 }
+const on = (l) => l.filter((x) => x.active !== false).length;
+/* Settings, each on a page of its own: id, name, what stands there now, picture, colour. */
+const PAGES = [
+  ['time', 'Shop timing', (s, st) => (st.open ? 'Open now' : 'Closed now'), Clock3, 'bg-c4'],
+  ['rates', 'Print rates', (s) => `${on(s.paperSizes)} papers, bulk rate from ${s.bulkThreshold} pages`, Printer, 'bg-c1'],
+  ['extras', 'Lamination and extras', (s) => `${Math.max(0, on(s.addOns.filter((a) => a.id !== 'none')))} showing`, Layers, 'bg-c3'],
+  ['delivery', 'Home delivery', (s) => (s.delivery.on ? `On, up to ${s.delivery.maxKm} km` : 'Off'), Bike, 'bg-c5'],
+  ['shop', 'UPI payment', (s) => s.upi || 'No UPI ID yet', QrCode, 'bg-c2'],
+  ['offers', 'Offers', () => 'Send an offer to every customer', Megaphone, 'bg-c4'],
+  ['phones', 'Phones with the shop app', () => 'See them, remove one you do not know', Smartphone, 'bg-c6'],
+  ['lock', 'PIN, password, theme', () => 'Safety and light or dark', LockKeyhole, 'bg-c5'],
+];
 const TABS = [['orders', 'Orders', Inbox], ['customers', 'Customers', UsersRound], ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings]];
 
 // The pickup time travels inside the note as [Pickup: ...].
@@ -337,6 +362,7 @@ function ago(iso) {
 
 function Ticket({ order: o, settings, offers, onUpi, onPrice, onMoney, warn, move, onBill, onPreview, onDownload }) {
   const [sure, setSure] = useState(false);
+  const [why, setWhy] = useState('');
   const { pickup, note } = split(o.notes);
   const used = getCodeExpiryStatus(o).used;
   return (
@@ -351,7 +377,7 @@ function Ticket({ order: o, settings, offers, onUpi, onPrice, onMoney, warn, mov
       </div>
       {used && !warn && <p className="num mt-2 px-4 font-semibold text-ok">{o.delivery ? 'Paid and delivered' : 'Paid and collected'}, {formatDateTime(o.deliveredAt)}</p>}
       {used && warn && <p className="mx-3 mt-3 rounded-2xl bg-bad px-3 py-2 font-semibold text-paper">Already {o.delivery ? 'delivered' : 'collected'} {formatDateTime(o.deliveredAt)}. Do not give again.</p>}
-      {o.status === 'cancelled' && <p className="mt-3 px-4 font-semibold text-bad">Cancelled</p>}
+      {o.status === 'cancelled' && <p className="mt-3 px-4 font-semibold text-bad">{o.cancelledBy === 'customer' ? 'Cancelled by the customer' : 'Cancelled'}{o.cancelNote && <span className="block font-normal text-ink" dir="auto">{o.cancelNote}</span>}</p>}
       {o.payState === 'claimed' && !used && (
         <div className="mx-3 mt-3 rounded-[22px] bg-c4 p-3 text-letter">
           <p className="num font-semibold">{o.status === 'cancelled' ? 'This order is cancelled, but the customer' : 'Customer'} says ₹{formatINR(o.totalAmount)} is paid by UPI.</p>
@@ -381,13 +407,14 @@ function Ticket({ order: o, settings, offers, onUpi, onPrice, onMoney, warn, mov
         ))}
       </ul>
       {sure ? (
-        <div className="p-3"><p className="mb-2 font-semibold">Cancel {o.code}? The customer will see it as cancelled.{o.payState === 'paid' && ` Send back ₹${formatINR(o.totalAmount)} by UPI.`}</p>
-          <div className="flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setSure(false); move(o, 'cancelled'); }}>Cancel order</button><button type="button" className="btn-line flex-1" onClick={() => setSure(false)}>Keep it</button></div></div>
+        <div className="p-3"><p className="mb-2 font-semibold">Cancel {o.code}? The customer sees it with your reason.{o.payState === 'paid' && ` Send back ₹${formatINR(o.totalAmount)} by UPI.`}</p>
+          <Reasons value={why} onChange={setWhy} />
+          <div className="mt-3 flex gap-2"><button type="button" className="btn flex-1 bg-bad text-paper" onClick={() => { setSure(false); move(o, 'cancelled', why); }}>Cancel order</button><button type="button" className="btn-line flex-1" onClick={() => setSure(false)}>Keep it</button></div></div>
       ) : (
         <div className="flex gap-1.5 p-3">
           {o.status === 'pending' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'accepted')}><Check size={19} />Approve</button>}
           {o.status === 'accepted' && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'printed')}>Printed</button>}
-          {o.status === 'cancelled' && Date.now() - new Date(o.createdAt) < DAY && <button type="button" className="btn-line flex-1" onClick={() => move(o, 'accepted')}>Bring back</button>}
+          {o.status === 'cancelled' && o.cancelledBy !== 'customer' && Date.now() - new Date(o.createdAt) < DAY && <button type="button" className="btn-line flex-1" onClick={() => move(o, 'accepted')}>Bring back</button>}
           {o.status === 'printed' && o.delivery && <button type="button" className="btn-main min-w-0 flex-1 px-2 text-[16px]" onClick={() => move(o, 'out')}><Bike size={19} />Send out</button>}
           {(o.status === 'out' || (o.status === 'printed' && !o.delivery)) && <button type="button" className="btn num flex-1 bg-c5 text-[17px] text-letter" onClick={() => move(o, 'delivered')}>{o.payState === 'paid' ? (o.delivery ? 'Delivered' : 'Given') : <>Take ₹{formatINR(o.totalAmount)}</>}</button>}
           {goodUpi(settings.upi) && o.payState !== 'paid' && ['printed', 'out'].includes(o.status) && <button type="button" className="btn-line px-3.5" onClick={() => onUpi(o)} aria-label={`UPI QR for ${o.code}`}><QrCode size={18} /></button>}

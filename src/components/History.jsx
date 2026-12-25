@@ -5,11 +5,11 @@ import { SHOP } from '../data/shopData';
 import PayUpi from './PayUpi';
 import { Modal, Segmented } from '../ui';
 import { formatDateTime, formatINR } from '../utils/pdfUtils';
-import { getSignedDownloadUrl, hideOrders } from '../lib/supabase';
+import { cancelMyOrder, getSignedDownloadUrl, hideOrders } from '../lib/supabase';
 import { describeItem } from './BillModal';
 import { VoicePlayer } from './Voice';
 
-export default function History({ L, uid, upi, waiting, orders, onHidden, onBill, toPrint, Progress, PriceNews }) {
+export default function History({ L, uid, upi, waiting, orders, onHidden, onBill, toPrint, Progress, PriceNews, onCancelled }) {
   const line = useLine(L, 'empty');
   const now = orders.filter((o) => ['pending', 'accepted', 'printed', 'out'].includes(o.status));
   const past = orders.filter((o) => o.status === 'delivered' || o.status === 'cancelled');
@@ -23,6 +23,13 @@ export default function History({ L, uid, upi, waiting, orders, onHidden, onBill
     const id = ask === 'all' ? null : ask.id;
     setBusy(true);
     try { await hideOrders(id); onHidden(id); setAsk(null); } catch { setError(L('Not removed. Check the internet and try again.', 'नहीं हटा। इंटरनेट देखकर फिर कोशिश करें।')); }
+    setBusy(false);
+  };
+  const [stop, setStop] = useState(null); // an order to take back
+  const [late, setLate] = useState(false);
+  const cancel = async () => {
+    setBusy(true); setError('');
+    try { const is = await cancelMyOrder(stop.id); onCancelled({ ...stop, status: is, ...(is === 'cancelled' && { cancelledBy: 'customer' }) }); if (is === 'cancelled') setStop(null); else setLate(true); } catch { setError(L('Not cancelled. Check the internet and try again.', 'रद्द नहीं हुआ। इंटरनेट देखकर फिर कोशिश करें।', 'منسوخ نہیں ہوا۔ انٹرنیٹ دیکھ کر پھر کوشش کریں۔')); }
     setBusy(false);
   };
   const list = view === 'now' ? now : past;
@@ -62,7 +69,7 @@ export default function History({ L, uid, upi, waiting, orders, onHidden, onBill
           </div>
           {o.status === 'delivered'
             ? <p className="mt-2 text-[15px] font-semibold text-ok">{o.delivery ? L('Delivered', 'पहुँच गया') : L('Collected', 'ले लिया')}, <bdi dir="ltr">{formatDateTime(o.deliveredAt)}</bdi></p>
-            : <Progress status={o.status} home={Boolean(o.delivery)} L={L} />}
+            : <Progress order={o} status={o.status} home={Boolean(o.delivery)} L={L} />}
           <PriceNews order={o} L={L} />
           <PayUpi upi={upi} order={o} L={L} />
           <ul className="mt-3 space-y-1 text-[15px] text-soft">
@@ -73,10 +80,22 @@ export default function History({ L, uid, upi, waiting, orders, onHidden, onBill
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn-line flex-1 whitespace-nowrap px-3" onClick={() => onBill(o)}><ReceiptText size={18} />{L('Bill', 'बिल')}</button>
             <a className="btn-line flex-1 whitespace-nowrap px-3" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a>
+ {o.status === 'pending' && <button type="button" className="btn-line whitespace-nowrap px-3.5 text-bad" onClick={() => { setError(''); setLate(false); setStop(o); }}>{L('Cancel', 'रद्द करें', 'منسوخ')}</button>}
             {view === 'past' && <button type="button" className="btn-line px-3.5" onClick={() => open(o)} aria-label={L(`Remove ${o.code}`, `${o.code} हटाएँ`, `${o.code} ہٹائیں`)}><Trash2 size={18} /></button>}
           </div>
         </article>
       ))}
+      {stop && (
+        <Modal title={L(`Cancel ${stop.code}?`, `${stop.code} रद्द करें?`, `${stop.code} منسوخ کریں؟`)} onClose={() => !busy && setStop(null)} footer={late ? <a className="btn-main w-full" href={`tel:${SHOP.phones[0].tel}`}><Phone size={18} />{L('Call shop', 'कॉल करें')}</a> : (
+          <div className="flex gap-3">
+            <button type="button" className="btn-line flex-1" disabled={busy} onClick={() => setStop(null)}>{L('Keep it', 'रहने दें')}</button>
+            <button type="button" className="btn flex-1 bg-bad text-paper" disabled={busy} onClick={cancel}>{busy && <Loader2 size={18} className="animate-spin" />}{L('Cancel order', 'ऑर्डर रद्द करें', 'آرڈر منسوخ کریں')}</button>
+          </div>)}>
+          <p>{late ? L('The shop has already approved it, so it cannot be cancelled here. Call the shop.', 'दुकान इसे मंज़ूर कर चुकी है, इसलिए यहाँ से रद्द नहीं होगा। दुकान को कॉल करें।', 'دکان اسے منظور کر چکی ہے، اس لیے یہاں سے منسوخ نہیں ہوگا۔ دکان کو کال کریں۔')
+            : L('Nothing has been printed yet. You can send it again any time.', 'अभी कुछ प्रिंट नहीं हुआ है। आप कभी भी दोबारा भेज सकते हैं।', 'ابھی کچھ پرنٹ نہیں ہوا ہے۔ آپ کبھی بھی دوبارہ بھیج سکتے ہیں۔')}</p>
+          {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
+        </Modal>
+      )}
       {ask && (
         <Modal title={ask === 'all' ? L('Clear history', 'हिस्ट्री साफ़ करें') : L(`Remove ${ask.code}`, `${ask.code} हटाएँ`, `${ask.code} ہٹائیں`)} onClose={() => !busy && setAsk(null)} footer={
           <div className="flex gap-3">

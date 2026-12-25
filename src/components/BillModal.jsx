@@ -45,19 +45,21 @@ export default function BillModal({ order, onClose, toCustomer = false }) {
         {order.priceWas != null && <p className="num mt-2">Price changed by the shop from ₹{formatINR(order.priceWas)}{order.priceNote && `: ${order.priceNote}`}</p>}
         <p className="num mt-2 flex justify-between text-xl font-bold"><span>Total</span>{cancelled ? <s className="font-normal">₹{formatINR(order.totalAmount)}</s> : <span>₹{formatINR(order.totalAmount)}</span>}</p>
         {(cancelled || early) && <p className={`num mt-1 flex justify-between text-xl font-bold ${cancelled ? 'text-[#BE1E34]' : ''}`}><span>To pay</span><span>₹0</span></p>}
+        {cancelled && order.cancelNote && <p className="mt-2">Reason: {order.cancelNote}</p>}
         {cancelled && early && <p className="num mt-1 font-semibold">₹{formatINR(order.totalAmount)} paid by UPI is to be returned.</p>}
       </div>
     </Modal>
   );
 }
 
+const MODE = { bw: 'Black & white', 'color-text': 'Colour text', 'color-photo': 'Colour photo' };
 export function describeItem(it) {
   const c = it.calc || {};
   const parts = [it.sizeLabel || it.paperSize];
   if (it.paperSize === 'ID-card') parts.push(it.idSide === 'back' ? 'back side' : `${it.idSide === 'front' ? 'front side, ' : ''}${it.copies} ${it.copies > 1 ? 'cards' : 'card'}`);
   else if (c.flatPerCopy) parts.push(`${it.copies} ${it.copies > 1 ? 'sheets' : 'sheet'}`);
   else {
-    parts.push(c.modeLabel || it.colorMode, it.range ? `ONLY page ${it.range.trim().replace(/\s*,\s*/g, ' and ')} (total ${it.pages})` : `${it.pages} ${it.pages > 1 ? 'pages' : 'page'}`, `${it.copies} ${it.copies > 1 ? 'copies' : 'copy'}`);
+    parts.push(MODE[it.colorMode] && !c.modeLabel ? MODE[it.colorMode] : (c.modeLabel || 'Black & white').replace('B&W', 'Black & white').replace('Color Text', 'Colour text').replace('Color Photo', 'Colour photo'), it.range ? `ONLY page ${it.range.trim().replace(/\s*,\s*/g, ' and ')} (total ${it.pages})` : `${it.pages} ${it.pages > 1 ? 'pages' : 'page'}`, `${it.copies} ${it.copies > 1 ? 'copies' : 'copy'}`);
     parts.push(it.sides === 'double' ? 'both sides' : 'one side');
   }
   if (it.lamination !== 'none' && c.lamLabel) parts.push(c.lamLabel);

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpenText, Camera, Check, ChevronLeft, ChevronRight, Copy, Crop, Download, Eraser, Flashlight, FlashlightOff, FolderOpen, IdCard, Images, Layers, Loader2, Pencil, Plus, Printer, RotateCw, ScanText, Share2, Timer, Trash2, Undo2, X } from 'lucide-react';
+import { BookOpenText, Camera, Check, ChevronLeft, ChevronRight, Copy, Crop, Download, Eraser, Flashlight, FlashlightOff, FolderOpen, IdCard, Images, Layers, Loader2, Pencil, Plus, Printer, RotateCw, ScanText, Share2, Timer, Trash2, Undo2, X, Redo2 } from 'lucide-react';
 import { FILTERS, WHOLE, goodShape, halves, makePdf, turnStrokes } from '../lib/scan';
 import { develop, draw, forget, spot, straighten, warm } from '../lib/darkroom';
-import { allScans, dropScan, keepScan, loadDraft, markOpen, saveDraft } from '../lib/scans';
+import { allScans, dropScan, keepScan, loadDraft, markOpen, saveDraft, getPast, getScan, keepPast, trimPast } from '../lib/scans';
 import { appVersion, canSendFile, isApp, saveBlob, sendFile } from '../lib/native';
 import { useBack } from '../lib/back';
 import { useSwipe } from '../lib/swipe';
@@ -24,6 +24,10 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   const [pages, setPagesNow] = useState([]);
   const list = useRef([]); // the same pages, for work that ends later
   const setPages = (f) => { const l = typeof f === 'function' ? f(list.current) : f; list.current = l; setPagesNow(l); };
+  // Undo and redo of what was done to the pages. The small pictures stay until the scanner closes, so a step back is instant.
+  const steps = useRef({ back: [], ahead: [] });
+  const urls = useRef(new Set());
+  const mark = () => { const s = steps.current; s.back = [...s.back.slice(-24), list.current]; s.ahead = []; };
   const [at, setAt] = useState(0);
   const [mode, setMode] = useState('paper'); // paper | card | book | qr
   const card = mode === 'card';
@@ -48,7 +52,8 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   const eye = useRef(canSee()); // false once the camera has said no
   const page = pages[Math.min(at, pages.length - 1)];
 
-  useBack(onClose);
+  // The phone's button: from a tool to the page, from the pages to the camera, and only then out.
+  useBack(() => { if (step === 'crop' || step === 'erase') setStep('pages'); else if (step === 'pages' && !work && !busy && eye.current && pages.length) setStep('camera'); else onClose(); });
   useEffect(() => {
     const over = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -57,20 +62,20 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
     const seen = () => document.visibilityState === 'visible' && markOpen(false); // back from the phone's camera, still alive
     document.addEventListener('visibilitychange', seen);
     loadDraft().then(setDraft);
-    return () => { document.removeEventListener('visibilitychange', seen); document.body.style.overflow = over; markOpen(false); forget(); list.current.forEach((p) => p.view && URL.revokeObjectURL(p.view)); };
+    return () => { document.removeEventListener('visibilitychange', seen); document.body.style.overflow = over; markOpen(false); forget(); urls.current.forEach((u) => URL.revokeObjectURL(u)); };
   }, []);
   useEffect(() => { allScans().then(setDone); }, [fresh]);
   useEffect(() => { if (pages.length && !made) saveDraft({ at: Date.now(), mode, old: old && { id: old.id, name: old.name, at: old.at }, pages: pages.map(({ view, ...p }) => p) }); }, [pages, mode, made, old]);
 
   const show = async (p) => {
     const o = await draw(p, 1100);
-    if (p.view) { const u = p.view; setTimeout(() => URL.revokeObjectURL(u), 400); }
-    return { ...p, view: URL.createObjectURL(o.blob), vw: o.width, vh: o.height };
+    const view = URL.createObjectURL(o.blob); urls.current.add(view);
+    return { ...p, view, vw: o.width, vh: o.height };
   };
   const sorry = () => setNote(L('This did not work. Try again.', 'यह नहीं हो पाया। दोबारा कोशिश करें।', 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔'));
   const change = async (what) => {
     setBusy('page'); setNote('');
-    try { const p = await show({ ...page, ...(typeof what === 'function' ? await what(page) : what) }); setPages((l) => l.map((x) => (x.id === p.id ? p : x))); } catch { sorry(); }
+    try { const p = await show({ ...page, ...(typeof what === 'function' ? await what(page) : what) }); mark(); setPages((l) => l.map((x) => (x.id === p.id ? p : x))); } catch { sorry(); }
     setBusy('');
   };
 
@@ -102,6 +107,7 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
           fine = [];
           for (const q of halves(quad)) { const up = await straighten({ ...one, card: false }, q).catch(() => ({ turn: 0, tilt: 0 })); fine.push(await show({ ...one, id: id(), quad: q, turn: 0, tilt: up.turn ? 0 : up.tilt })); }
         } else fine = [await show({ ...one, id: redo || id(), quad })];
+        if (redo || list.current.length) mark();
         setPages((l) => (redo ? l.map((p) => (p.id === redo ? fine[0] : p)) : [...l, ...fine]));
         const to = redo ? list.current.findIndex((p) => p.id === redo) : list.current.length - fine.length;
         setAt(to);
@@ -143,7 +149,7 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   const fromAlbum = (how = mode) => { setMode(how); album.current.dataset.how = how; album.current.multiple = !again.current; album.current.click(); };
 
   const load = async (l, how, from) => {
-    setMode(how); setOld(from || null); setMade(null); setDraft(null); setNote(''); setStep('pages'); setWork((n) => n + 1);
+    steps.current = { back: [], ahead: [] }; setMode(how); setOld(from || null); setMade(null); setDraft(null); setNote(''); setStep('pages'); setWork((n) => n + 1);
     const out = [];
     for (const p of l) { try { out.push(await show({ ...p, photo: p.photo || p.id, view: null })); setPages([...out]); } catch { /* a page the phone could not keep */ } }
     setAt(0); setWork((n) => n - 1);
@@ -151,11 +157,11 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   };
   const drop = () => {
     const l = pages.filter((p) => p.id !== page.id);
-    if (page.view) URL.revokeObjectURL(page.view);
+    mark();
     setPages(l); setAt(Math.max(0, Math.min(at, l.length - 1)));
     if (!l.length) { saveDraft(null); home(); }
   };
-  const swap = (by) => { const l = [...pages]; [l[at], l[at + by]] = [l[at + by], l[at]]; setPages(l); setAt(at + by); };
+  const swap = (by) => { const l = [...pages]; [l[at], l[at + by]] = [l[at + by], l[at]]; mark(); setPages(l); setAt(at + by); };
   const turn = () => { const r = page.vh / page.vw; change({ turn: (page.turn + 1) % 4, wipe: turnStrokes(page.wipe || [], r) }); };
   const corners = (quad) => {
     const first = !page.found;
@@ -164,6 +170,11 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
     change(async (p) => { const up = quad === WHOLE ? { turn: p.turn, tilt: 0 } : await straighten(p, quad); return { quad, found: true, wipe: [], ...up }; });
   };
 
+  const jump = (from, to) => {
+    const s = steps.current; const l = s[from].pop();
+    if (!l) return;
+    s[to].push(list.current); setPages(l); setAt((n) => Math.max(0, Math.min(n, l.length - 1))); setNote('');
+  };
   const finish = async () => {
     setBusy('pdf'); setNote(''); setPart(1);
     try {
@@ -181,6 +192,8 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
         thumb: (await draw(pages[0], 260, 0.8)).blob, work: { mode, pages: pages.map(({ view, ...p }) => p) },
       };
       setMade(s); setName(usual); setStep('done'); saveDraft(null);
+      const was = old?.id ? await getScan(old.id) : null; // the version before this one can be brought back in the reader
+      if (was?.pdf) { const h = await getPast(old.id); await keepPast(old.id, trimPast([...h.past, new Uint8Array(await was.pdf.arrayBuffer())]), []); }
       await keepScan(s);
       setDone(await allScans());
     } catch { setNote(L('The PDF could not be made. Try with fewer pages.', 'PDF नहीं बन पाई। कम पेज के साथ कोशिश करें।', 'PDF نہیں بن سکی۔ کم صفحوں کے ساتھ کوشش کریں۔')); }
@@ -188,7 +201,7 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
   };
   const rename = async (s, n) => { const t = { ...s, name: n.trim() || s.name }; await keepScan(t); setDone(await allScans()); return t; };
   const named = () => { if (name.trim() && name.trim() !== made.name) { const s = { ...made, name: name.trim() }; setMade(s); rename(made, name); return s; } return made; };
-  const over = () => { named(); saveDraft(null); pages.forEach((p) => p.view && URL.revokeObjectURL(p.view)); setPages([]); setMade(null); setOld(null); setNote(''); setAt(0); home(); };
+  const over = () => { named(); saveDraft(null); steps.current = { back: [], ahead: [] }; setPages([]); setMade(null); setOld(null); setNote(''); setAt(0); home(); };
   const keep = async (s) => { await saveBlob(s.pdf, pdfName(s.name)); setNote(L('Saved on your phone.', 'फ़ोन में सेव हो गया।', 'فون میں محفوظ ہو گیا۔')); };
   const edit = (s) => load(s.work.pages, s.work.mode, s);
 
@@ -217,6 +230,9 @@ export default function Scanner({ L, start, onPrint, onRead, onOpen, onClose, fr
       <header className="safe-t bg-brand text-white">
         <div className="mx-auto flex min-h-[60px] max-w-lg items-center gap-1 ps-4 pe-1.5">
           <h2 className="num min-w-0 flex-1 truncate text-[20px]">{title}</h2>
+          {step === 'pages' && (steps.current.back.length > 0 || steps.current.ahead.length > 0) && <>
+            <button type="button" onClick={() => jump('back', 'ahead')} disabled={off || !steps.current.back.length} aria-label={L('Undo', 'वापस', 'واپس')} className="flex h-12 w-11 items-center justify-center disabled:opacity-30"><Undo2 size={22} /></button>
+            <button type="button" onClick={() => jump('ahead', 'back')} disabled={off || !steps.current.ahead.length} aria-label={L('Redo', 'फिर से', 'پھر سے')} className="flex h-12 w-11 items-center justify-center disabled:opacity-30"><Redo2 size={22} /></button></>}
           <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें', 'بند کریں')} className="flex h-12 w-12 items-center justify-center"><X size={24} /></button>
         </div>
       </header>

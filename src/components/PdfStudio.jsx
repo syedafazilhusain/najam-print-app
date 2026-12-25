@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BadgeAlert, BadgeCheck, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Droplets, Eraser, FileDown, FileOutput, FilePlus2, Grid2x2, Hash, Highlighter, ImagePlus, Images, Loader2, Lock, LockOpen, Moon, Pencil, PenLine, Printer, RotateCw, Search, Share2, Signature, Sun, TextCursorInput, Trash2, Type, Undo2, X } from 'lucide-react';
+import { Redo2, BadgeAlert, BadgeCheck, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Droplets, Eraser, FileDown, FileOutput, FilePlus2, Grid2x2, Hash, Highlighter, ImagePlus, Images, Loader2, Lock, LockOpen, Moon, Pencil, PenLine, Printer, RotateCw, Search, Share2, Signature, Sun, TextCursorInput, Trash2, Type, Undo2, X } from 'lucide-react';
 import { checkSignature, signedAt, withTick } from '../lib/signature';
 import * as P from '../lib/pdf';
-import { keepScan } from '../lib/scans';
+import { keepScan, getPast, keepPast, trimPast } from '../lib/scans';
 import { pictureFrom } from '../lib/media';
 import { canSendFile, saveBlob, sendFile } from '../lib/native';
 import { useBack } from '../lib/back';
@@ -26,6 +26,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [past, setPast] = useState([]); // earlier versions, for undo
+  const [next, setNext] = useState([]); // undone ones, for redo; the nearest first
   const [saved, setSaved] = useState(true);
   const [leave, setLeave] = useState(false);
   const [find, setFind] = useState(null); // { q, hits: [{ page, boxes }], at, busy, none }
@@ -41,7 +42,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
 
   const out = () => { if (!saved && !leave) setLeave(true); else onClose(); };
   const locked = useRef(false);
-  useBack(() => { onClose(); });
+  useBack(() => { if (view === 'pages') setView('read'); else if (find) setFind(null); else onClose(); });
 
   const show = useCallback(async (b, password) => {
     const o = await P.openDoc(b, password);
@@ -56,6 +57,7 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
     box.current?.focus();
     const over = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    if (file.id) getPast(file.id).then((h) => { if (!gone) { setPast(h.past); setNext(h.next); } });
     file.pdf.arrayBuffer().then((b) => checkSignature(new Uint8Array(b))).then((s) => !gone && setSign(s)).catch(() => !gone && setSign({ state: 'offline', by: '' }));
     file.pdf.arrayBuffer().then((b) => show(new Uint8Array(b))).catch((e) => !gone && (e.message === 'locked' ? file.pdf.arrayBuffer().then((b) => { setBytes(new Uint8Array(b)); setState('ask'); }) : setState('broken')));
     return () => { gone = true; document.body.style.overflow = over; held.current?.close(); };
@@ -76,16 +78,25 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
   const apply = async (work, said) => {
     setBusy('work'); setNote('');
     try {
-      const next = await work();
+      const made = await work();
       const b = bytes;
-      const d = await show(next);
-      setPast((l) => [...l.slice(-5), b]); setSaved(false); setFind(null);
-      await store(next, d);
+      const d = await show(made);
+      const back = trimPast([...past, b]);
+      setPast(back); setNext([]); setSaved(false); setFind(null);
+      await store(made, d); keepPast(key.current, back, []);
       if (said) setNote(said);
       return true;
     } catch (e) { setNote(e.message === 'none' ? L('A PDF needs at least one page.', 'PDF में कम से कम एक पेज चाहिए।', 'PDF میں کم از کم ایک صفحہ چاہیے۔') : L('This did not work with this file.', 'इस फ़ाइल के साथ यह नहीं हो पाया।', 'اس فائل کے ساتھ یہ نہیں ہو سکا۔')); return false; } finally { setBusy(''); }
   };
-  const undo = async () => { const b = past[past.length - 1]; if (!b) return; setBusy('work'); try { const d = await show(b); setPast((l) => l.slice(0, -1)); await store(b, d); setNote(L('Undone', 'वापस किया', 'واپس کیا')); } finally { setBusy(''); } };
+  // Undo and redo also work when the file is opened again later: its versions are kept with it.
+  const go = async (to, back, ahead, said) => {
+    setBusy('work'); setNote(''); setFind(null);
+    try { const d = await show(to); setPast(back); setNext(ahead); await store(to, d); keepPast(key.current, back, ahead); setNote(said); } catch { setNote(L('This did not work with this file.', 'इस फ़ाइल के साथ यह नहीं हो पाया।', 'اس فائل کے ساتھ یہ نہیں ہو سکا۔')); }
+    setBusy('');
+  };
+  const undo = () => go(past[past.length - 1], past.slice(0, -1), trimPast([bytes, ...next].reverse()).reverse(), L('Undone', 'वापस किया', 'واپس کیا'));
+  const redo = () => go(next[0], trimPast([...past, bytes]), next.slice(1), L('Done again', 'फिर से किया', 'پھر سے کیا'));
+  const first = () => go(past[0], trimPast([...past, bytes]), [], L('This is the first version. Undo brings the last one back.', 'यह सबसे पहली वाली है। आख़िरी वाली चाहिए तो "वापस" दबाएँ।', 'یہ سب سے پہلی والی ہے۔ آخری والی چاہیے تو "واپس" دبائیں۔'));
 
   const asFile = () => new File([bytes], `${nameOf(name)}.pdf`, { type: 'application/pdf' });
   const search = async (q) => {
@@ -164,7 +175,6 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
         </form> : <>
           <button type="button" onClick={() => state === 'ready' && setSheet('name')} className="min-h-[48px] min-w-0 flex-1 truncate px-1 text-start text-[18px] font-semibold" dir="auto">{name}</button>
           {state === 'ready' && view === 'read' && <>
-            {past.length > 0 && <button type="button" className={iconBtn} disabled={Boolean(busy)} onClick={undo} aria-label={L('Undo', 'वापस', 'واپس')}><Undo2 size={22} /></button>}
             <button type="button" className={iconBtn} onClick={() => setNight(!night)} aria-pressed={night} aria-label={L('Night reading', 'रात में पढ़ें', 'رات میں پڑھیں')}>{night ? <Sun size={22} /> : <Moon size={22} />}</button>
             <button type="button" className={iconBtn} onClick={() => setFind({ q: '', hits: [], at: 0 })} aria-label={L('Find', 'खोजें', 'تلاش')}><Search size={22} /></button>
           </>}
@@ -172,6 +182,13 @@ export default function PdfStudio({ L, file, onPrint, onSaved, onClose }) {
       </div></header>
       {(note || (find && !find.busy && find.q && !find.hits.length)) && <p role="status" className="flex items-center gap-2 bg-tint px-4 py-2.5 text-[15px] font-semibold"><span className="min-w-0 flex-1">{find?.q && !find.hits.length && !find.busy ? (find.none ? L('This PDF is made of photos. Use “Get text” under Tools.', 'यह PDF फ़ोटो से बनी है। Tools में “टेक्स्ट निकालें” दबाएँ।', 'یہ PDF فوٹو سے بنی ہے۔ ٹولز میں “ٹیکسٹ نکالیں” دبائیں۔') : L('Not found', 'नहीं मिला', 'نہیں ملا')) : note}</span><button type="button" onClick={() => { setNote(''); }} aria-label={L('Close', 'बंद करें', 'بند کریں')} className="flex h-9 w-9 items-center justify-center"><X size={18} /></button></p>}
 
+      {state === 'ready' && past.length + next.length > 0 && (
+        <div className="flex items-center gap-1 border-b border-line bg-paper px-2 py-1 text-[15px] font-semibold">
+          <button type="button" className="flex min-h-[44px] items-center gap-1.5 px-3 disabled:opacity-30" disabled={Boolean(busy) || !past.length} onClick={undo}><Undo2 size={20} />{L('Undo', 'वापस', 'واپس')}</button>
+          <button type="button" className="flex min-h-[44px] items-center gap-1.5 px-3 disabled:opacity-30" disabled={Boolean(busy) || !next.length} onClick={redo}><Redo2 size={20} />{L('Redo', 'फिर से', 'پھر سے')}</button>
+          {past.length > 1 && <button type="button" className="ms-auto min-h-[44px] px-3 text-violet disabled:opacity-30" disabled={Boolean(busy)} onClick={first}>{L('First version', 'सबसे पहली वाली', 'سب سے پہلی والی')}</button>}
+        </div>
+      )}
       {state === 'ready' && view === 'read' && sign && !past.length && (
         <div className={`flex items-center gap-3 px-4 py-2 text-letter ${signWords[1]}`}>{sign.state === 'valid' ? <BadgeCheck size={24} className="shrink-0" /> : <BadgeAlert size={24} className="shrink-0" />}
           <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px] font-semibold">{signWords[0]}</b>{sign.by && <span className="block truncate text-[13px]" dir="ltr">{sign.by}</span>}</span>
@@ -459,10 +476,18 @@ function Writer({ L, doc, first, onClose, onDone }) {
   const touch = useRef(new Map());
   const two = useRef(null);
   const leave = () => { if (items.length && !quit) setQuit(true); else onClose(); };
-  useBack(onClose);
+  useBack(leave);
   useEffect(() => { let gone = false; doc.getPage(n).then((p) => { const v = p.getViewport({ scale: 1 }); if (!gone) { setRatio(v.height / v.width); setLook({ k: 1, x: 0, y: 0 }); setOn(null); } }); return () => { gone = true; }; }, [doc, n]);
   useEffect(() => { const see = () => { const r = area.current.getBoundingClientRect(); const w = Math.min(r.width - 16, (r.height - 16) / ratio); setRoom({ w, h: w * ratio }); }; see(); const o = new ResizeObserver(see); o.observe(area.current); return () => o.disconnect(); }, [ratio]);
   useEffect(() => { if (!room) return undefined; let t; let gone = false; const wait = setTimeout(async () => { try { const off = document.createElement('canvas'); t = await P.paint(await doc.getPage(n), off, room.w * Math.min(4, (window.devicePixelRatio || 1) * Math.max(1, look.k))); await t.promise; if (gone) return; const c = canvas.current; c.width = off.width; c.height = off.height; c.getContext('2d').drawImage(off, 0, 0); } catch { /* another page is wanted */ } }, 60); return () => { gone = true; clearTimeout(wait); t?.cancel(); }; }, [doc, n, room?.w, Math.round(look.k * 2)]); // eslint-disable-line
+
+  // Every finished step is remembered: a line, a move, a new size, a changed word.
+  const steps = useRef({ l: [[]], i: 0 });
+  const [, look2] = useState(0);
+  const keepStep = () => { const h = steps.current; if (h.l[h.i] !== items) { h.l = [...h.l.slice(0, h.i + 1), items].slice(-60); h.i = h.l.length - 1; } };
+  useEffect(() => { const t = setTimeout(() => { keepStep(); look2((x) => x + 1); }, 350); return () => clearTimeout(t); }, [items]);
+  const jump = (by) => { keepStep(); const h = steps.current; if (h.l[h.i + by]) { h.i += by; setItems(h.l[h.i]); setOn(null); } };
+  const canRedo = steps.current.i < steps.current.l.length - 1 && steps.current.l[steps.current.i] === items;
 
   const here = items.filter((i) => i.page === n);
   const cur = items.find((i) => i.id === on);
@@ -526,7 +551,8 @@ function Writer({ L, doc, first, onClose, onDone }) {
       <header className="safe-t bg-brand text-white"><div className="mx-auto flex min-h-[58px] max-w-3xl items-center gap-1 px-1">
         <button type="button" className={iconBtn} onClick={leave} aria-label={L('Close', 'बंद करें', 'بند کریں')}><X size={24} /></button>
         <div className="flex flex-1 items-center justify-center" dir="ltr"><button type="button" className={iconBtn} disabled={n === 1} onClick={() => setN(n - 1)} aria-label={L('Previous page', 'पिछला पेज', 'پچھلا صفحہ')}><ChevronLeft size={23} /></button><span className="num font-semibold">{n} / {doc.numPages}</span><button type="button" className={iconBtn} disabled={n === doc.numPages} onClick={() => setN(n + 1)} aria-label={L('Next page', 'अगला पेज', 'اگلا صفحہ')}><ChevronRight size={23} /></button></div>
-        <button type="button" className={iconBtn} disabled={!items.length} onClick={() => { setItems((l) => l.slice(0, -1)); setOn(null); }} aria-label={L('Undo', 'वापस', 'واپس')}><Undo2 size={22} /></button>
+        <button type="button" className={iconBtn} disabled={!items.length && !steps.current.i} onClick={() => jump(-1)} aria-label={L('Undo', 'वापस', 'واپس')}><Undo2 size={22} /></button>
+        <button type="button" className={iconBtn} disabled={!canRedo} onClick={() => jump(1)} aria-label={L('Redo', 'फिर से', 'پھر سے')}><Redo2 size={22} /></button>
         <button type="button" className="btn min-h-[44px] bg-sun px-5 text-letter" onClick={() => onDone(items.filter((i) => i.kind !== 'text' || i.text.trim()))}>{L('Save', 'सेव करें', 'محفوظ کریں')}</button>
       </div></header>
       <div ref={area} className="relative min-h-0 flex-1 touch-none overflow-hidden bg-line" dir="ltr">

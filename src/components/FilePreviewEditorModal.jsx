@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBack } from '../lib/back';
 import {
   Crop,
   Download,
@@ -43,6 +44,7 @@ export default function FilePreviewEditorModal({
   const [trimLeft, setTrimLeft] = useState(0);
   const [trimRight, setTrimRight] = useState(0);
 
+  useBack(() => (editing ? setEditing(false) : onClose()));
   const isPassport = file?.paperSize === 'Passport-4x6';
   const isDoc = /\.(docx?|xlsx?|pptx?)$/i.test(file?.fileName || '');
   const imgRef = useRef(null);
@@ -232,7 +234,7 @@ export default function FilePreviewEditorModal({
               {file?.fileName || 'Preview'}
             </p>
             <p className="num text-sm text-board">
-              {isDoc ? 'Office file' : isPdf ? 'PDF Document' : ownerMode ? 'Image Preview & Editor' : 'Image Preview'}
+              {isDoc ? 'Office file' : isPdf ? 'PDF' : ownerMode ? 'Photo' : 'Photo'}
             </p>
           </div>
         </div>
@@ -249,7 +251,7 @@ export default function FilePreviewEditorModal({
               }`}
             >
               <Crop className="w-3.5 h-3.5" />
-              {editing ? 'Done' : 'Edit / Crop'}
+              {editing ? 'Done' : 'Crop, light'}
             </button>
           )}
           <button

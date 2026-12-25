@@ -2,9 +2,9 @@
 let opening = null;
 const db = () => {
   opening = opening || new Promise((ok, no) => {
-    const r = indexedDB.open('najam-scans', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('done', { keyPath: 'id' }); r.result.createObjectStore('draft'); };
-    r.onsuccess = () => ok(r.result);
+    const r = indexedDB.open('najam-scans', 2);
+    r.onupgradeneeded = (e) => { if (e.oldVersion < 1) { r.result.createObjectStore('done', { keyPath: 'id' }); r.result.createObjectStore('draft'); } r.result.createObjectStore('past'); };
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); opening = null; }; ok(r.result); };
     r.onerror = () => no(r.error);
   });
   return opening;
@@ -22,8 +22,21 @@ export async function keepScan(scan) {
   await quiet(run('done', 'readwrite', (s) => s.put(scan)));
   const old = (await allScans()).slice(KEEP);
   if (old.length) await quiet(run('done', 'readwrite', (s) => { old.forEach((x) => s.delete(x.id)); }));
+  old.forEach((x) => dropPast(x.id));
 }
-export const dropScan = (id) => quiet(run('done', 'readwrite', (s) => s.delete(id)));
+export const dropScan = (id) => { dropPast(id); return quiet(run('done', 'readwrite', (s) => s.delete(id))); };
+
+/* Earlier and undone versions of a file, so that undo and redo still work when it is opened again another day.
+   The very first version always stays; of the others the newest, as long as they are not too big together. */
+const MOST = 8; const HEAVY = 60e6;
+export function trimPast(l) {
+  const out = [...l];
+  while (out.length > 1 && (out.length > MOST || out.reduce((s, b) => s + b.length, 0) > HEAVY)) out.splice(out.length > 2 ? 1 : 0, 1);
+  return out;
+}
+export const getPast = (id) => quiet(run('past', 'readonly', (s) => s.get(id)).then((h) => h || { past: [], next: [] }), { past: [], next: [] });
+export const keepPast = (id, past, next) => quiet(run('past', 'readwrite', (s) => (past.length || next.length ? s.put({ past, next }, id) : s.delete(id))));
+const dropPast = (id) => quiet(run('past', 'readwrite', (s) => s.delete(id)));
 
 export const getScan = (id) => quiet(run('done', 'readonly', (s) => s.get(id)), null);
 

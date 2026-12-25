@@ -73,4 +73,6 @@ export const nativeNotify = (title, body, pic) => {
 export const canNudge = () => Boolean(N()?.nudges);
 export const setNudges = (list) => { try { N()?.nudges?.(JSON.stringify(list)); } catch { /* older app */ } };
 export const askNotify = () => { if (!N()) return false; N().askNotify(); return true; };
-export const barStyle = (dark) => { try { window.Capacitor?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); } catch { /* web */ } };
+let bar = false; // the last style: true is white icons
+export const barNow = () => bar;
+export const barStyle = (dark) => { bar = dark; try { window.Capacitor?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); } catch { /* web */ } };

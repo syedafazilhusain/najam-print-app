@@ -27,11 +27,12 @@ import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudge
 import ClosedScreen from '../components/ClosedScreen';
 import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, markPhone, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import CityCheck from '../components/CityCheck';
+import { Back } from '../lib/back';
 import { checkin, farAway, findPhone, inArea, isNear, spotOld } from '../lib/area';
 import Account from '../components/Account';
 import InstallApp from '../components/InstallApp';
-import Home, { ClockStrip, HomeBar } from '../components/Home';
-import Addresses, { AddressField, KindIcon, TooFar, kindName } from '../components/Addresses';
+import Home, { ClockStrip, HomeBar, barOf } from '../components/Home';
+import Location, { KindIcon, PlacesRow, TooFar, kindName } from '../components/Location';
 import { KINDS, loadPlaces, savePlaces } from '../lib/places';
 import { Dock, Labelled, Modal, Segmented, SheetPreview, Stepper, Toast, lookOf } from '../ui';
 import { formatTime12h, getPickupDateOptions, playChime, requestNotificationPermission, sendDeviceNotification, triggerVibration } from '../utils/notify';
@@ -45,7 +46,6 @@ const badRange = (f) => f.range != null && f.fileType === 'pdf' && !countRange(f
 const Scanner = lazy(() => import('../components/Scanner'));
 const Tools = lazy(() => import('../tools/Tools'));
 const PdfStudio = lazy(() => import('../components/PdfStudio'));
-const MapPicker = lazy(() => import('../components/MapPicker')); // the map loads only for home delivery
 
 // Fresh words each time. The phone gets one set to use while the app is closed.
 const NEWS_KEYS = ['accepted', 'cancelled', 'printed', 'printed_home', 'out_paid', 'out_home'];
@@ -223,6 +223,8 @@ export default function CustomerMobileApp() {
   const [tool, setTool] = useState(null); // one of the free tools
   const signedPdf = useRef(null);
   const openTool = (id) => { if (id === 'pdf') { setSlide(''); setScanning('files'); } else if (id === 'aadhaar') signedPdf.current.click(); else setTool(id); };
+  const [gone, setGone] = useState(null); // a file taken out a moment ago
+  const goneTimer = useRef(0);
   const [filed, setFiled] = useState(0); // goes up when a file in "My files" changes
   useEffect(() => { const t = setTimeout(() => { import('../components/Scanner'); }, 3500); return () => clearTimeout(t); }, []); // ready before it is asked for
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
@@ -276,11 +278,11 @@ export default function CustomerMobileApp() {
 
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
-    const light = (login && !pdf) || gate;
+    const light = (login && !pdf) || gate || (look.ui !== 'bold' && !pdf && !scanning && !tool);
     const dark = !light || theme === 'dark';
     barStyle(dark);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
-  }, [login, pdf, gate, theme, look.colour]);
+  }, [login, pdf, gate, theme, look.colour, look.ui, scanning, tool]);
 
   // The screens slide past each other, in the order of the buttons at the bottom.
   const was = useRef({ tab, way: '' });
@@ -305,7 +307,7 @@ export default function CustomerMobileApp() {
   };
   const start = tab === 'print' && !placed && files.length === 0;
   const shut = hasTimes && !open && !login && !gate && !tool && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
-  const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
+  const barProps = { ui: look.ui, L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
 
@@ -314,12 +316,20 @@ export default function CustomerMobileApp() {
       <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf,image/*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden"
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
+      {tab !== 'print' && <Back go={() => setTab('print')} />}
+      {tab === 'print' && placed && <Back go={() => setPlaced(null)} />}
+      {gone && (
+        <div role="status" className="rise fixed inset-x-3 top-[76px] z-[38] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-letter py-1 pe-1 ps-4 text-white ring-1 ring-white/20">
+          <span className="min-w-0 flex-1 truncate" dir="auto">{L('Removed', 'हटा दी', 'ہٹا دی')}: {gone.f.fileName}</span>
+          <button type="button" className="btn min-h-[46px] text-sun" onClick={() => { setFiles((l) => [...l.slice(0, gone.i), gone.f, ...l.slice(gone.i)]); setGone(null); }}>{L('Bring back', 'वापस लाएँ', 'واپس لائیں')}</button>
+        </div>
+      )}
       {scanning && <Suspense fallback={null}><Scanner L={L} slide={slide} onSwipe={offScan} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
       <input ref={signedPdf} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; if (f) setPdf({ name: f.name.replace(/\.pdf$/i, ''), pdf: f }); }} />
       {tool && <Suspense fallback={null}><Tools tool={tool} L={L} lang={lang} me={me} onClose={() => setTool(null)} onRead={setPdf} onPrint={(l, p) => { setTool(null); landed.current(l, p); }} /></Suspense>}
       {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); setTool(null); landed.current(l); }} /></Suspense>}
-      <ClockStrip />
-      <div aria-hidden="true" className="safe-t bg-brand" />
+      <ClockStrip ui={look.ui} />
+      <div aria-hidden="true" className={`safe-t ${barOf(look.ui)}`} />
       {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
 
       <main key={tab} ref={page} className={`flex-1 pb-52 ${settings.look.motion.on && settings.look.motion.pages ? was.current.way : ''} ${start ? "" : "pt-4"}`}>
@@ -343,7 +353,7 @@ export default function CustomerMobileApp() {
             )}
             {items.map((it) => (
               <FileCard key={it.id} item={it} L={L} sizes={sizes} addOns={addOns} settings={settings}
-                patch={(c) => patch(it.id, c)} remove={() => setFiles((l) => l.filter((f) => f.id !== it.id))} />
+                patch={(c) => patch(it.id, c)} remove={() => { const i = files.findIndex((f) => f.id === it.id); const f = files[i]; setGone({ f, i }); setFiles((l) => l.filter((x) => x.id !== it.id)); clearTimeout(goneTimer.current); goneTimer.current = setTimeout(() => setGone(null), 7000); }} />
             ))}
             <button type="button" onClick={() => pick()} disabled={reading} className="btn w-full border-2 border-dashed border-soft/40 text-ink">
               {reading ? <Loader2 size={20} className="animate-spin" /> : <FileUp size={20} />}{L('Add another file', 'एक और फ़ाइल जोड़ें')}
@@ -352,7 +362,7 @@ export default function CustomerMobileApp() {
           </div>
         ))}
 
-        {tab === 'orders' && <History L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && holds && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
+        {tab === 'orders' && <History onCancelled={(o) => setOrders((l) => l.map((x) => (x.id === o.id ? o : x)))} L={L} uid={uid} upi={settings.upi} waiting={me?.asked && !orders.some((o) => o.userId && o.userId !== uid)} orders={orders} onHidden={(id) => setOrders((l) => l.filter((o) => (id ? o.id !== id : !['delivered', 'cancelled'].includes(o.status))))} onBill={setBill} toPrint={() => setTab('print')} Progress={(p) => <Progress {...p} wait={p.status === 'pending' && holds && waitLine(L, st, now)} />} PriceNews={PriceNews} />}
 
         {tab === 'shop' && <Shop L={L} me={me} count={orders.length} onLogin={() => setLogin(me ? 'edit' : 'welcome')} settings={settings} st={st} now={now} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} places={places} onPlaces={(p) => { keepPlaces(p); say(L('Saved', 'सेव हो गया')); }} />}
       </main>
@@ -372,7 +382,7 @@ export default function CustomerMobileApp() {
           </div>
         )}
         <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
-          <Dock light className="pointer-events-auto" active={tab} onChange={(t) => { if (t === 'scan') { setSlide(''); setScanning('camera'); } else setTab(t); }} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
+          <Dock light={look.ui === 'bold'} flat={look.ui === 'market'} className="pointer-events-auto" active={tab} onChange={(t) => { if (t === 'scan') { setSlide(''); setScanning('camera'); } else setTab(t); }} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
         </div>
       </div>
 
@@ -532,18 +542,16 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
   const [recording, setRecording] = useState(false);
   const [errs, setErrs] = useState({});
   const [step, setStep] = useState('');
+  const [part, setPart] = useState(null); // of the file that is going, 0 to 1
   const [fail, setFail] = useState('');
   const paths = useRef({});
   const locked = items.some((i) => i.problem === 'locked');
-  const have = KINDS.filter((k) => places[k]);
-  const [spotId, setSpotId] = useState(have.length ? places.main : 'new'); // home | office | new
-  const [keepAs, setKeepAs] = useState(KINDS.find((k) => !places[k]) || 'no');
+  const spotId = KINDS.includes(places.main) && places[places.main] ? places.main : KINDS.find((k) => places[k]);
+  const [ask, setAsk] = useState(false); // choosing the address
   const [home, setHome] = useState(false);
-  const [newSpot, setSpot] = useState(null);
-  const [newAddress, setAddress] = useState('');
   const kept = places[spotId];
-  const spot = kept ? { lat: kept.lat, lng: kept.lng } : newSpot;
-  const address = kept ? kept.address : newAddress;
+  const spot = kept ? { lat: kept.lat, lng: kept.lng } : null;
+  const address = kept?.address || '';
   const print = totals.totalAmount;
   const km = spot ? kmFromShop(spot.lat, spot.lng) : null;
   const far = home && km > ship.maxKm;
@@ -554,8 +562,7 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
   const place = async () => {
     const e = {};
     if (locked && !note.trim() && !voice) e.note = L('Write the PDF password here.', 'PDF का पासवर्ड यहाँ लिखें।');
-    if (home && !spot) e.spot = L('Search a place or move the map first.', 'पहले जगह खोजें या मैप खिसकाएँ।');
-    if (home && address.trim().length < 8) e.address = L('Write your house number, street and a landmark.', 'घर नंबर, गली और पास की कोई पहचान लिखें।');
+    if (home && !spot) e.spot = L('Add your delivery address first.', 'पहले डिलीवरी का पता डालें।', 'پہلے ڈیلیوری کا پتہ ڈالیں۔');
     setErrs(e);
     if (Object.keys(e).length || far || step || recording) return;
     setFail('');
@@ -566,15 +573,17 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
       const sent = [];
       for (let i = 0; i < items.length; i += 1) {
         const { rawFile, thumb, problem, ...rest } = items[i];
+        setPart(0);
         setStep(L(`Sending file ${i + 1} of ${items.length}`, `फ़ाइल ${i + 1}/${items.length} भेजी जा रही है`, `فائل ${i + 1} بھیجی جا رہی ہے (کل ${items.length})`));
         // An uploaded file is remembered, so trying again does not send it twice.
-        if (!paths.current[rest.id]) paths.current[rest.id] = await uploadOrderFile(uid, code, rawFile);
+        if (!paths.current[rest.id]) paths.current[rest.id] = await uploadOrderFile(uid, code, rawFile, (part) => setPart(part));
         sent.push({ ...rest, pages: rest.calc.pages, copies: rest.calc.copies, locked: problem === 'locked', storagePath: paths.current[rest.id] });
       }
       if (voice && !paths.current[voice.name + voice.size]) {
         setStep(L('Sending your voice note', 'आपकी आवाज़ भेजी जा रही है'));
         paths.current[voice.name + voice.size] = await uploadOrderFile(uid, code, voice);
       }
+      setPart(null);
       setStep(L('Placing order', 'ऑर्डर हो रहा है'));
       const pickup = when === 'later' ? `[Pickup: ${days[day].fullLabel} at ${formatTime12h(time)}] ` : '';
       const order = { customerName: me.name, customerPhone: me.phone, notes: (pickup + note.trim()).trim(), items: sent, voicePath: voice ? paths.current[voice.name + voice.size] : null, ...totals, totalAmount: total };
@@ -585,7 +594,6 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
         try {
           if (!tries) await checkin(true).catch(() => {}); // the database takes orders only from a phone it knows to be in Amravati
           const done = await createOrder(uid, { ...order, code });
-          if (home && !kept && keepAs !== 'no') onPlaces({ ...places, [keepAs]: { ...spot, address: address.trim() }, main: have.length ? places.main : keepAs });
           onPlaced(done);
           return;
         } catch (err) {
@@ -606,7 +614,7 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
       <>
         {fail && <p role="alert" className="mb-3 text-[15px] text-bad">{fail}</p>}
         <button type="button" onClick={place} disabled={Boolean(step) || recording || far || refused} className="btn-main min-h-[58px] w-full text-[17px]">
-          {step ? <><Loader2 size={20} className="animate-spin" />{step}</> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : refused ? L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے') : holds ? L(`Send when shop opens, ₹${formatINR(total)}`, `दुकान खुलने पर भेजें, ₹${formatINR(total)}`, `دکان کھلنے پر بھیجیں، ₹${formatINR(total)}`) : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
+          {step ? <><Loader2 size={20} className="animate-spin" /><span className="num">{step}{part > 0 ? `, ${Math.round(part * 100)}%` : ''}</span></> : recording ? L('Stop the recording first', 'पहले रिकॉर्डिंग रोकें') : refused ? L('The shop is closed now', 'अभी दुकान बंद है', 'ابھی دکان بند ہے') : holds ? L(`Send when shop opens, ₹${formatINR(total)}`, `दुकान खुलने पर भेजें, ₹${formatINR(total)}`, `دکان کھلنے پر بھیجیں، ₹${formatINR(total)}`) : L(`Place order, ₹${formatINR(total)}`, `ऑर्डर करें, ₹${formatINR(total)}`, `آرڈر کریں، ₹${formatINR(total)}`)}
         </button>
       </>}>
       <div className="space-y-4">
@@ -631,21 +639,18 @@ function Checkout({ onOutside, L, places, onPlaces, ship, canUpi, me, onEdit, it
         {home && (
           <div className="space-y-3">
             <p className="text-[15px] font-medium">{L(`Home delivery is only in Amravati and up to ${ship.maxKm} km around the shop.`, `होम डिलीवरी सिर्फ़ अमरावती और दुकान के आसपास ${ship.maxKm} km तक है।`, `ہوم ڈیلیوری صرف امراوتی اور دکان کے آس پاس ${ship.maxKm} km تک ہے۔`)}</p>
-            {have.length > 0 && <Segmented label={L('Which address?', 'कौन सा पता?')} value={spotId} onChange={setSpotId} options={[...have.map((k) => ({ id: k, label: kindName(L, k) })), { id: 'new', label: L('Another place', 'दूसरी जगह') }]} />}
             {kept ? (
-              <div className="flex items-center gap-3 rounded-[22px] bg-tint p-3">
+              <button type="button" onClick={() => setAsk(true)} className="flex w-full items-center gap-3 rounded-[22px] bg-tint p-3 text-start">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper"><KindIcon kind={spotId} /></span>
-                <p className="min-w-0 flex-1 break-words text-[15px]" dir="auto">{kept.address}</p>
-                <button type="button" onClick={() => { setSpot(spot); setAddress(kept.address); setKeepAs(spotId); setSpotId('new'); }} className="min-h-[44px] shrink-0 px-2 font-semibold underline underline-offset-4">{L('Change', 'बदलें')}</button>
-              </div>
-            ) : <Suspense fallback={<div className="h-[400px] rounded-[24px] bg-tint" />}><MapPicker L={L} value={spot} onChange={(p) => { setSpot(p); setErrs((x) => ({ ...x, spot: '' })); }} /></Suspense>}
+                <span className="min-w-0 flex-1"><b className="block font-semibold">{kindName(L, spotId)}</b><span className="block break-words text-[15px]" dir="auto">{kept.address}</span></span>
+                <span className="shrink-0 px-1 font-semibold text-violet">{L('Change', 'बदलें')}</span>
+              </button>
+            ) : (
+              <button type="button" onClick={() => setAsk(true)} className="btn min-h-[58px] w-full bg-sun text-letter"><MapPin size={21} />{L('Add delivery address', 'डिलीवरी का पता डालें', 'ڈیلیوری کا پتہ ڈالیں')}</button>
+            )}
             {errs.spot && <p role="alert" className="text-[15px] text-bad">{errs.spot}</p>}
             {far && <TooFar L={L} km={km} />}
-            {!kept && <>
-              <AddressField L={L} value={address} error={errs.address} onChange={(v) => { setAddress(v); setErrs((x) => ({ ...x, address: '' })); }} />
-              <div><p className="mb-1.5 text-[15px] font-semibold">{L('Save this address as', 'यह पता किस नाम से सेव करें')}</p>
-                <Segmented label={L('Save this address as', 'यह पता किस नाम से सेव करें')} value={keepAs} onChange={setKeepAs} options={[...KINDS.map((k) => ({ id: k, label: kindName(L, k) })), { id: 'no', label: L('Do not save', 'सेव न करें') }]} /></div>
-            </>}
+            {ask && <Location need L={L} places={places} onSave={(p) => { onPlaces(p); setErrs((x) => ({ ...x, spot: '' })); }} maxKm={ship.maxKm} onClose={() => setAsk(false)} />}
           </div>
         )}
         <div>
@@ -718,8 +723,10 @@ function PriceNews({ order, L }) {
   return <p className="num mt-3 rounded-[20px] bg-c1 px-4 py-3 text-start text-[15px] font-medium text-letter">{L(`The shop changed the price from ₹${formatINR(order.priceWas)} to ₹${formatINR(order.totalAmount)}.`, `दुकान ने रेट ₹${formatINR(order.priceWas)} से ₹${formatINR(order.totalAmount)} किया।`, `دکان نے ریٹ ₹${formatINR(order.priceWas)} سے ₹${formatINR(order.totalAmount)} کیا۔`)}{order.priceNote && <> <span dir="auto">{order.priceNote}</span></>}</p>;
 }
 
-function Progress({ status, home, wait, L }) {
+function Progress({ status, home, wait, order, L }) {
   if (wait) return <p className="num mt-3 flex items-start gap-2 rounded-[18px] bg-tint px-3 py-2.5 text-[15px] font-medium"><Clock3 size={19} className="mt-0.5 shrink-0" />{wait}</p>;
+  if (status === 'cancelled' && order?.cancelledBy === 'customer') return <p className="mt-3 font-semibold text-soft">{L('You cancelled this order.', 'आपने यह ऑर्डर रद्द किया।', 'آپ نے یہ آرڈر منسوخ کیا۔')}</p>;
+  if (status === 'cancelled' && order?.cancelNote) return <p className="mt-3 rounded-[18px] bg-tint px-3 py-2.5"><b className="block font-semibold text-bad">{L('Cancelled by the shop', 'दुकान ने रद्द किया', 'دکان نے منسوخ کیا')}</b><span dir="auto">{order.cancelNote}</span></p>;
   if (status === 'cancelled') return <p className="mt-3 font-semibold text-bad">{L('Cancelled by the shop. Call them to know why.', 'दुकान ने रद्द किया। कारण जानने के लिए कॉल करें।')}</p>;
   const at = { pending: 0, accepted: 1, printed: home ? 1 : 2, out: 2, delivered: 3 }[status] ?? 0;
   return (
@@ -737,6 +744,7 @@ function Progress({ status, home, wait, L }) {
 function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, theme, setTheme, lang, setLang }) {
   const extras = settings.addOns.filter((a) => a.id !== 'none' && a.active !== false);
   const [tips, setTips] = useState(nudgesOn);
+  const [placing, setPlacing] = useState(false);
   return (
     <div>
       <div className="relative mx-4 h-[190px] overflow-hidden rounded-[32px] bg-c2 p-5 text-letter">
@@ -751,7 +759,8 @@ function Shop({ L, places, onPlaces, me, count, onLogin, settings, st, now, them
             <span className="num text-[14px] text-soft">{me ? `${me.phone}, ${count} ${L(count === 1 ? 'order' : 'orders', 'ऑर्डर')}` : L('So you never type it again', 'ताकि बार-बार न लिखना पड़े')}</span></span>
           <span className="pe-1 font-semibold underline underline-offset-4">{me ? L('Edit', 'बदलें') : L('Log in', 'लॉगिन')}</span>
         </button>
-        {settings.delivery.on && <Addresses L={L} places={places} onSave={onPlaces} maxKm={settings.delivery.maxKm} />}
+        {settings.delivery.on && <PlacesRow L={L} places={places} onOpen={() => setPlacing(true)} />}
+        {placing && <Location L={L} places={places} onSave={onPlaces} maxKm={settings.delivery.maxKm} onClose={() => setPlacing(false)} />}
         <ShareApp L={L} />
         <section className="panel p-4">
           <p dir="ltr" className="text-start">{SHOP.addressFull}</p>

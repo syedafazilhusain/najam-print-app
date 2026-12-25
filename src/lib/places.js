@@ -1,8 +1,8 @@
 import { SHOP_LAT, SHOP_LNG, kmFromShop } from './delivery';
 
-/* ---------- Home and Office, kept on this phone ---------- */
+/* ---------- Home, Office and one more, kept on this phone ---------- */
 const KEY = 'najam_places';
-export const KINDS = ['home', 'office'];
+export const KINDS = ['home', 'office', 'other'];
 const good = (p) => Boolean(p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.address);
 
 export function loadPlaces(orders = []) {
@@ -16,6 +16,8 @@ export function loadPlaces(orders = []) {
   }
   const out = {};
   for (const k of KINDS) if (good(p[k])) out[k] = { lat: p[k].lat, lng: p[k].lng, address: p[k].address };
+  // The place chosen without an address: only shown at the top, and the first point on the map for a delivery.
+  if (Number.isFinite(p.here?.lat) && Number.isFinite(p.here?.lng)) out.here = { lat: p.here.lat, lng: p.here.lng, name: String(p.here.name || ''), about: String(p.here.about || ''), at: Number(p.here.at) || 0 };
   out.main = out[p.main] ? p.main : KINDS.find((k) => out[k]) || 'home';
   return out;
 }
@@ -130,6 +132,19 @@ const place = (x) => {
 };
 export const searchIndia = async (q) => (await osm('search', { q: q.trim(), limit: 6, countrycodes: 'in' })).map(place);
 export const placeAt = async (lat, lng) => ({ ...place(await osm('reverse', { lat, lon: lng, zoom: 16 })), lat, lng });
+
+/* A name for a spot: the colony it lies in and something close by, from the list on the phone; only else from the internet. */
+const AREA = /^(neighbourhood|suburb|residential|quarter|village|hamlet|town|locality)$/;
+export async function nameOf(p) {
+  await loadNames();
+  const far = (x) => { const k = Math.cos((p.lat * Math.PI) / 180); return Math.hypot(x.lat - p.lat, (x.lng - p.lng) * k) * 111.2; };
+  const by = (test, max) => (list || []).filter((x) => test(x.about)).map((x) => ({ x, d: far(x) })).filter((o) => o.d < max).sort((a, b) => a.d - b.d)[0]?.x;
+  const first = (s) => s.split(' / ')[0];
+  const area = by((a) => AREA.test(a.split(', ').pop()), 0.6);
+  const near = by((a) => !AREA.test(a.split(', ').pop()), 0.25);
+  if (area) return { name: first(area.name), about: near ? `${first(near.name)}, Amravati` : 'Amravati' };
+  try { const x = await placeAt(p.lat, p.lng); return { name: x.name, about: x.about }; } catch { return near ? { name: first(near.name), about: 'Amravati' } : { name: '', about: `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}` }; }
+}
 
 export function join(a, b) {
   const out = [...a];

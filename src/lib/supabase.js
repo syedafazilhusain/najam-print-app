@@ -212,16 +212,26 @@ const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', pn
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 
-export async function uploadOrderFile(uid, code, file) {
+// onPart(0 to 1) tells how much has gone.
+export async function uploadOrderFile(uid, code, file, onPart) {
   const safe = (file.name || 'file').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
   const ext = safe.split('.').pop().toLowerCase();
   const path = `orders/${uid}/${code}/${Date.now()}-${safe}`;
-  const { data, error } = await db('customer').storage.from(BUCKET).upload(path, file, {
-    contentType: MIME[ext] || file.type,
-    upsert: false,
+  const token = (await hasSession('customer'))?.access_token;
+  await new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${URL_}/storage/v1/object/${BUCKET}/${path}`);
+    x.setRequestHeader('authorization', `Bearer ${token}`);
+    x.setRequestHeader('apikey', KEY);
+    x.setRequestHeader('x-upsert', 'false');
+    x.setRequestHeader('cache-control', 'max-age=3600');
+    x.setRequestHeader('content-type', MIME[ext] || file.type || 'application/octet-stream');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onPart?.(e.loaded / e.total); };
+    x.onload = () => { if (x.status < 300) ok(); else { let m = ''; try { m = JSON.parse(x.responseText).message; } catch { /* no words */ } no(new Error(m || `Upload ${x.status}`)); } };
+    x.onerror = () => no(new Error('The internet stopped'));
+    x.send(file);
   });
-  if (error) throw error;
-  return data.path;
+  return path;
 }
 
 export async function getSignedDownloadUrl(role, storagePath, downloadName) {
@@ -265,6 +275,8 @@ export function mapRowToOrder(row) {
     payState: row.pay_state || null, // claimed, paid or missing
     payRef: row.pay_ref || '',
     paidAt: row.paid_at || null,
+    cancelledBy: row.cancelled_by || '', // 'customer', or empty for the shop
+    cancelNote: row.cancel_note || '',
     hidden: Boolean(row.customer_hidden), // the customer removed it from their own list
     totalSavings: Number(row.total_savings) || 0,
     totalSheets: Number(row.total_sheets) || 0,
@@ -317,8 +329,8 @@ export async function fetchOrders(role) {
   }
 }
 
-export async function updateOrderStatus(id, status) {
-  const { data, error } = await db('owner').from('print_orders').update({ status }).eq('id', id).select().maybeSingle();
+export async function updateOrderStatus(id, status, why) {
+  const { data, error } = await db('owner').from('print_orders').update({ status, ...(why && { cancel_note: why.slice(0, 200) }) }).eq('id', id).select().maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('not allowed');
   return mapRowToOrder(data);
@@ -335,6 +347,12 @@ export async function claimPayment(id, ref) {
   const { data, error } = await db('customer').rpc('claim_payment', { p_order: id, p_ref: ref || null });
   if (error) throw error;
   if (!data) throw new Error('order not found');
+}
+// 'cancelled', or the state it is in because the shop was faster.
+export async function cancelMyOrder(id) {
+  const { data, error } = await db('customer').rpc('cancel_my_order', { p_order: id });
+  if (error) throw error;
+  return data;
 }
 // Removes finished orders from the customer's list only; without an id, all of them.
 export async function hideOrders(id) {

@@ -27,6 +27,7 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.NotificationCompat;
@@ -61,6 +62,15 @@ public class MainActivity extends BridgeActivity {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
             } catch (Exception e) {
                 Toast.makeText(this, "No browser found to download the file", Toast.LENGTH_LONG).show();
+            }
+        });
+        // The back button closes the open box or screen of the page. Only when nothing is open the app goes away.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                web.evaluateJavascript("!!(window.__najamBack && window.__najamBack())", done -> {
+                    if (!"true".equals(done)) moveTaskToBack(true);
+                });
             }
         });
         if (savedInstanceState == null) takeShared(getIntent());

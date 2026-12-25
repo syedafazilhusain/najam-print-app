@@ -9,7 +9,8 @@ import { PAPER_SIZES } from '../utils/pdfUtils';
 const BUILT_IN = PAPER_SIZES.map((s) => s.id);
 const clean = (v) => Math.max(0, Number(v) || 0);
 
-export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
+/* part: which page of the settings is open. It stays in place while another page is open, so nothing typed is lost. */
+export default function ShopSettings({ part, settings, onSaved, theme, setTheme }) {
   const [draft, setDraft] = useState(settings);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState('');
@@ -44,19 +45,19 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
   const bin = (list, x) => <button type="button" className="flex h-11 w-11 items-center justify-center text-soft" aria-label={`Remove ${x.label}`} onClick={() => drop(list, x.id)}><Trash2 size={18} /></button>;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <section className="panel space-y-4 p-4">
-        <h1 className="text-2xl">Shop</h1>
+    <div className="mx-auto mt-4 max-w-3xl space-y-4">
+      {part === 'shop' && <section className="panel space-y-4 p-4">
         {settings.announcement && <Labelled label="Offer or notice" hint="shows on top of the customer app; leave empty to hide"><input className="field" maxLength={120} value={draft.announcement} onChange={(e) => set({ announcement: e.target.value })} placeholder="Example: Lamination ₹10 till Sunday" /></Labelled>}
         <Labelled label="Shop's UPI ID" hint="for the payment QR; check every letter"><input className="field font-semibold" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={80} value={draft.upi} onChange={(e) => set({ upi: e.target.value.replace(/\s/g, '') })} placeholder="name@bank" /></Labelled>
+      </section>}
+      {part === 'rates' && <section className="panel p-4">
         <div className="grid grid-cols-2 gap-3">
           <Labelled label="Bulk rate starts at" hint="A4 pages"><input className="field num font-semibold" type="number" min="1" value={draft.bulkThreshold} onChange={(e) => set({ bulkThreshold: e.target.value })} /></Labelled>
           <Labelled label="Bulk rate" hint="per page">{money(draft.bulkRate, (bulkRate) => set({ bulkRate }), 'Bulk rate')}</Labelled>
         </div>
-      </section>
+      </section>}
 
-      <section className="panel space-y-4 p-4">
-        <h2 className="text-xl">Home delivery</h2>
+      {part === 'delivery' && <section className="panel space-y-4 p-4">
         <Segmented label="Home delivery" value={draft.delivery.on} onChange={(on) => ship({ on })} options={[{ id: true, label: 'On' }, { id: false, label: 'Off' }]} />
         {draft.delivery.on && (
           <>
@@ -71,10 +72,9 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
             <p className="num text-[15px] text-soft">{[1, 2, 3].map((n) => `Up to ${n * (clean(draft.delivery.stepKm) || 2)} km ₹${n * clean(draft.delivery.stepRate)}`).join(', ')}, and so on.</p>
           </>
         )}
-      </section>
+      </section>}
 
-      <section className="panel p-4">
-        <h2 className="mb-2 text-xl">Print rates</h2>
+      {part === 'rates' && <section className="panel p-4">
         {draft.paperSizes.map((s) => (
           <div key={s.id} className={`border-t border-line py-3 ${s.active === false ? 'opacity-55' : ''}`}>
             <div className="flex items-center gap-1"><input className="field flex-1 font-semibold" aria-label="Paper name" value={s.label} onChange={(e) => edit('paperSizes', s.id, { label: e.target.value })} />{showHide('paperSizes', s)}{!BUILT_IN.includes(s.id) && bin('paperSizes', s)}</div>
@@ -93,10 +93,9 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
             <button key={name} type="button" className="btn-line" onClick={() => set({ paperSizes: [...draft.paperSizes, { id: `size-${Date.now().toString(36)}`, label: 'New paper', dims: '', bwRate: 5, colorTextRate: 10, colorPhotoRate: 15, bwOnly, active: true }] })}><Plus size={18} />{name}</button>
           ))}
         </div>
-      </section>
+      </section>}
 
-      <section className="panel p-4">
-        <h2 className="mb-2 text-xl">Lamination and extras</h2>
+      {part === 'extras' && <section className="panel p-4">
         {draft.addOns.filter((a) => a.id !== 'none').map((a) => (
           <div key={a.id} className={`grid grid-cols-[1fr_6rem] gap-2 border-t border-line py-3 sm:grid-cols-[1fr_6rem_9rem_auto] ${a.active === false ? 'opacity-55' : ''}`}>
             <input className="field font-semibold" aria-label="Extra name" value={a.label} onChange={(e) => edit('addOns', a.id, { label: e.target.value })} />
@@ -106,18 +105,18 @@ export default function ShopSettings({ settings, onSaved, theme, setTheme }) {
           </div>
         ))}
         <button type="button" className="btn-line mt-1" onClick={() => set({ addOns: [...draft.addOns, { id: `addon-${Date.now().toString(36)}`, label: 'Spiral binding', price: 30, per: 'copy', active: true }] })}><Plus size={18} />Add extra</button>
-      </section>
+      </section>}
 
-      <div className="sticky bottom-[88px] z-20 flex items-center gap-3 rounded-3xl border border-line bg-paper p-3 lg:bottom-3">
-        <p role="status" className={`flex-1 text-[15px] ${/^(Not|Keep)/.test(state) ? 'text-bad' : 'text-soft'}`}>{state === 'saving' ? 'Saving' : state || (dirty ? 'Changes not saved yet' : 'Rates are up to date')}</p>
+      {(dirty || ['shop', 'rates', 'delivery', 'extras'].includes(part)) && <div className="sticky bottom-[88px] z-20 flex items-center gap-3 rounded-3xl border border-line bg-paper p-3 lg:bottom-3">
+        <p role="status" className={`flex-1 text-[15px] ${/^(Not|Keep)/.test(state) ? 'text-bad' : 'text-soft'}`}>{state === 'saving' ? 'Saving' : state || (dirty ? 'Changes not saved yet' : 'Everything is saved')}</p>
         <button type="button" className="btn-main" disabled={!dirty || state === 'saving'} onClick={save}>{state === 'saving' && <Loader2 size={18} className="animate-spin" />}Save changes</button>
-      </div>
+      </div>}
 
-      <section className="panel space-y-4 p-4">
+      {part === 'lock' && <section className="panel space-y-4 p-4">
         <h2 className="text-xl">This device</h2>
         <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
         <Password />
-      </section>
+      </section>}
     </div>
   );
 }

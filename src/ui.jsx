@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Minus, Plus, X } from 'lucide-react';
+import { useBack } from './lib/back';
 
 export function Logo({ size = 44, counter = false }) {
   return <img src={`./icons/${counter ? 'counter' : 'customer'}-192.png`} width={size} height={size} alt="" className="shrink-0" />;
@@ -23,7 +24,19 @@ export function TopBar({ over, name, counter, children }) {
 export const roundBtn = 'flex h-12 min-w-[48px] shrink-0 items-center justify-center rounded-full bg-paper px-3 font-semibold text-ink shadow-soft';
 
 /* Floating dark dock */
-export function Dock({ tabs, active, onChange, className = '', light = false }) {
+export function Dock({ tabs, active, onChange, className = '', light = false, flat = false }) {
+  if (flat) return (
+    <nav className={`-mb-[max(10px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] flex border-t border-line bg-paper pb-[max(4px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-soft ${className}`}>
+      {tabs.map(([id, Icon, name, badge]) => (
+        <button key={id} type="button" aria-current={active === id ? 'page' : undefined} onClick={() => onChange(id)}
+          className={`relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-[13px] leading-tight ${active === id ? 'font-semibold text-violet' : 'font-medium'}`}>
+          {active === id && <span aria-hidden="true" className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-violet" />}
+          <Icon size={24} strokeWidth={active === id ? 2.4 : 2} />{name}
+          {badge > 0 && <span className="num absolute left-[calc(50%+6px)] top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-sun px-1 text-[12px] font-semibold text-letter">{badge}</span>}
+        </button>
+      ))}
+    </nav>
+  );
   if (light) return (
     <nav className={`mx-4 mb-3 flex gap-1 rounded-[28px] bg-paper p-1.5 text-soft shadow-dock ring-1 ring-line ${className}`}>
       {tabs.map(([id, Icon, name, badge]) => (
@@ -128,6 +141,7 @@ export function Modal({ title, label, onClose, children, footer, ...page }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
+  useBack(onClose);
   useEffect(() => {
     const back = document.activeElement;
     ref.current?.focus();

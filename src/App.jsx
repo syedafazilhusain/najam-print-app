@@ -35,17 +35,18 @@ export default function App() {
     return () => { window.removeEventListener('hashchange', go); document.removeEventListener('visibilitychange', wake); clearInterval(t); };
   }, []);
 
+  const T = (l) => l[screen === 'customer' ? Math.max(0, ['en', 'hi', 'ur'].indexOf(document.documentElement.lang)) : 0];
   const Screen = { customer: CustomerMobileApp, counter: CounterMobileApp, site: Website }[screen];
   return (
     <Oops>
       {update && (
         <div role="status" className="safe-t fixed inset-x-0 top-0 z-[41] bg-violet text-white">
           <div className="flex h-[58px] items-center justify-between gap-3 px-4 py-2">
-            <span className="text-[15px] font-medium leading-tight">{update === 'apk' ? 'New app version is out' : 'App update available'}</span>
+            <span className="text-[15px] font-medium leading-tight">{T(update === 'apk' ? ['New app version is out', 'ऐप का नया वर्ज़न आया है', 'ایپ کا نیا ورژن آیا ہے'] : ['App update available', 'ऐप का अपडेट आया है', 'ایپ کا اپ ڈیٹ آیا ہے'])}</span>
             <button type="button" className="btn min-h-[42px] bg-white px-4 text-[15px] text-letter" onClick={() => {
               if (update === 'apk') window.location.assign(`./app/${screen === 'counter' ? 'NajamCounter' : 'NajamPrint'}.apk`);
               else window.location.reload();
-            }}>{update === 'apk' ? 'Download' : 'Update'}</button>
+            }}>{T(update === 'apk' ? ['Download', 'डाउनलोड करें', 'ڈاؤن لوڈ کریں'] : ['Update', 'अपडेट करें', 'اپ ڈیٹ کریں'])}</button>
           </div>
         </div>
       )}

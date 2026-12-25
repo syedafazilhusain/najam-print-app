@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useBack } from '../lib/back';
+import Reasons from './Reasons';
 import { Check, Phone, X } from 'lucide-react';
 import { getSignedDownloadUrl } from '../lib/supabase';
 import { ringLoud, triggerVibration } from '../utils/notify';
@@ -10,6 +12,10 @@ import { VoicePlayer } from './Voice';
 /* Full-screen question for each new order. It rings until someone answers, for up to a minute. */
 export default function Incoming({ order: o, count, should, sound, decide, later, pickup, note }) {
   const box = useRef(null);
+  const [no, setNo] = useState(false);
+  const [why, setWhy] = useState('');
+  useEffect(() => { setNo(false); setWhy(''); }, [o.id]);
+  useBack(() => (no ? setNo(false) : later()));
   useEffect(() => { box.current?.focus(); }, [o.id]);
   useEffect(() => {
     if (!sound) return undefined;
@@ -44,11 +50,12 @@ export default function Incoming({ order: o, count, should, sound, decide, later
           {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="btn num mt-3 w-full border border-letter/20"><Phone size={18} />{o.customerPhone}</a>}
         </div>
         <div className="safe-b sticky bottom-0 mt-auto bg-c1 pt-5">
-          <div className="grid grid-cols-[1fr_1.6fr] gap-3">
-            <button type="button" className="btn min-h-[72px] bg-white text-[18px] text-[#BE1E34]" onClick={() => decide(o, 'cancelled')}><X size={24} />Reject</button>
+          {no ? <div className="rounded-[26px] bg-white/45 p-4"><p className="mb-2.5 text-[17px] font-semibold">Why? The customer will read this.</p><Reasons light value={why} onChange={setWhy} />
+            <div className="mt-3 grid grid-cols-2 gap-3"><button type="button" className="btn min-h-[58px] bg-white" onClick={() => setNo(false)}>Go back</button><button type="button" className="btn min-h-[58px] bg-[#BE1E34] text-white" onClick={() => decide(o, 'cancelled', why)}>Reject order</button></div></div> : <div className="grid grid-cols-[1fr_1.6fr] gap-3">
+            <button type="button" className="btn min-h-[72px] bg-white text-[18px] text-[#BE1E34]" onClick={() => setNo(true)}><X size={24} />Reject</button>
             <button type="button" className="btn min-h-[72px] bg-letter text-[20px] text-white" onClick={() => decide(o, 'accepted')}><Check size={26} />Approve</button>
-          </div>
-          <button type="button" className="btn w-full" onClick={later}>Decide later</button>
+          </div>}
+          <button type="button" className={`btn w-full ${no ? 'hidden' : ''}`} onClick={later}>Decide later</button>
         </div>
       </div>
     </div>

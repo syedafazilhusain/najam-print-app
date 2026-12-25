@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBack } from '../lib/back';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Download, Loader2, Play, WifiOff, X } from 'lucide-react';
 import { KAGZU } from '../data/videos';
@@ -66,6 +67,7 @@ function Player({ L, list, id, go, onClose }) {
   const box = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
+  useBack(onClose);
   const [film, setFilm] = useState(null); // {id, blob, url}
   const [part, setPart] = useState(0);
   const [bad, setBad] = useState(false);

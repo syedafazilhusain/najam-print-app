@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useBack } from '../lib/back';
 import { FileUp } from 'lucide-react';
 import { isNight, opensLine, timeLeft } from '../lib/hours';
 import { useLine } from '../lib/lines';
@@ -19,6 +20,7 @@ export default function ClosedScreen({ L, st, now, canOrder, onSend, onClose }) 
   const night = st.kind !== 'break' && isNight(now);
   // A holiday with a reason gets no joke: the reason may be a sad one.
   const line = useLine(L, st.note ? '' : st.kind === 'break' ? 'break' : st.kind === 'holiday' ? 'holiday' : night ? 'night' : 'day');
+  useBack(onClose);
   useEffect(() => {
     ref.current?.focus();
     const key = (e) => e.key === 'Escape' && onClose();

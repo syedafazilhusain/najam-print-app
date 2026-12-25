@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
+import { useBack } from '../lib/back';
 import { customerLogin } from '../lib/supabase';
 import { Labelled } from '../ui';
 import { LANGS } from './LangPicker';
@@ -20,6 +21,7 @@ export default function Login({ L, me, mode, lang, setLang, onSaved, onClose }) 
   const [phone, setPhone] = useState(me?.phone || '');
   const [errs, setErrs] = useState({});
   const [busy, setBusy] = useState(false);
+  useBack(() => !busy && onClose());
 
   const save = async (ev) => {
     ev.preventDefault();

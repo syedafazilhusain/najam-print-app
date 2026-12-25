@@ -48,8 +48,8 @@ export const PAPER_SIZES = [
 
 export const COLOR_MODES = [
   { id: 'bw', label: 'Black & White', short: 'B&W', hint: '₹2/pg · 50+ = ₹1.5' },
-  { id: 'color-text', label: 'Color Text', short: 'Color Text', hint: '₹5/pg on A4' },
-  { id: 'color-photo', label: 'Color Photo', short: 'Color Photo', hint: '₹10/pg on A4' },
+  { id: 'color-text', label: 'Colour text', short: 'Colour text', hint: '₹5/pg on A4' },
+  { id: 'color-photo', label: 'Colour photo', short: 'Colour photo', hint: '₹10/pg on A4' },
 ];
 
 export const LAMINATION_OPTIONS = [
