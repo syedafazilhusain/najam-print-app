@@ -357,7 +357,7 @@ export default function CustomerMobileApp() {
           </div>
         )}
         <div className="safe-b pointer-events-none bg-gradient-to-t from-page from-55% to-transparent pt-3">
-          <Dock light className="pointer-events-auto" active={tab} onChange={setTab} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
+          <Dock light className="pointer-events-auto" active={tab} onChange={(t) => (t === 'scan' ? setScanning(true) : setTab(t))} tabs={[['print', Printer, words(L, look.tabs.print, 'Print', 'प्रिंट')], ['orders', ReceiptText, words(L, look.tabs.orders, 'Orders', 'ऑर्डर'), active.length], ['scan', ScanLine, words(L, look.tabs.scan, 'Scan', 'स्कैन', 'اسکین')], ['shop', Store, words(L, look.tabs.shop, 'Shop', 'दुकान')]]} />
         </div>
       </div>
 

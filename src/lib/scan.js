@@ -183,7 +183,7 @@ export function findPaper(img, card) {
   if (!top || top.avg < 0.52 || top.low < 0.26) return null;
   const mx = top.q.reduce((a, c) => a + c[0], 0) / 4; const my = top.q.reduce((a, c) => a + c[1], 0) / 4;
   // a hair inside, so that no line of the table shows
-  return top.q.map(([x, y]) => [Math.min(1, Math.max(0, (x + (mx - x) * 0.009 + 0.5) / w)), Math.min(1, Math.max(0, (y + (my - y) * 0.009 + 0.5) / h))]);
+  return top.q.map(([x, y]) => [Math.min(1, Math.max(0, (x + (mx - x) * 0.014 + 0.5) / w)), Math.min(1, Math.max(0, (y + (my - y) * 0.014 + 0.5) / h))]);
 }
 
 /** True when the four corners make a shape that can be straightened. */

@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Check, ChevronLeft, ChevronRight, Crop, Download, FileText, IdCard, Images, Loader2, Plus, Printer, RotateCw, Share2, Trash2, X } from 'lucide-react';
+import { Camera, Check, Flashlight, FlashlightOff, FolderOpen, ChevronLeft, ChevronRight, Crop, Download, FileText, IdCard, Images, Loader2, Plus, Printer, RotateCw, Share2, Trash2, X } from 'lucide-react';
 import { FILTERS, WHOLE, clean, findPaper, flatten, goodShape, makePdf } from '../lib/scan';
 import { allScans, dropScan, keepScan, loadDraft, markOpen, saveDraft } from '../lib/scans';
-import { isApp, saveBlob } from '../lib/native';
+import { appVersion, isApp, saveBlob } from '../lib/native';
 
 const MAX_PAGES = 30;
 const CARD = 85.6 / 53.98;
 const rest = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 20))); // lets the screen draw first
+const canSee = () => Boolean(navigator.mediaDevices?.getUserMedia) && (!isApp() || appVersion() >= 14); // older apps may not use the camera inside
 const id = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 async function pixels(blob, max) {
@@ -45,7 +46,7 @@ export default function Scanner({ L, onPrint, onClose }) {
   const [pages, setPages] = useState([]);
   const [at, setAt] = useState(0);
   const [card, setCard] = useState(false);
-  const [step, setStep] = useState('start'); // start | pages | crop | done
+  const [step, setStep] = useState(canSee() ? 'camera' : 'start'); // camera | start | pages | crop | done
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [name, setName] = useState('');
@@ -92,6 +93,9 @@ export default function Scanner({ L, onPrint, onClose }) {
     setBusy('');
   };
 
+  const eye = useRef(canSee()); // false once the camera has said no
+  // the front of a card is followed by its back
+  const after = (l, isCard, redo) => (isCard && l.length === 1 && !redo && eye.current ? 'camera' : 'pages');
   const take = async (files, isCard = card) => {
     const list = Array.from(files || []).filter((f) => f.type.startsWith('image/') || !f.type);
     if (!list.length) return;
@@ -116,11 +120,15 @@ export default function Scanner({ L, onPrint, onClose }) {
       const to = next.indexOf(fresh[0]);
       setPages(next); setAt(to);
       const lost = fresh.length === 1 && !fresh[0].found;
-      setStep(lost ? 'crop' : 'pages');
-    } else if (!pages.length) setStep('start');
+      setStep(lost ? 'crop' : after(next, isCard, old));
+    } else if (!pages.length) setStep(eye.current ? 'camera' : 'start');
     setBusy('');
   };
-  const snap = (isCard = card, redo = null) => { again.current = redo; setCard(isCard); markOpen(true); camera.current.dataset.card = isCard ? '1' : ''; camera.current.click(); };
+  const snap = (isCard = card, redo = null) => {
+    again.current = redo; setCard(isCard); setNote('');
+    if (eye.current) { setStep('camera'); return; }
+    markOpen(true); camera.current.dataset.card = isCard ? '1' : ''; camera.current.click();
+  };
   const fromAlbum = (isCard = card, redo = null) => { again.current = redo; setCard(isCard); album.current.dataset.card = isCard ? '1' : ''; album.current.multiple = !redo; album.current.click(); };
 
   const resume = async () => {
@@ -133,7 +141,7 @@ export default function Scanner({ L, onPrint, onClose }) {
     const l = pages.filter((p) => p.id !== page.id);
     if (page.view) URL.revokeObjectURL(page.view);
     setPages(l); setAt(Math.max(0, Math.min(at, l.length - 1)));
-    if (!l.length) { saveDraft(null); setStep('start'); }
+    if (!l.length) { saveDraft(null); setStep(eye.current ? 'camera' : 'start'); }
   };
   const swap = (by) => { const l = [...pages]; [l[at], l[at + by]] = [l[at + by], l[at]]; setPages(l); setAt(at + by); };
 
@@ -162,7 +170,7 @@ export default function Scanner({ L, onPrint, onClose }) {
   };
   const fileOf = (s, n = s.name) => new File([s.pdf], `${(n.trim() || s.name).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)}.pdf`, { type: 'application/pdf' });
   const named = () => { const n = name.trim() || made.name; if (n !== made.name) { const s = { ...made, name: n }; keepScan(s).then(allScans).then(setDone); setMade(s); return s; } return made; };
-  const over = () => { saveDraft(null); pages.forEach((p) => p.view && URL.revokeObjectURL(p.view)); setPages([]); setMade(null); setCard(false); setAt(0); setStep('start'); };
+  const over = () => { saveDraft(null); pages.forEach((p) => p.view && URL.revokeObjectURL(p.view)); setPages([]); setMade(null); setNote(''); setAt(0); setStep(eye.current ? 'camera' : 'start'); };
   const print = (s) => { saveDraft(null); onPrint([fileOf(s)]); };
   const keep = async (s) => { await saveBlob(s.pdf, fileOf(s).name); setNote(L('Saved on your phone.', 'फ़ोन में सेव हो गया।', 'فون میں محفوظ ہو گیا۔')); };
   const canSend = (s) => { try { return !isApp() && navigator.canShare?.({ files: [fileOf(s)] }); } catch { return false; } };
@@ -178,13 +186,18 @@ export default function Scanner({ L, onPrint, onClose }) {
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L('Scanner', 'स्कैनर', 'اسکینر')} className="fixed inset-0 z-[46] flex flex-col bg-page text-ink outline-none">
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { markOpen(false); const c = e.target.dataset.card === '1'; take(e.target.files, c).finally(() => { e.target.value = ''; }); }} />
       <input ref={album} type="file" accept="image/*" multiple hidden onChange={(e) => { const c = e.target.dataset.card === '1'; take(e.target.files, c).finally(() => { e.target.value = ''; }); }} />
+      {step === 'camera' && (
+        <Eye L={L} card={card} setCard={(c) => { if (c !== card) { setPages([]); saveDraft(null); setAt(0); } setCard(c); }} count={pages.length} locked={pages.length > 0} note={note} busy={Boolean(busy)} drafts={draft && !pages.length ? draft.pages.length : 0} onDraft={resume}
+          onShot={(b) => take([b])} onAlbum={() => fromAlbum(card, again.current)} onBack={() => (pages.length ? (again.current = null, setStep('pages')) : setStep('start'))} saved={done.length} onClose={onClose}
+          onBad={() => { eye.current = false; setNote(L('The camera is not allowed for this app. Allow it in your phone’s settings, or use the buttons here.', 'इस ऐप को कैमरे की इजाज़त नहीं है। फ़ोन की सेटिंग में दें, या यहाँ के बटन दबाएँ।', 'اس ایپ کو کیمرے کی اجازت نہیں ہے۔ فون کی سیٹنگ میں دیں، یا یہاں کے بٹن دبائیں۔')); setStep(pages.length ? 'pages' : 'start'); }} />
+      )}
       <header className="safe-t bg-brand text-white">
         <div className="mx-auto flex min-h-[60px] max-w-lg items-center gap-1 ps-4 pe-1.5">
           <h2 className="num min-w-0 flex-1 truncate text-[20px]">{title}</h2>
           <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें', 'بند کریں')} className="flex h-12 w-12 items-center justify-center"><X size={24} /></button>
         </div>
       </header>
-      {note && <p role="status" className="mx-auto w-full max-w-lg px-4 pt-3 font-semibold">{note}</p>}
+      {note && step !== 'camera' && <p role="status" className="mx-auto w-full max-w-lg px-4 pt-3 font-semibold">{note}</p>}
 
       {step === 'start' && (
         <div className="min-h-0 flex-1 overflow-y-auto"><div className="safe-b mx-auto max-w-lg space-y-3 p-4">
@@ -235,7 +248,7 @@ export default function Scanner({ L, onPrint, onClose }) {
         </div>
       )}
 
-      {step === 'crop' && page && <Corners key={page.id} L={L} page={page} lost={!page.found} onDone={(quad) => { setStep('pages'); change({ quad, found: true }); }} />}
+      {step === 'crop' && page && <Corners key={page.id} L={L} page={page} lost={!page.found} onDone={(quad) => { const fresh = !page.found; setStep(fresh ? after(pages, card) : 'pages'); change({ quad, found: true }); }} />}
 
       {step === 'done' && made && (
         <div className="min-h-0 flex-1 overflow-y-auto"><div className="safe-b mx-auto max-w-lg space-y-4 p-4">
@@ -273,6 +286,118 @@ function Saved({ L, s, onPrint, onSave, onShare, onDrop }) {
           <button type="button" className="btn min-h-[44px] px-3 text-bad" onClick={() => setSure(true)} aria-label={L('Delete', 'हटाएँ', 'ہٹائیں')}><Trash2 size={19} /></button></>}
       </div>}
     </li>
+  );
+}
+
+/* The live camera, with the paper's edges drawn while it is found. */
+function Eye({ L, card, setCard, count, locked, note, busy, drafts, onDraft, onShot, onAlbum, onBack, saved, onClose, onBad }) {
+  const video = useRef(null);
+  const track = useRef(null);
+  const [on, setOn] = useState(false);
+  const [quad, setQuad] = useState(null);
+  const [lamp, setLamp] = useState(null); // null: this phone has none
+  const [white, setWhite] = useState(false); // the blink of the shutter
+  const [box, setBox] = useState(null); // how the picture lies in the window
+  const bad = useRef(onBad);
+  bad.current = onBad;
+  const kind = useRef(card);
+  kind.current = card;
+
+  useEffect(() => {
+    let gone = false; let stream = null;
+    const stop = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; };
+    const start = async () => {
+      if (gone || stream) return;
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3264 }, height: { ideal: 2448 } } });
+        if (gone || document.hidden) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
+        [track.current] = s.getVideoTracks();
+        const v = video.current;
+        v.srcObject = s;
+        await v.play().catch(() => {});
+        const can = track.current.getCapabilities?.() || {};
+        if (can.focusMode?.includes('continuous')) track.current.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        setLamp(can.torch ? false : null);
+        setOn(true);
+      } catch { if (!gone) bad.current(); }
+    };
+    const seen = () => { if (document.hidden) { stop(); setOn(false); } else start(); };
+    start();
+    document.addEventListener('visibilitychange', seen);
+    return () => { gone = true; stop(); document.removeEventListener('visibilitychange', seen); };
+  }, []);
+
+  useEffect(() => {
+    if (!on || busy) return undefined;
+    let t; let gone = false; let miss = 0; let last = null;
+    const c = document.createElement('canvas');
+    const look = () => {
+      const v = video.current;
+      if (gone || !v) return;
+      const a = performance.now();
+      if (v.videoWidth) {
+        const k = 300 / Math.max(v.videoWidth, v.videoHeight);
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const q = findPaper(g.getImageData(0, 0, c.width, c.height), kind.current);
+        if (q) { // small shakes are smoothed, a jump is followed at once
+          const near = last && q.every((p, i) => Math.hypot(p[0] - last[i][0], p[1] - last[i][1]) < 0.06);
+          last = near ? q.map((p, i) => [last[i][0] * 0.45 + p[0] * 0.55, last[i][1] * 0.45 + p[1] * 0.55]) : q;
+          miss = 0; setQuad(last);
+        } else { miss += 1; if (miss > 2) { last = null; setQuad(null); } }
+        const r = v.getBoundingClientRect(); const s = Math.max(r.width / v.videoWidth, r.height / v.videoHeight);
+        setBox((b) => { const n = { w: v.videoWidth * s, h: v.videoHeight * s, x: (r.width - v.videoWidth * s) / 2, y: (r.height - v.videoHeight * s) / 2 }; return b && Math.abs(b.w - n.w) + Math.abs(b.h - n.h) < 1 ? b : n; });
+      }
+      t = setTimeout(look, Math.max(110, (performance.now() - a) * 1.6)); // a slow phone gets time to breathe
+    };
+    look();
+    return () => { gone = true; clearTimeout(t); };
+  }, [on, busy]);
+
+  const light = () => { const n = !lamp; track.current?.applyConstraints({ advanced: [{ torch: n }] }).then(() => setLamp(n)).catch(() => setLamp(null)); };
+  const shoot = async () => {
+    const v = video.current;
+    if (!v?.videoWidth || busy) return;
+    setWhite(true); setTimeout(() => setWhite(false), 130);
+    navigator.vibrate?.(25);
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    onShot(await jpeg(c, 0.95));
+  };
+  const chip = (yes) => `min-h-[44px] rounded-full px-5 text-[15px] font-semibold ${yes ? 'bg-sun text-letter' : 'text-white'}`;
+  const side = 'flex w-[84px] flex-col items-center gap-1 text-[13px] font-medium text-white';
+  const round = 'flex h-12 w-12 items-center justify-center rounded-full bg-white/15';
+  return (
+    <div className="fixed inset-0 z-10 flex flex-col bg-black text-white">
+      <div className="safe-t z-10 bg-black"><div className="mx-auto flex h-14 max-w-lg items-center gap-1 px-1.5">
+        <button type="button" onClick={onClose} aria-label={L('Close', 'बंद करें', 'بند کریں')} className="flex h-12 w-12 items-center justify-center"><X size={25} /></button>
+        <p role="status" className="min-w-0 flex-1 text-center text-[16px] font-semibold leading-tight">{note || (card ? (count ? L('Now the back side', 'अब पीछे का हिस्सा', 'اب پچھلا حصہ') : L('Front side of the card', 'कार्ड का आगे का हिस्सा', 'کارڈ کا اگلا حصہ')) : count ? L(`Page ${count + 1}`, `पेज ${count + 1}`, `صفحہ ${count + 1}`) : quad ? L('Paper found', 'काग़ज़ मिल गया', 'کاغذ مل گیا') : L('Point at the paper', 'काग़ज़ सामने रखें', 'کاغذ سامنے رکھیں'))}</p>
+        {lamp === null ? <span className="w-12" /> : <button type="button" onClick={light} aria-pressed={lamp} aria-label={L('Light', 'लाइट', 'لائٹ')} className={`flex h-12 w-12 items-center justify-center ${lamp ? 'text-sun' : ''}`}>{lamp ? <Flashlight size={24} /> : <FlashlightOff size={24} />}</button>}
+      </div></div>
+      <div className="relative min-h-0 flex-1 overflow-hidden" dir="ltr">
+        <video ref={video} playsInline muted autoPlay className="h-full w-full object-cover" />
+        {on && box && quad && <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} aria-hidden="true"><path d={`M${quad.map((p) => p.join(' ')).join('L')}Z`} fill="rgb(var(--sun) / .2)" stroke="rgb(var(--sun))" strokeWidth="4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /></svg>}
+        {on && card && !quad && <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 aspect-[1.586] w-[82%] max-w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border-[3px] border-dashed border-white/80" />}
+        {(!on || busy) && <Loader2 size={34} className="absolute left-1/2 top-1/2 -ml-[17px] -mt-[17px] animate-spin" />}
+        {white && <span className="absolute inset-0 bg-white" />}
+        {drafts > 0 && <button type="button" onClick={onDraft} className="absolute inset-x-4 top-3 mx-auto max-w-sm rounded-2xl bg-letter/85 px-4 py-3 text-[15px] font-semibold" dir="auto">{L('Continue your unfinished scan', 'अधूरा स्कैन पूरा करें', 'ادھورا اسکین پورا کریں')}</button>}
+      </div>
+      <div className="safe-b bg-black pt-2">
+        <div role="radiogroup" aria-label={L('What to scan', 'क्या स्कैन करना है', 'کیا اسکین کرنا ہے')} className={`flex justify-center gap-1 ${locked ? 'invisible' : ''}`}>
+          <button type="button" role="radio" aria-checked={!card} onClick={() => setCard(false)} className={chip(!card)}>{L('Paper', 'काग़ज़', 'کاغذ')}</button>
+          <button type="button" role="radio" aria-checked={card} onClick={() => setCard(true)} className={chip(card)}>{L('ID card', 'आईडी कार्ड', 'آئی ڈی کارڈ')}</button>
+        </div>
+        <div className="mx-auto flex max-w-sm items-center justify-between px-3 pb-3 pt-2">
+          <button type="button" onClick={onAlbum} disabled={busy} className={side}><span className={round}><Images size={23} /></span>{L('Photos', 'फ़ोटो', 'فوٹو')}</button>
+          <button type="button" onClick={shoot} disabled={!on || busy} aria-label={L('Take the photo', 'फ़ोटो लें', 'فوٹو لیں')} className="flex h-[78px] w-[78px] items-center justify-center rounded-full border-[4px] border-white p-1 transition active:scale-95 disabled:opacity-40"><span className="h-full w-full rounded-full bg-white" /></button>
+          {count > 0 ? <button type="button" onClick={onBack} disabled={busy} className={side}><span className="num flex h-12 w-12 items-center justify-center rounded-full bg-sun text-[17px] font-semibold text-letter">{count}</span>{L('Pages', 'पेज', 'صفحے')}</button>
+            : <button type="button" onClick={onBack} disabled={busy} className={side}><span className={round}><FolderOpen size={23} /></span>{saved ? L('My scans', 'मेरे स्कैन', 'میرے اسکین') : L('Help', 'मदद', 'مدد')}</button>}
+        </div>
+      </div>
+    </div>
   );
 }
 

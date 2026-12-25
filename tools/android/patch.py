@@ -20,12 +20,12 @@ shutil.copy('tools/android/order.ogg', res + 'raw/order.ogg')
 shutil.copytree('tools/android/pics', res + 'drawable-nodpi', dirs_exist_ok=True)
 
 allow = ['POST_NOTIFICATIONS', 'VIBRATE', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE']
-allow += ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'RECEIVE_BOOT_COMPLETED'] if kind == 'customer' else ['USE_BIOMETRIC', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
+allow += ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'CAMERA', 'RECEIVE_BOOT_COMPLETED'] if kind == 'customer' else ['USE_BIOMETRIC', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
 if store:
     allow = [p for p in allow if not p.startswith('FOREGROUND')]
 extra = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in allow)
 if kind == 'customer':
-    extra += '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
+    extra += '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
 parts = '''    <service android:name=".OrderWatch" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Tells the shop about new print orders, and a customer when an open order is ready" />
         </service>

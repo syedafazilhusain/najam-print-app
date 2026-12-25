@@ -298,7 +298,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
 
             <section className={`${card} space-y-4`}>
               <h2 className="text-xl">Buttons at the bottom</h2>
-              {[['print', 'Print'], ['orders', 'Orders'], ['shop', 'Shop']].map(([id, usual]) => <Words key={id} label={`"${usual}" button`} usual={usual} max={14} value={look.tabs[id]} onChange={(v) => set({ tabs: { ...look.tabs, [id]: v } })} />)}
+              {[['print', 'Print'], ['orders', 'Orders'], ['scan', 'Scan'], ['shop', 'Shop']].map(([id, usual]) => <Words key={id} label={`"${usual}" button`} usual={usual} max={14} value={look.tabs[id]} onChange={(v) => set({ tabs: { ...look.tabs, [id]: v } })} />)}
             </section>
 
             {Object.keys(look.words).length > 0 && (

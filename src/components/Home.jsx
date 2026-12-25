@@ -84,7 +84,6 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
 
             {look.sections.filter((x) => x.on).map((sec) => (
               <Sec key={sec.id} id={sec.id} sec={sec} motion={look.motion} still={still} play={play}>{sec.id === 'offers' ? <Banners auto={!still && look.motion.on && look.motion.auto} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
-                : sec.id === 'scan' ? <ScanCard L={L} sec={sec} scan={scan} />
                 : sec.id === 'print' ? <Prints L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
                   : sec.id === 'videos' ? <Videos L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
                     : sec.id === 'forms' ? <Forms L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
@@ -99,22 +98,6 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       )}
       {form && <Modal title={<span dir="auto">{formName(L, form)}</span>} label={formName(L, form)} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
     </div>
-  );
-}
-
-/* Opens the scanner. The little paper lies crooked until its corners are found. */
-function ScanCard({ L, sec, scan }) {
-  return (
-    <button type="button" onClick={scan} style={secVars(sec)} className="mx-4 flex w-[calc(100%-2rem)] items-center gap-4 overflow-hidden rounded-[var(--r)] bg-c6 p-4 text-start text-letter transition active:scale-[.98]">
-      <svg viewBox="0 0 96 96" className="w-[92px] shrink-0" aria-hidden="true">
-        <g transform="rotate(-7 48 48)"><rect x="25" y="17" width="46" height="62" rx="4" fill="#fff" /><path d="M33 30h20M33 39h30M33 48h30M33 57h24M33 66h14" stroke="#B9A8FF" strokeWidth="3.4" strokeLinecap="round" /></g>
-        <path d="M10 26V14a4 4 0 0 1 4-4h12M70 10h12a4 4 0 0 1 4 4v12M86 70v12a4 4 0 0 1-4 4H70M26 86H14a4 4 0 0 1-4-4V70" fill="none" stroke="#15132B" strokeWidth="5" strokeLinecap="round" />
-        <rect x="8" y="46" width="80" height="4" rx="2" fill="#FFC21A" className="scanline" />
-      </svg>
-      <span className="min-w-0 flex-1"><b data-ed={`title:${sec.id}`} className="block break-words text-[20px] font-semibold leading-tight">{say(L, sec.title, 'Scan with your phone', 'फ़ोन से स्कैन करें', 'فون سے اسکین کریں')}</b>
-        <span className="mt-1 block text-[15px] leading-snug">{L('Photo of a paper or ID card, straight and clean, as a PDF.', 'काग़ज़ या आईडी कार्ड की फ़ोटो, सीधी और साफ़ PDF बन जाएगी।', 'کاغذ یا آئی ڈی کارڈ کی فوٹو، سیدھی اور صاف PDF بن جائے گی۔')}</span></span>
-      <ChevronRight size={22} className="shrink-0 rtl:rotate-180" />
-    </button>
   );
 }
 

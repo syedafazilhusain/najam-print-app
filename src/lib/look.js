@@ -13,11 +13,11 @@ export const PALETTES = [
 ];
 export const SHAPES = { round: '24px', soft: '14px', square: '5px', circle: '999px' };
 export const CARD_COLOURS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'brand', 'letter'];
-export const SECTIONS = { offers: 'Offers', scan: 'Scanner', print: 'Print types and prices', videos: 'Videos', forms: 'Forms and certificates', note: 'Files are safe note' };
+export const SECTIONS = { offers: 'Offers', print: 'Print types and prices', videos: 'Videos', forms: 'Forms and certificates', note: 'Files are safe note' };
 
 // The ways a section can come in. Each section starts with its own.
 export const ANIMS = { none: 'No animation', up: 'From below', left: 'From the left', right: 'From the right', zoom: 'Grow', bounce: 'Bounce', flip: 'Flip', fade: 'Fade in' };
-const ANIM_OF = { top: 'up', offers: 'right', scan: 'zoom', print: 'bounce', videos: 'left', forms: 'flip', note: 'up' };
+const ANIM_OF = { top: 'up', offers: 'right', print: 'bounce', videos: 'left', forms: 'flip', note: 'up' };
 
 // The size is one number, 70 to 150. It is zoom; where things stand all together, fewer of them also fit in a line.
 export const SCALES = { s: 80, m: 100, l: 128 };
@@ -30,8 +30,8 @@ export const DEFAULT_LOOK = {
   motion: { on: true, speed: 'normal', auto: true, pages: true }, // auto: offers slide on by themselves
   colour: '#5B3DF5', accent: '#FFC21A', shape: 'round',
   top: { title: ['', '', ''], button: ['', '', ''], pic: 'kagzu', size: 'm', scale: 100, anim: ANIM_OF.top },
-  tabs: { print: ['', '', ''], orders: ['', '', ''], shop: ['', '', ''] },
-  sections: ['offers', 'scan', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', scale: 100, anim: ANIM_OF[id], shape: '', layout: id === 'print' ? 'grid' : 'row' })),
+  tabs: { print: ['', '', ''], orders: ['', '', ''], scan: ['', '', ''], shop: ['', '', ''] },
+  sections: ['offers', 'print', 'videos', 'forms', 'note'].map((id) => ({ id, on: true, title: ['', '', ''], size: 'm', scale: 100, anim: ANIM_OF[id], shape: '', layout: id === 'print' ? 'grid' : 'row' })),
   videos: null, // null: the films that come with the app
   forms: null, // null: the forms that come with the app
   words: {}, // any other line the shop wrote itself: see withOwn in prefs.js
@@ -80,7 +80,7 @@ export function cleanLook(raw) {
     else if (s.title?.[0] === 'New card' && !words(s.text, 200).some(Boolean) && !s.img) return; // added and never filled in
     else if (/^card-\w{1,20}$/.test(s.id)) sections.push({ ...base, text: words(s.text, 200), bg: one(s.bg, CARD_COLOURS, 'c4'), img: path(s.img), tap: one(s.tap, ['none', 'file', 'whatsapp', 'link'], 'none'), link: goodLink(s.link) });
   });
-  d.sections.forEach((s, i) => { if (!sections.some((x) => x.id === s.id)) sections.splice(raw?.sections && s.id !== 'scan' ? sections.length : s.id === 'scan' ? sections.findIndex((x) => x.id === 'offers') + 1 : i, 0, s); });
+  d.sections.forEach((s, i) => { if (!sections.some((x) => x.id === s.id)) sections.splice(raw?.sections ? sections.length : i, 0, s); });
   const videos = !Array.isArray(r.videos) ? null : r.videos.slice(0, 60).filter((v) => v && typeof v.id === 'string').map((v) => {
     if (builtIn(v.id)) return { id: v.id, name: words(v.name).some(Boolean) ? words(v.name) : builtIn(v.id).name };
     return path(v.src) ? { id: v.id.slice(0, 40), name: words(v.name), src: path(v.src), poster: path(v.poster), bytes: Number(v.bytes) || 0, secs: Number(v.secs) || 0 } : null;
@@ -93,7 +93,7 @@ export function cleanLook(raw) {
     colour: readable(isHex(r.colour) ? r.colour : d.colour, true), accent: readable(isHex(r.accent) ? r.accent : d.accent, false), shape: one(r.shape, ['round', 'soft', 'square'], 'round'),
     top: { title: words(r.top?.title), button: words(r.top?.button, 40), pic: r.top?.pic === 'none' ? 'none' : path(r.top?.pic) || 'kagzu', size: one(r.top?.size, ['s', 'm', 'l'], 'm'), ...withScale('top', Number.isFinite(r.top?.scale) ? r.top.scale : 100), anim: one(r.top?.anim, Object.keys(ANIMS), ANIM_OF.top) },
     motion: { on: r.motion?.on !== false, speed: one(r.motion?.speed, ['slow', 'normal', 'fast'], 'normal'), auto: r.motion?.auto !== false, pages: r.motion?.pages !== false },
-    tabs: { print: words(r.tabs?.print, 14), orders: words(r.tabs?.orders, 14), shop: words(r.tabs?.shop, 14) },
+    tabs: { print: words(r.tabs?.print, 14), orders: words(r.tabs?.orders, 14), scan: words(r.tabs?.scan, 14), shop: words(r.tabs?.shop, 14) },
     sections, videos, forms, words: ownWords(r.words),
   };
 }
