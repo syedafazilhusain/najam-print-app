@@ -1,4 +1,4 @@
-import{c as it}from"./shop-BN4nZXkc.js";/**
+import{c as it}from"./shop-CN_uPr17.js";/**
  * @license lucide-react v0.469.0 - ISC
  *
  * This source code is licensed under the ISC license.
