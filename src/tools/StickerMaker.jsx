@@ -1,0 +1,40 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { paperPdf } from '../lib/paper';
+import { FONTS } from '../lib/poster';
+import { PHRASES, RAINBOW, STICKERS, nameList, showStickers, stickerSheet } from '../lib/stickers';
+import { Labelled, Segmented } from '../ui';
+import { Chips, Outs, Screen, Previous, fileOf, useDraft } from './shell';
+
+const KEY = 'najam_stickers'; const [EN, UR, , MR] = PHRASES[0];
+const START = { lang: 'en', en: EN, ur: UR, mr: MR, design: 'soft', size: '119', colour: '', face: '', uface: '', ink: '', withNames: false, names: '' };
+/* "With family" stickers for wedding cards, in English, Urdu, both, or Marathi and Hindi. Any other words too. */
+export default function StickerMaker({ L, title, onClose, onPrint }) {
+  const [v, put, prev, bring, clear] = useDraft(KEY, START, ['lang', 'design', 'size', 'colour', 'face', 'uface']); const [busy, setBusy] = useState(''); const [note, setNote] = useState(''); const view = useRef(null); const box = useRef({}); const same = JSON.stringify({ ...v, design: 0 }); const count = v.withNames ? nameList(v.names).length : 0;
+  useEffect(() => { let on = true; const t = setTimeout(() => showStickers(v, (id, c) => { const b = box.current[id]; if (on && b) { b.width = c.width; b.height = c.height; b.getContext('2d').drawImage(c, 0, 0); } }, () => on).catch(() => {}), 200); return () => { on = false; clearTimeout(t); }; }, [same]);
+  useEffect(() => { let on = true; const t = setTimeout(() => stickerSheet({ ...v, names: nameList(v.names).slice(0, 130).join('\n') }, 1.3).then((p) => { const c = view.current; const s = p.pages[0].canvas; if (on && c) { c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); } }).catch(() => {}), 350); return () => { on = false; clearTimeout(t); }; }, [v]);
+  const make = async () => fileOf(await paperPdf(await stickerSheet(v), title), title, 'pdf');
+  const urdu = v.lang === 'ur' || v.lang === 'both'; const latin = v.lang === 'en' || v.lang === 'both';
+  return (
+    <Screen L={L} title={title} onClose={onClose} foot={<Outs L={L} make={make} onPrint={(f) => onPrint(f, { exact: true })} busy={busy} setBusy={setBusy} say={setNote} />}>
+      <div className="space-y-5">
+        {note && <p role="status" className="rounded-[20px] bg-c4 px-4 py-3 font-medium text-letter">{note}</p>}
+        <Previous L={L} prev={!v.names.trim() && prev} name={prev?.names?.split('\n')[0] || (prev?.lang === 'ur' ? prev?.ur : prev?.lang === 'mr' ? prev?.mr : prev?.en)} onClick={bring} />
+        <Segmented label={L('Language', 'भाषा')} value={v.lang} onChange={(lang) => put({ lang })} options={[{ id: 'en', label: 'English' }, { id: 'ur', label: 'اردو' }, { id: 'both', label: 'اردو + English' }, { id: 'mr', label: 'मराठी, हिंदी' }]} />
+        <div className="flex flex-wrap gap-2">{PHRASES.flatMap(([en, ur, hi, mr], i) => (v.lang === 'mr' ? [[`${i}m`, mr, { mr }], ...(hi !== mr ? [[`${i}h`, hi, { mr: hi }]] : [])] : [[i, v.lang === 'ur' ? ur : v.lang === 'both' ? `${ur}  ${en}` : en, { en, ur }]])).map(([k, t, x]) => <button key={k} type="button" dir="auto" onClick={() => put(x)} className={`min-h-[44px] rounded-[18px] px-3.5 text-[14px] font-medium ${(x.mr ? v.mr === x.mr : v.en === x.en && v.ur === x.ur) ? 'bg-act text-onact' : 'bg-tint'}`}>{t}</button>)}</div>
+        {latin && <Labelled label={L('Words in English', 'अंग्रेज़ी में शब्द', 'انگریزی میں الفاظ', 'इंग्रजीत शब्द')}><input className="field" maxLength={60} value={v.en} onChange={(e) => put({ en: e.target.value })} /></Labelled>}
+        {urdu && <Labelled label={L('Words in Urdu', 'उर्दू में शब्द', 'اردو میں الفاظ', 'उर्दूत शब्द')}><input className="field" dir="rtl" lang="ur" maxLength={60} value={v.ur} onChange={(e) => put({ ur: e.target.value })} /></Labelled>}
+        {v.lang === 'mr' && <Labelled label={L('Words', 'क्या लिखना है', 'کیا لکھنا ہے', 'शब्द')}><input className="field" maxLength={60} value={v.mr} onChange={(e) => put({ mr: e.target.value })} /></Labelled>}
+        <Labelled group label={L('Colour', 'रंग', 'رنگ')}><div className="flex flex-wrap items-center gap-2.5"><button type="button" aria-pressed={!v.colour} onClick={() => put({ colour: '' })} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${!v.colour ? 'bg-act text-onact' : 'bg-tint'}`}>{L('All colours', 'सब रंग', 'سب رنگ', 'सर्व रंग')}</button>{[...RAINBOW.slice(0, 6), '#8A6A1F', '#15131F'].map((c, i) => <button key={c} type="button" aria-pressed={v.colour === c} aria-label={`${L('Colour', 'रंग', 'رنگ')} ${i + 1}`} onClick={() => put({ colour: c })} style={{ background: c }} className={`h-11 w-11 rounded-full ring-offset-2 ring-offset-page ${v.colour === c ? 'ring-[3px] ring-violet' : ''}`} />)}</div></Labelled>
+        <Labelled group label={L('How many on one A4?', 'एक A4 पर कितने?', 'ایک A4 پر کتنے؟', 'एका A4 वर किती?')}><Chips label={L('Size', 'साइज़', 'سائز')} value={v.size} onChange={(size) => put({ size })} options={[['119', `119, ${L('small', 'छोटे', 'چھوٹے', 'लहान')}`], ['84', '84'], ['65', '65'], ['40', '40'], ['24', '24'], ['12', `12, ${L('big', 'बड़े', 'بڑے', 'मोठे')}`]]} /></Labelled>
+        <Labelled group label={L('Design', 'डिज़ाइन', 'ڈیزائن')}><div role="radiogroup" className="grid grid-cols-3 gap-2.5">{STICKERS.map(([id, name], i) => <button key={id} type="button" role="radio" aria-checked={v.design === id} onClick={() => put({ design: id })} className="text-center"><canvas ref={(c) => { box.current[id] = c; }} width="354" height="190" className={`block w-full rounded-[6px] bg-white ${v.design === id ? 'ring-[3px] ring-violet ring-offset-2 ring-offset-page' : 'ring-1 ring-line'}`} /><span className="num mt-1 block text-[13px] font-semibold leading-tight">{i + 1}. {name}</span></button>)}</div></Labelled>
+        {(latin || v.lang === 'mr') && <Labelled group label={L('Font', 'फ़ॉन्ट', 'فونٹ')}><div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4">{[['', ['inherit', 600, L('Of the design', 'डिज़ाइन वाला', 'ڈیزائن والا', 'डिझाइनमधील')]], ...Object.entries(FONTS).filter(([k]) => !['urdu', 'lalezar'].includes(k) && (v.lang !== 'mr' || ['rozha', 'baloo', 'modak'].includes(k)))].map(([k, [f, w, name, it]]) => <button key={k} type="button" aria-pressed={v.face === k} onClick={() => put({ face: k })} style={{ fontFamily: f, fontWeight: w, fontStyle: it || 'normal' }} className={`min-h-[50px] shrink-0 rounded-[16px] px-4 text-[18px] ${v.face === k ? 'bg-act text-onact' : 'bg-tint'}`}>{name}</button>)}</div></Labelled>}
+        {urdu && <Segmented label={L('Urdu font', 'उर्दू फ़ॉन्ट', 'اردو فونٹ')} value={v.uface} onChange={(uface) => put({ uface })} options={[{ id: '', label: L('Of the design', 'डिज़ाइन वाला', 'ڈیزائن والا', 'डिझाइनमधील') }, { id: 'urdu', label: 'نستعلیق' }, { id: 'lalezar', label: 'لالہ زار' }]} />}
+        <label className="flex min-h-[48px] items-center gap-3 font-semibold"><input type="checkbox" className="h-6 w-6 accent-[rgb(var(--act))]" checked={v.withNames} onChange={(e) => put({ withNames: e.target.checked, ...(e.target.checked && Number(v.size) > 65 ? { size: '65' } : {}) })} />{L('Guest names on the stickers', 'स्टिकर पर मेहमानों के नाम', 'اسٹیکر پر مہمانوں کے نام', 'स्टिकरवर पाहुण्यांची नावे')}</label>
+        {v.withNames && <Labelled label={L('Guest names', 'मेहमानों के नाम', 'مہمانوں کے نام', 'पाहुण्यांची नावे')} hint={`${L('one on each line', 'हर लाइन में एक', 'ہر لائن میں ایک', 'प्रत्येक ओळीत एक')}${count ? `, ${count}` : ''}`}><textarea className="field" dir="auto" rows={6} maxLength={40000} placeholder={'Ahmed Khan\nSalim Sheikh'} value={v.names} onChange={(e) => put({ names: e.target.value })} /></Labelled>}
+        <canvas ref={view} role="img" aria-label={title} className="block w-full rounded-[10px] bg-white shadow-soft" />
+        <p className="text-[15px] text-soft">{L('Print on A4 sticker paper and cut.', 'A4 स्टिकर पेपर पर प्रिंट करके काटें।', 'A4 اسٹیکر پیپر پر پرنٹ کر کے کاٹیں۔', 'A4 स्टिकर पेपरवर प्रिंट करून कापा.')}</p>
+        <button type="button" className="btn w-full text-soft" onClick={clear}>{L('Clear', 'हटाएँ')}</button>
+      </div>
+    </Screen>
+  );
+}

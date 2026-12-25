@@ -1,0 +1,14 @@
+import '@fontsource/anton/index.css';
+import '@fontsource/kanit/latin-800.css';
+import '@fontsource/kanit/latin-ext-800.css';
+import '@fontsource/kanit/latin-800-italic.css';
+import '@fontsource/kanit/latin-ext-800-italic.css';
+import '@fontsource/bangers/index.css';
+import '@fontsource/luckiest-guy/index.css';
+import '@fontsource/baloo-2/800.css';
+import '@fontsource/modak/index.css';
+import '@fontsource/teko/700.css';
+import '@fontsource/rozha-one/index.css';
+import '@fontsource/bowlby-one/index.css';
+import '@fontsource/lalezar/arabic-400.css';
+import '@fontsource/great-vibes/latin-400.css';

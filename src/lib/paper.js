@@ -114,8 +114,8 @@ export async function smallPicture(canvas, w = 260) {
 }
 
 /** Draws again with smaller letters while it runs over to a second page by a little. */
-export function fitted(draw, k) {
+export function fitted(draw, k, zoom = 1) { // zoom: bigger or smaller letters, as asked for
   let p;
-  for (const z of [1, 0.94, 0.88, 0.82, 0.76]) { p = draw(new Paper(k, z)); if (p.pages.length === 1) return p; }
-  return draw(new Paper(k, 1)); // it really needs more pages
+  for (const z of [zoom, 1, 0.94, 0.88, 0.82, 0.76, 0.72].filter((x) => x <= zoom)) { p = draw(new Paper(k, z)); if (p.pages.length === 1) return p; }
+  return draw(new Paper(k, zoom)); // it really needs more pages
 }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { copyText } from '../components/WordsSheet';
 import { Labelled } from '../ui';
-import { Screen, keep, kept } from './shell';
+import { Screen, Previous, useDraft } from './shell';
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const parts = (s) => s.split('-').map(Number);
@@ -16,7 +16,7 @@ export function ageOn(born, on) {
 }
 
 export default function AgeTool({ L, onClose }) {
-  const [born, setBorn] = useState(() => kept('najam_age', { born: '' }).born);
+  const [{ born }, put, prev, bring] = useDraft('najam_age', { born: '' }); const setBorn = (x) => put({ born: x });
   const [on, setOn] = useState(today);
   const [copied, setCopied] = useState(false);
   const ok = born && on && born <= on;
@@ -25,7 +25,8 @@ export default function AgeTool({ L, onClose }) {
   return (
     <Screen L={L} title={L('Age for forms', 'फ़ॉर्म के लिए उम्र', 'فارم کے لیے عمر')} onClose={onClose}>
       <div className="space-y-4">
-        <Labelled label={L('Date of birth', 'जन्म तारीख', 'تاریخ پیدائش')}><input type="date" className="field num" max={today()} value={born} onChange={(e) => { setBorn(e.target.value); keep('najam_age', { born: e.target.value }); }} /></Labelled>
+        <Previous L={L} prev={!born && prev} name={prev?.born?.split('-').reverse().join('/')} onClick={bring} />
+        <Labelled label={L('Date of birth', 'जन्म तारीख', 'تاریخ پیدائش')}><input type="date" className="field num" max={today()} value={born} onChange={(e) => { setBorn(e.target.value); }} /></Labelled>
         <Labelled label={L('Age on this date', 'किस तारीख को उम्र', 'کس تاریخ کو عمر')} hint={L('the last date written in the form', 'फ़ॉर्म में लिखी तारीख', 'فارم میں لکھی تاریخ')}><input type="date" className="field num" value={on} onChange={(e) => setOn(e.target.value)} /></Labelled>
         {born && on && !ok && <p role="alert" className="text-bad">{L('The date of birth is after the other date.', 'जन्म तारीख दूसरी तारीख के बाद की है।', 'تاریخ پیدائش دوسری تاریخ کے بعد کی ہے۔')}</p>}
         {a && (

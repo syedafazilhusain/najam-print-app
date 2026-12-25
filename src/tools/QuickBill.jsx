@@ -5,11 +5,13 @@ import { goodUpi } from '../lib/upi';
 import { rateRows } from '../lib/shop';
 import { formatINR } from '../utils/pdfUtils';
 import { Labelled } from '../ui';
-import { Screen } from './shell';
+import { Previous, Screen, keep, useDraft } from './shell';
 
 /* The bill for someone who stands at the counter: tap what was made, see the total, show the UPI code. */
 export default function QuickBill({ L, title, settings, onClose }) {
   const [n, setN] = useState({}); const [other, setOther] = useState([]); const [name, setName] = useState(''); const [cost, setCost] = useState('');
+  const [, , prev] = useDraft('najam_quickbill', { n: {}, other: [] }); const [gone, setGone] = useState(false);
+  useEffect(() => { if (Object.values(n).some(Boolean) || other.length) keep('najam_quickbill', { n, other }); }, [n, other]);
   const [given, setGiven] = useState(''); const code = useRef(null);
   const rows = useMemo(() => {
     const l = rateRows(settings, L).flatMap((r) => (r.rate2 != null ? [{ ...r, name: `${r.name}, ${r.unit}` }, { ...r, key: `${r.key}2`, name: `${r.name}, ${r.unit2}`, rate: r.rate2 }] : [r]));
@@ -28,6 +30,7 @@ export default function QuickBill({ L, title, settings, onClose }) {
   return (
     <Screen L={L} title={title} onClose={onClose} foot={<div className="flex items-center gap-3 pb-1"><span className="flex-1 text-[17px] font-semibold">{L('Total', 'कुल')}</span><b className="num text-[30px] font-bold">₹{formatINR(total)}</b></div>}>
       <div className="space-y-4">
+        <Previous L={L} prev={!gone && !total && prev} onClick={() => { setN(prev.n || {}); setOther(prev.other || []); setGone(true); }} />
         <ul className="panel divide-y divide-line">{rows.map((r) => (
           <li key={r.key} className="flex min-h-[64px] items-center gap-2 px-4 py-2">
             <span className="min-w-0 flex-1 leading-tight"><b className="block font-semibold">{r.name}</b><span className="num text-[14px] text-soft">₹{formatINR(rateOf(r))}{bulk && r.key === 'A4-bw' ? `, ${L('Bulk rate applied', 'ज़्यादा पेज का रेट लगा')}` : ''}</span></span>

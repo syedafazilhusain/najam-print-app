@@ -79,7 +79,7 @@ export function paintBehind(photo, person, colour, touched = photo) {
   const img = g.getImageData(0, 0, W, H); const d = img.data;
   const nice = touched === photo ? null : ctx(touched).getImageData(0, 0, W, H).data;
   const { w, h, a, b, raw, back } = person;
-  const to = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  const clear = colour === 'clear'; const to = clear ? [0, 0, 0] : [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)); // clear: a see-through picture of the person alone
   for (let y = 0; y < H; y += 1) {
     const sy = Math.min(h - 1, Math.max(0, ((y + 0.5) * h) / H - 0.5)); const y0 = sy | 0; const y1 = Math.min(h - 1, y0 + 1); const fy = sy - y0;
     for (let x = 0; x < W; x += 1) {
@@ -95,8 +95,9 @@ export function paintBehind(photo, person, colour, touched = photo) {
         let f = d[i + c];
         if (t < 0.99 && t > 0.02) f = Math.min(255, Math.max(0, (f - (1 - t) * near(back[c], i0, i1, i2, i3, fx, fy)) / t));
         if (nice) f = Math.min(255, Math.max(0, f + nice[i + c] - d[i + c]));
-        d[i + c] = f * t + to[c] * (1 - t);
+        d[i + c] = clear ? f : f * t + to[c] * (1 - t);
       }
+      if (clear) d[i + 3] = t * 255;
     }
   }
   g.putImageData(img, 0, 0);

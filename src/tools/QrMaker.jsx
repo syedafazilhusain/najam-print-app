@@ -3,7 +3,7 @@ import { goodUpi } from '../lib/upi';
 import { newCanvas } from '../lib/cutout';
 import { fontsFor, inkOn } from '../lib/paper';
 import { Labelled } from '../ui';
-import { Chips, Outs, Screen, fileOf, keep, kept } from './shell';
+import { Chips, Outs, Screen, Previous, fileOf, useDraft } from './shell';
 
 const COLOURS = ['#5B3DF5', '#15132B', '#0B7A4B', '#C4213A', '#1457D9', '#B8246F'];
 const esc = (s) => s.replace(/([\\;,:"])/g, '\\$1');
@@ -19,8 +19,7 @@ export function qrText(v) {
 }
 
 export default function QrMaker({ L, onClose, onPrint }) {
-  const [v, setV] = useState(() => kept('najam_qr', START));
-  const put = (x) => setV((o) => { const n = { ...o, ...x }; keep('najam_qr', { ...n, pass: '' }); return n; });
+  const [v, put, prev, bring] = useDraft('najam_qr', START, ['kind', 'colour'], (n) => ({ ...n, pass: '' }));
   const [busy, setBusy] = useState(''); const [note, setNote] = useState('');
   const view = useRef(null);
   const text = qrText(v);
@@ -57,6 +56,7 @@ export default function QrMaker({ L, onClose, onPrint }) {
   return (
     <Screen L={L} title={L('QR maker', 'QR बनाएँ', 'QR بنائیں')} onClose={onClose} foot={text && <Outs L={L} make={make} onPrint={onPrint} busy={busy} setBusy={setBusy} say={setNote} />}>
       <div className="space-y-4">
+        <Previous L={L} prev={!text && prev} name={prev?.name || prev?.link || prev?.phone} onClick={bring} />
         <Chips label={L('What is it for?', 'किसके लिए?', 'کس کے لیے؟')} value={v.kind} onChange={(kind) => put({ kind, title: '' })} options={[['link', L('Link or text', 'लिंक या टेक्स्ट', 'لنک یا ٹیکسٹ')], ['upi', L('UPI payment', 'UPI पेमेंट', 'UPI پیمنٹ')], ['wifi', 'WiFi'], ['chat', 'WhatsApp'], ['card', L('Contact', 'कॉन्टैक्ट', 'کانٹیکٹ')]]} />
         {v.kind === 'link' && field('link', L('Link or text', 'लिंक या टेक्स्ट', 'لنک یا ٹیکسٹ'), { max: 600, eg: 'https://' })}
         {v.kind === 'upi' && <>{field('name', L('Name of the shop or person', 'दुकान या व्यक्ति का नाम', 'دکان یا شخص کا نام'))}{field('upi', 'UPI ID', { dir: 'ltr', eg: 'name@bank' })}{v.upi.trim().length > 3 && !goodUpi(v.upi.trim()) && <p className="text-bad">{L('A UPI ID looks like name@bank.', 'UPI ID ऐसी होती है: name@bank', 'UPI ID ایسی ہوتی ہے: name@bank')}</p>}{field('amount', L('Amount', 'रकम', 'رقم'), { hint: maybe, mode: 'decimal', dir: 'ltr', max: 8 })}<p className="text-[15px] text-soft">{L('Scan it once yourself and check the name before you put it up.', 'लगाने से पहले एक बार खुद स्कैन करके नाम देख लें।', 'لگانے سے پہلے ایک بار خود اسکین کر کے نام دیکھ لیں۔')}</p></>}

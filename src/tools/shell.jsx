@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useRef } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Download, Loader2, Printer, Share2 } from 'lucide-react';
+import { ArrowLeft, Download, History, Loader2, Printer, Share2 } from 'lucide-react';
 import { useBack } from '../lib/back';
 import { canSendFile, saveBlob, sendFile } from '../lib/native';
 
@@ -63,3 +63,22 @@ const NAME = /[\\/:*?"<>|]+/g;
 export const fileOf = (blob, name, ext) => new File([blob], `${name.replace(NAME, ' ').trim().slice(0, 60) || 'Najam Print'}.${ext}`, { type: blob.type });
 export const kept = (key, usual) => { try { return { ...usual, ...JSON.parse(localStorage.getItem(key)) }; } catch { return usual; } };
 export const keep = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* full or private */ } };
+
+/* A form that is empty every time it is opened. What was in it the last time can be brought back with one button.
+   hold: what stays as it was (language, design, colour). Gives [values, put, previous, bring, clear]. */
+const filled = (v, start, hold) => Object.keys(v || {}).some((k) => !hold.includes(k) && k !== 'date' && JSON.stringify(v[k]) !== JSON.stringify(start[k]) && (typeof v[k] !== 'string' || v[k].trim()));
+export function useDraft(key, start, hold = [], clean = (v) => v) {
+  const PREV = `${key}_prev`; const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const first = useRef(null);
+  if (!first.current) {
+    const old = read(key); if (filled(old, start, hold)) { keep(PREV, old); try { localStorage.removeItem(key); } catch { /* private mode */ } } const same = {}; hold.forEach((k) => { if (old && old[k] !== undefined) same[k] = old[k]; });
+    first.current = { v: { ...start, ...same }, prev: read(PREV) }; keep(key, first.current.v);
+  }
+  const [v, setV] = useState(first.current.v); const [prev, setPrev] = useState(first.current.prev);
+  const put = (x) => setV((o) => { const n = { ...o, ...x }; keep(key, clean(n)); return n; });
+  const all = (n) => { keep(key, clean(n)); setV(n); };
+  const bring = () => { const n = { ...start, ...prev }; all(n); setPrev(null); return n; };
+  const clear = () => { const n = { ...start }; hold.forEach((k) => { n[k] = v[k]; }); if (filled(v, start, hold)) { keep(PREV, clean(v)); setPrev(clean(v)); } all(n); };
+  return [v, put, prev, bring, clear, all];
+}
+export const Previous = ({ L, prev, name, onClick }) => (prev ? <button type="button" className="btn-line w-full" onClick={onClick}><History size={19} />{L('Bring back the previous one', 'पिछला वाला वापस लाएँ', 'پچھلا والا واپس لائیں', 'मागचे परत आणा')}{name ? <span className="max-w-[40%] truncate font-normal text-soft" dir="auto">{name}</span> : null}</button> : null);

@@ -8,7 +8,20 @@ export const BIO = {
   ur: ['تعارف نامہ برائے نکاح', ['ذاتی معلومات', ['نام', 'تاریخ پیدائش', 'جائے پیدائش', 'قد', 'رنگ', 'مسلک اور برادری', 'قرآن اور دینی تعلیم', 'تعلیم', 'نوکری یا کاروبار', 'آمدنی']], ['خاندان کی معلومات', ['والد', 'والد کا کام', 'والدہ', 'والدہ کا کام', 'بھائی', 'بہنیں', 'آبائی وطن']], ['رابطہ', ['موبائل', 'پتہ']]],
 };
 export const HEADS = ['بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْمِ', 'Bismillahir Rahmanir Rahim', '786', ''];
-export const biodataStart = (lang) => ({ v: 2, lang: BIO[lang] ? lang : 'en', head: HEADS[0], design: 'mehrab', colour: '#0B6B4F', values: [[], [], []], extra: [] });
+export const biodataStart = (lang) => ({ v: 2, lang: BIO[lang] ? lang : 'en', head: HEADS[0], design: 'mehrab', colour: '#0B6B4F', values: [[], [], []], extra: [], about: '', want: '', photos: [], zoom: 1, hide: false });
+export const BIO_MORE = { en: ['A few words', 'About', 'Looking for', 'years', 'Photos'], hi: ['कुछ और बातें', 'अपने बारे में', 'कैसा रिश्ता चाहिए', 'साल', 'तस्वीरें'], mr: ['आणखी थोडे', 'स्वतःबद्दल', 'कसे स्थळ हवे', 'वर्षे', 'फोटो'], ur: ['کچھ اور باتیں', 'اپنے بارے میں', 'کیسا رشتہ چاہیے', 'سال', 'تصاویر'] };
+export const BIO_LINES = {
+  en: [['Simple, polite and home loving.', 'Prays regularly and respects elders.', 'Likes cooking and reading.', 'Hard working and settled in business.'], ['A deendar and educated family.', 'A settled boy with a good job or business.', 'A simple, homely and educated girl.', 'No dowry, simple nikah.']],
+  hi: [['सीधे-सादे, बाअख़लाक़ और घरेलू मिज़ाज।', 'नमाज़ की पाबंद, बड़ों का अदब करने वाली।', 'खाना बनाने और पढ़ने का शौक़।', 'मेहनती और अपने कारोबार में सेटल।'], ['दीनदार और पढ़ा-लिखा घराना।', 'सेटल लड़का, अच्छी नौकरी या कारोबार।', 'सीधी-सादी, घरेलू और पढ़ी-लिखी लड़की।', 'बिना जहेज़, सादा निकाह।']],
+  mr: [['साधे, नम्र आणि घरगुती स्वभाव.', 'नमाज नियमित, मोठ्यांचा आदर.', 'स्वयंपाक आणि वाचनाची आवड.', 'मेहनती आणि व्यवसायात स्थिर.'], ['दीनदार आणि सुशिक्षित कुटुंब.', 'स्थिर मुलगा, चांगली नोकरी किंवा व्यवसाय.', 'साधी, घरगुती आणि शिकलेली मुलगी.', 'हुंडा नाही, साधा निकाह.']],
+  ur: [['سادہ، بااخلاق اور گھریلو مزاج۔', 'نماز کی پابندی، بڑوں کا ادب۔', 'کھانا پکانے اور پڑھنے کا شوق۔', 'محنتی اور اپنے کاروبار میں سیٹل۔'], ['دیندار اور تعلیم یافتہ گھرانہ۔', 'سیٹل لڑکا، اچھی نوکری یا کاروبار۔', 'سادہ، گھریلو اور تعلیم یافتہ لڑکی۔', 'بغیر جہیز، سادہ نکاح۔']],
+};
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Full years from a written date of birth: 14/03/2000, 14-3-2000 or 14 March 2000. 0 when it cannot be read. */
+export function yearsOld(text, now = new Date()) {
+  const t = String(text || '').toLowerCase(); let m = /(\d{1,2})\s*[/.\- ]\s*(\d{1,2})\s*[/.\- ]\s*(\d{4})/.exec(t); let d; if (m) d = [Number(m[1]), Number(m[2]), Number(m[3])]; else { m = /(\d{1,2})\s*(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})/.exec(t); if (!m || !MONTHS.includes(m[2])) return 0; d = [Number(m[1]), MONTHS.indexOf(m[2]) + 1, Number(m[3])]; }
+  if (d[1] > 12 || d[0] > 31) return 0; const n = now.getFullYear() - d[2] - (now.getMonth() + 1 < d[1] || (now.getMonth() + 1 === d[1] && now.getDate() < d[0]) ? 1 : 0); return n > 0 && n < 100 ? n : 0;
+}
 export const SAMPLE_BIO = {
   en: [['Ayesha Khan', '14 March 2000', 'Amravati', '5 ft 4 in', 'Fair', 'Sunni, Pathan', 'Nazra Quran, Alima course', 'B.Com, B.Ed', 'Teacher'], ['Ahmed Khan', 'Business', 'Salma Khan', 'Home maker', '1, married', '1, studying', 'Achalpur'], ['98000 00001', 'Amravati']],
   hi: [['आयशा ख़ान', '14 मार्च 2000', 'अमरावती', '5 फ़ुट 4 इंच', 'गोरा', 'सुन्नी, पठान', 'नाज़रा क़ुरआन, आलिमा कोर्स', 'बी.कॉम, बी.एड', 'टीचर'], ['अहमद ख़ान', 'कारोबार', 'सलमा ख़ान', 'घर संभालती हैं', '1, शादीशुदा', '1, पढ़ रही है', 'अचलपुर'], ['98000 00001', 'अमरावती']],
@@ -91,11 +104,18 @@ export const BIODATAS = {
   khana: { kind: 'modern', name: 'Table', colour: '#33415C', pad: 56, top: 52, head: 'bar', row: 'grid', back(g, c) { paint(g, '#FFFFFF'); paint(g, c, 0, 0, PW, 12); paint(g, GOLD, 0, 12, PW, 3); paint(g, c, 0, PH - 12, PW, 12); } },
 };
 
-export async function biodata(v, photo, k) {
+export async function biodata(v, photo, k, photos = []) {
   const [title, ...parts] = BIO[v.lang]; const rtl = v.lang === 'ur'; const D = BIODATAS[v.design] || BIODATAS.mehrab; const c = v.colour;
-  await fontsFor(JSON.stringify(v) + JSON.stringify(BIO[v.lang]), true);
-  const list = parts.map(([name, labels], i) => ({ name, rows: labels.map((l, j) => [l, (v.values[i]?.[j] || '').trim(), i === 0 && j === 0]).concat(i === 1 ? v.extra.map((e) => [(e.a || '').trim(), (e.b || '').trim()]) : []).filter((r) => r[1]) })).filter((x) => x.rows.length);
-  return fitted((p) => sheet(p, { v, photo, title, list, rtl, D, c }), k);
+  await fontsFor(JSON.stringify({ ...v, photo: '', photos: 0 }) + JSON.stringify(BIO[v.lang]) + BIO_MORE[v.lang].join(''), true); const M = BIO_MORE[v.lang];
+  const list = parts.map(([name, labels], i) => ({ name, rows: labels.map((l, j) => [l, (v.values[i]?.[j] || '').trim(), i === 0 && j === 0]).concat(i === 1 ? v.extra.map((e) => [(e.a || '').trim(), (e.b || '').trim()]) : []).filter((r) => r[1]) })).filter((x, i) => x.rows.length && !(v.hide && i === 2));
+  const words = [[M[1], (v.about || '').trim()], [M[2], (v.want || '').trim()]].filter((r) => r[1]); if (words.length) list.splice(Math.min(2, list.length), 0, { name: M[0], rows: words });
+  const old = v.age ? yearsOld(v.values[0]?.[1]) : 0; if (old) list[0].rows = list[0].rows.map((r) => (r[0] === parts[0][1][1] ? [r[0], `${r[1]} (${old} ${M[3]})`, r[2]] : r));
+  const p = fitted((q) => sheet(q, { v, photo, title, list, rtl, D, c }), k, v.zoom);
+  if (photos.length) { // more photos on a page of their own, in the same design
+    p.n = p.pages.length - 1; p.top = Math.max(100, Math.min(150, D.top)); p.next(); const l = D.pad; const w = PW - D.pad - (D.right || D.pad); const foot = Math.max(D.foot || 0, 76); p.text(M[4], { x: l, w, size: 24, weight: 700, align: 'center', colour: D.ink ? GOLD : c, face: rtl ? undefined : 'deco', after: 12 }); const top = p.y; const high = PH - foot - top; const gap = 18; const cols = photos.length > 2 ? 2 : 1; const rows = Math.ceil(photos.length / cols);
+    photos.forEach((i, n) => { const last = n === photos.length - 1 && photos.length % cols === 1; const W1 = (w - (cols - 1) * gap) / cols; const H1 = (high - (rows - 1) * gap) / rows; const s = Math.min(W1 / i.width, H1 / i.height); const a = i.width * s; const b = i.height * s; const x = l + (last ? (w - W1) / 2 : (n % cols) * (W1 + gap)) + (W1 - a) / 2; const y = top + Math.floor(n / cols) * (H1 + gap) + (H1 - b) / 2; p.photo(i, x, y, a, b, 8); round(p.g, x - 4, y - 4, a + 8, b + 8, 11, '', GOLD, 2); });
+  }
+  return p;
 }
 function sheet(p, { v, photo, title, list, rtl, D, c }) {
   const dark = D.ink; const INK = dark ? dark[0] : '#1B1930'; const SOFT = dark ? dark[1] : '#5A5148'; const C = dark ? GOLD : c; const thin = dark ? 'rgba(201,162,75,.35)' : mix(c, 0.8);
@@ -114,7 +134,7 @@ function sheet(p, { v, photo, title, list, rtl, D, c }) {
     if (v.head) p.text(v.head, { size: 19, weight: 600, colour: C, align: D.start ? headAt : at, after: 2 });
     p.text(title, { size: D.start ? 36 : 33, weight: 700, colour: C, align: at, face: deco, after: 2 });
     if (D.start) { p.box(rtl ? p.left + p.wide - 90 : p.left, p.y, 90, 4, GOLD); p.y += 20; } else { const m = p.left + p.wide / 2; p.box(m - 72, p.y + 4, 56, 1.6, GOLD); p.box(m + 16, p.y + 4, 56, 1.6, GOLD); star8(g0, m, p.y + 5, 5, GOLD, dark ? c : '#FFFFFF'); p.y += 26; }
-    if (photo && D.mid) { const w = 144; const h = 172; const x = p.left + (p.wide - w) / 2; const y = p.y; const r = D.serif ? 4 : 72; p.photo(photo, x, y, w, h, r); round(g0, x - 4, y - 4, w + 8, h + 8, r + 4, '', GOLD, 3); p.y = y + h + 12; }
+    if (photo && D.mid) { const s1 = p.z < 0.9 ? 0.74 : 1; const w = 144 * s1; const h = 172 * s1; const x = p.left + (p.wide - w) / 2; const y = p.y; const r = D.serif ? 4 : 72; p.photo(photo, x, y, w, h, r); round(g0, x - 4, y - 4, w + 8, h + 8, r + 4, '', GOLD, 3); p.y = y + h + 12; }
     else if (photo && D.sheet !== 'cards') { near = p.y + 192; const x = rtl ? p.left : p.left + p.wide - 142; p.photo(photo, x, p.y + 4, 142, 176, 6); round(g0, x - 4, p.y, 150, 184, 8, '', GOLD, 2); }
   }
   const beside = () => (p.n === 0 && p.y < near ? 170 : 0); let count = 0;
@@ -128,7 +148,7 @@ function sheet(p, { v, photo, title, list, rtl, D, c }) {
     const t = p.y; p.text(name, { x: rtl ? x + w - a + (gap ? 4 : 0) : x + gap * 0.8, w: a - gap, size: 15, colour: SOFT });
     if (D.row === 'colon') { p.go(n, t); p.text(':', { x: rtl ? x + w - a - 16 : x + a + 4, w: 10, size: 15, colour: SOFT }); }
     p.go(n, t); p.text(value, { x: rtl ? x + gap : x + a + (gap || 20), w: w - a - 22 - gap, ...o, align: rtl && !/[\u0600-\u06ff]/.test(value) ? 'end' : 'start' });
-    p.go(n, y + h); if (D.row === 'plain') { p.box(x, p.y + 1, w, 0.8, thin); p.y += 2; } p.y += D.row === 'grid' ? 8 : D.row === 'zebra' ? 4 : 5;
+    p.go(n, y + h); if (D.row === 'plain') { p.box(x, p.y + 1, w, 0.8, thin); p.y += 2; } p.y += D.row === 'grid' ? 8 : (D.row === 'zebra' ? 4 : 5) * p.z ** 3;
   };
   const heading = (name) => {
     p.need(84); const cut = beside(); const w = p.wide - cut; const x = p.left + (rtl ? cut : 0); const y = p.y; const g = p.g;
@@ -158,6 +178,13 @@ function sheet(p, { v, photo, title, list, rtl, D, c }) {
     });
     return p;
   }
-  list.forEach((x, i) => { if (i && p.n === 0 && p.y < near) p.y = near; p.y += i ? 15 : 0; part(x); });
+  list.forEach((x, i) => { if (i && p.n === 0 && p.y < near) p.y = near; p.y += i ? 15 * p.z ** 2 : 0; part(x); });
   return p;
+}
+
+/** The same biodata as lines for a Word file. */
+export function bioWords(v) {
+  const [title, ...parts] = BIO[v.lang]; const M = BIO_MORE[v.lang]; const out = [{ t: v.head, size: 14, align: 'center', colour: v.colour }, { t: title, size: 20, bold: true, align: 'center', colour: v.colour, after: 10 }].filter((x) => x.t);
+  parts.forEach(([name, labels], i) => { const rows = labels.map((l, j) => [l, (v.values[i]?.[j] || '').trim()]).concat(i === 1 ? v.extra.map((e) => [e.a || '', (e.b || '').trim()]) : []).filter((r) => r[1]); if (!rows.length || (v.hide && i === 2)) return; out.push({ t: name, size: 14, bold: true, colour: v.colour, line: true, after: 6 }); rows.forEach(([a, b]) => out.push({ t: `${a}: ${b}`, size: 12 })); });
+  [[M[1], v.about], [M[2], v.want]].forEach(([a, b]) => { if ((b || '').trim()) out.push({ t: a, size: 14, bold: true, colour: v.colour, line: true, after: 6 }, { t: b.trim(), size: 12 }); }); return out;
 }

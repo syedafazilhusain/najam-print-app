@@ -1,8 +1,8 @@
 import { ENDS, LETTERS } from '../data/letters';
 import { PW, Paper, fontsFor } from './paper';
 
-export { JOBS, RESUMES, SAMPLE_JOB, resume } from './resumes';
-export { BIO, BIODATAS, HEADS, SAMPLE_BIO, biodata, biodataStart } from './biodatas';
+export { JOBS, RESUMES, SAMPLE_JOB, coverText, resume, resumeWords } from './resumes';
+export { BIO, BIODATAS, BIO_LINES, HEADS, SAMPLE_BIO, bioWords, biodata, biodataStart, yearsOld } from './biodatas';
 
 /* ---------- applications ---------- */
 const showDate = (s) => (/^\d{4}-\d\d-\d\d$/.test(s || '') ? s.split('-').reverse().join('/') : s);
