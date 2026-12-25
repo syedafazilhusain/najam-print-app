@@ -277,11 +277,11 @@ export default function CustomerMobileApp() {
 
   // White clock and battery icons over the violet top; the login screen is light.
   useEffect(() => {
-    const light = login || shutOut;
+    const light = (login && !pdf) || shutOut;
     const dark = !light || theme === 'dark';
     barStyle(dark);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', !light ? look.colour : dark ? '#100E20' : '#F5F4FA');
-  }, [login, shutOut, theme, look.colour]);
+  }, [login, pdf, shutOut, theme, look.colour]);
 
   // The three screens slide past each other, in the order of the buttons at the bottom.
   const was = useRef({ tab, way: '' });
@@ -366,7 +366,7 @@ export default function CustomerMobileApp() {
         </div>
       </div>
 
-      {login && (
+      {login && !pdf && (
         <Login L={L} me={me} mode={login} lang={lang} setLang={setLang} onClose={() => setLogin(null)}
           onSaved={(m) => {
             setMe(m); setSignedIn(true); checkin(); requestNotificationPermission();

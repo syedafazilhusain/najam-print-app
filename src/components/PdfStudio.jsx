@@ -295,7 +295,7 @@ const Reader = React.forwardRef(function Reader({ L, doc, night, find, at, onAt,
           {sizes && w > 0 && sizes.map((r, i) => <Sheet key={i} doc={doc} n={i + 1} w={w} h={w * r} night={night} hits={hits.get(i + 1)} root={box} label={L(`Page ${i + 1}`, `पेज ${i + 1}`, `صفحہ ${i + 1}`)} />)}
         </div>
       </div>
-      <p className="num pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-letter/85 px-3.5 py-1.5 text-[14px] font-semibold text-white">{at} / {doc.numPages}</p>
+      <p dir="ltr" className="num pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-letter/85 px-3.5 py-1.5 text-[14px] font-semibold text-white">{at} / {doc.numPages}</p>
     </div>
   );
 });
