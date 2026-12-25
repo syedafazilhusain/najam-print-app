@@ -13,6 +13,7 @@ import Addresses, { kindName } from './Addresses';
 import { FormInfo, formName } from './OtherServices';
 import Sec from './Sec';
 import Videos from './Videos';
+import { TOOLS } from '../tools/list';
 import { mediaUrl, say, secVars, shownForms } from '../lib/look';
 
 /* Violet strip behind the phone's clock, so the page never shows through it. */
@@ -45,7 +46,7 @@ const PriceTag = ({ r }) => (
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
 );
 
-export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, scan, ready, still, play }) {
+export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, scan, openTool = () => {}, ready, still, play }) {
   const { look } = settings;
   const { top } = look;
   const pic = { s: 124, m: 158, l: 190 }[top.size];
@@ -58,7 +59,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       <div className="clock-top sticky z-30 bg-brand px-4 pb-3 pt-1">
         <SearchBox L={L} value={q} onChange={setQ} />
       </div>
-      {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} scan={scan} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
+      {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} scan={scan} openTool={openTool} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
           <Sec id="top" sec={top} motion={look.motion} still={still} play={play}><section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
@@ -85,7 +86,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
             {look.sections.filter((x) => x.on).map((sec) => (
               <Sec key={sec.id} id={sec.id} sec={sec} motion={look.motion} still={still} play={play}>{sec.id === 'offers' ? <Banners auto={!still && look.motion.on && look.motion.auto} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
                 : sec.id === 'print' ? <Prints L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
-                  : sec.id === 'videos' ? <Videos L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
+                  : sec.id === 'tools' ? <Tools L={L} sec={sec} open={openTool} /> : sec.id === 'videos' ? <Videos L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
                     : sec.id === 'forms' ? <Forms L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
                       : sec.id === 'note' ? (
                         <p style={secVars(sec)} className="mx-4 flex gap-3 rounded-[var(--r)] bg-tint p-4 text-[14px]"><Lock size={19} className="mt-0.5 shrink-0 text-violet" /><span data-ed={`title:${sec.id}`}>{say(L, sec.title,
@@ -130,6 +131,26 @@ function Prints({ L, sec, rows, pick, reading }) {
             <span className={`font-semibold leading-snug ${cols === 4 && cols - left === 1 ? 'text-[12px]' : 'text-[15px]'}`}>{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</span>
           </a>
         )}
+      </div>
+    </section>
+  );
+}
+
+/* Free tools that work on the phone itself. */
+function Tools({ L, sec, open }) {
+  const grid = sec.layout === 'grid';
+  const cols = { s: 4, m: 3, l: 2 }[sec.size];
+  return (
+    <section style={secVars(sec)}>
+      <h2 data-ed={`title:${sec.id}`} className="px-4 text-[21px]">{say(L, sec.title, 'Free tools', 'फ़्री टूल्स', 'مفت ٹولز')}</h2>
+      <p className="mt-0.5 px-4 text-[15px] text-soft">{L('They work on your phone. Nothing to pay.', 'आपके फ़ोन में ही चलते हैं। कोई पैसा नहीं।', 'آپ کے فون میں ہی چلتے ہیں۔ کوئی پیسہ نہیں۔')}</p>
+      <div data-list="" className={grid ? 'mt-3 grid gap-3 px-4' : 'noscroll mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1'} style={grid ? columns(cols) : undefined}>
+        {TOOLS.map(({ id, icon: Icon, bg, name }) => (
+          <button key={id} type="button" onClick={() => open(id)} style={{ minHeight: { s: 96, m: 112, l: 126 }[sec.size], width: grid ? undefined : { s: 100, m: 116, l: 150 }[sec.size] }} className={`flex min-w-0 shrink-0 snap-start flex-col justify-between gap-2 rounded-[var(--r)] p-3 text-start text-letter transition active:scale-[.97] ${bg}`}>
+            <Icon size={{ s: 24, m: 29, l: 36 }[sec.size]} strokeWidth={1.9} />
+            <span className={`break-words font-semibold leading-tight ${{ s: 'text-[12px]', m: 'text-[14px]', l: 'text-[17px]' }[sec.size]}`}>{L(...name)}</span>
+          </button>
+        ))}
       </div>
     </section>
   );
@@ -197,17 +218,19 @@ const ALSO = {
   bw: 'xerox photocopy zerox black white print pdf document notes assignment resume form जेरॉक्स फोटोकॉपी', 'color-text': 'colour color print pdf resume chart project रंगीन कलर', 'color-photo': 'photo colour color picture image फोटो',
   A3: 'big poster drawing chart plan', 'Passport-4x6': 'passport size photo 4x6 पासपोर्ट फोटो', 'ID-card': 'aadhaar aadhar adhar voter pan license licence pvc lamination card आधार वोटर कार्ड', 'Sticker-A4': 'label school name sticker स्टिकर', 'Glossy-A4': 'glossy photo paper shiny फोटो', 'Bond-A4': 'bond paper certificate resume agreement', A5: 'small half page',
 };
-function Results({ L, q, look, rows, pick, scan, reading, openForm }) {
+function Results({ L, q, look, rows, pick, scan, openTool, reading, openForm }) {
   const hit = (text) => fuzzy(q, text);
   const prints = rows.map((r) => ({ r, s: Math.max(hit(`${r.name} ${r.hint || ''}`) + 0.2 * (hit(r.name) > 0), hit(`${r.name} ${ALSO[r.preset.paperSize] || ''} ${r.preset.paperSize === 'A4' || r.preset.paperSize === 'A3' ? ALSO[r.preset.colorMode] || '' : ''}`)) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
   const forms = shownForms(look).map((s) => { const t = s.title.join(' ').trim(); return { s, k: Math.max(hit(t) + 0.2 * (hit(t) > 0), hit(`${t} ${s.about} ${s.docs.join(' ')}`)) }; }).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
   const scans = hit('scan scanner camscanner camera pdf maker photo to pdf document स्कैन स्कैनर اسکین') > 0;
+  const tools = TOOLS.filter((t) => t.id !== 'scan' && hit(`${t.name.join(' ')} ${t.words}`) > 0);
   const line = 'flex min-h-[72px] w-full items-center gap-3.5 border-b border-line px-3.5 py-2.5 text-start last:border-0';
   return (
     <div className="min-h-[60dvh] px-4 pt-4" role="region" aria-label={L('Search results', 'खोज के नतीजे')} aria-live="polite">
-      {(scans || prints.length + forms.length > 0) && (
+      {(scans || prints.length + forms.length + tools.length > 0) && (
         <div className="panel overflow-hidden">
           {scans && <button type="button" onClick={scan} className={line}><span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-c6 text-letter"><ScanLine size={26} /></span><span className="min-w-0 flex-1 font-semibold leading-tight">{L('Scan with your phone', 'फ़ोन से स्कैन करें', 'فون سے اسکین کریں')}</span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" /></button>}
+          {tools.map(({ id, icon: Icon, bg, name }) => <button key={id} type="button" onClick={() => openTool(id)} className={line}><span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] text-letter ${bg}`}><Icon size={26} /></span><span className="min-w-0 flex-1 font-semibold leading-tight">{L(...name)}<span className="block text-[14px] font-normal text-soft">{L('Free tool', 'फ़्री टूल', 'مفت ٹول')}</span></span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" /></button>)}
           {prints.map(({ r }) => { const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode); return (
             <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} className={line}>
               <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] ${bg}`}><img src={`./art/${art}.webp`} alt="" className="w-[84%]" /></span>
@@ -223,7 +246,7 @@ function Results({ L, q, look, rows, pick, scan, reading, openForm }) {
         </div>
       )}
       <div className="py-6 text-center">
-        {!scans && !prints.length && !forms.length && <p className="mb-1 text-[18px] font-semibold">{L('Not in the list', 'लिस्ट में नहीं है')}</p>}
+        {!scans && !prints.length && !forms.length && !tools.length && <p className="mb-1 text-[18px] font-semibold">{L('Not in the list', 'लिस्ट में नहीं है')}</p>}
         <p className="text-[15px] text-soft">{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</p>
         <a className="btn-line mt-3" href={buildWhatsAppUrl(SHOP.phones[0].raw, `Hello, do you have this: ${q.trim()}`)} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />{L('Ask on WhatsApp', 'WhatsApp पर पूछें')}</a>
       </div>

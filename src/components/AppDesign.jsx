@@ -248,7 +248,7 @@ export default function AppDesign({ settings, offers, onSaved, onClose }) {
                           <Size id={s.id} s={s} put={(v) => sec(s.id, v)} />
                           <Labelled label="Animation"><Anim value={s.anim} onChange={(anim) => sec(s.id, { anim })} /></Labelled>
                           <Labelled label="Shape" group><Segmented label="Shape" value={s.shape} onChange={(shape) => sec(s.id, { shape })} options={[{ id: '', label: 'Usual' }, ...SHAPE, ...(s.id === 'print' ? [{ id: 'circle', label: 'Circle' }] : [])]} /></Labelled>
-                          {['print', 'videos', 'forms'].includes(s.id) && <Labelled label="Arrange" group><Segmented label="Arrange" value={s.layout} onChange={(layout) => sec(s.id, { layout })} options={[{ id: 'row', label: 'One line, swipe' }, { id: 'grid', label: 'All together' }]} /></Labelled>}
+                          {['print', 'tools', 'videos', 'forms'].includes(s.id) && <Labelled label="Arrange" group><Segmented label="Arrange" value={s.layout} onChange={(layout) => sec(s.id, { layout })} options={[{ id: 'row', label: 'One line, swipe' }, { id: 'grid', label: 'All together' }]} /></Labelled>}
                           {own && <button type="button" className="btn w-full text-bad" onClick={() => set({ sections: look.sections.filter((x) => x.id !== s.id) })}><Trash2 size={18} />Delete this card</button>}
                         </div>
                       )}

@@ -11,6 +11,7 @@ export const loadMe = () => {
     return m?.name && /^[6-9]\d{9}$/.test(m.phone) ? m : null; // m.asked: waiting for the shop to bring old orders back
   } catch { return null; }
 };
+export const saveMe = (m) => { try { localStorage.setItem(ME, JSON.stringify(m)); } catch { /* full */ } };
 
 // Asked once, then remembered on this phone. The number is not checked by SMS, so a number
 // alone never opens old orders: the shop allows that after a call.
@@ -32,7 +33,7 @@ export default function Login({ L, me, mode, lang, setLang, onSaved, onClose }) 
     const next = { name: name.trim(), phone: digits };
     try {
       next.asked = (await customerLogin(next)) === 'asked';
-      try { localStorage.setItem(ME, JSON.stringify(next)); } catch { /* full */ }
+      saveMe(next);
       onSaved(next);
     } catch (err) {
       setBusy(false);

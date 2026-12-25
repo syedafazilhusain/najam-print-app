@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { readJson, sha256 } from './hash';
-import { deviceName, isApp } from './native';
+import { deviceName, isApp, phoneKey } from './native';
 import { HOURS } from './hours';
 import { DELIVERY } from './delivery';
 import { cleanLook } from './look';
@@ -124,7 +124,15 @@ export async function customerLogin({ name, phone }) {
   await ensureCustomer();
   const { data, error } = await db('customer').rpc('customer_login', { p_name: name, p_phone: phone });
   if (error) throw error;
-  return data;
+  return data === 'asked' ? (await markPhone().catch(() => null)) || data : (markPhone().catch(() => {}), data);
+}
+// Tells the database which phone this is, so its old orders return after a reinstall. 'ok' when nothing is left to ask the shop.
+export async function markPhone() {
+  const key = phoneKey();
+  if (!key || !await hasSession('customer')) return null;
+  const { data, error } = await db('customer').rpc('phone_mark', { p_key: await sha256(`najam-customer:${key}`) });
+  if (error) throw error;
+  return data === 'none' ? null : data;
 }
 
 // 'open': an approved order is still going on, so nothing was deleted.

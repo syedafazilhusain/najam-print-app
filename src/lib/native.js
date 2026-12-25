@@ -21,6 +21,7 @@ export function deviceName() {
   return N() ? system : `${/Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : 'Browser'} on ${system}`;
 }
 
+export const phoneKey = () => { try { return N()?.phoneKey?.() || ''; } catch { return ''; } };
 export const bioReady = () => Boolean(N()?.bioReady?.());
 export const askBio = (title) => new Promise((done) => { window.__najamBio = done; N().askBio(title); });
 

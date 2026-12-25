@@ -205,6 +205,14 @@ public class MainActivity extends BridgeActivity {
             return OrderWatch.STORE;
         }
 
+        // The same after the app is removed and installed again; since Android 8 every maker's app gets its own, so no other app knows it.
+        @JavascriptInterface
+        public String phoneKey() {
+            if (Build.VERSION.SDK_INT < 26) return "";
+            String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+            return id == null ? "" : id;
+        }
+
         @JavascriptInterface
         public String device() {
             String maker = Build.MANUFACTURER, model = Build.MODEL;

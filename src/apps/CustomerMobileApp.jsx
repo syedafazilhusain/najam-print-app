@@ -3,7 +3,7 @@ import { Clock3, FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, Receipt
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
-import Login, { loadMe } from '../components/Login';
+import Login, { loadMe, saveMe } from '../components/Login';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { LANGS } from '../components/LangPicker';
 import { VoiceRecorder } from '../components/Voice';
@@ -25,7 +25,7 @@ import { clockAt, hoursLines, openLine, opensLine, pickupHours, noOrderLine, sho
 import { NEWS_PIC, newsLine, useLine } from '../lib/lines';
 import { holdNudges, kindOf, nudgesOn, ordered, planNudges, sawService, setNudgesOn } from '../lib/nudge';
 import ClosedScreen from '../components/ClosedScreen';
-import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
+import { createOrder, ensureCustomer, fetchOffers, fetchOrders, fetchSettings, hasSession, markPhone, subscribeOffers, subscribeOrders, subscribeSettings, uploadOrderFile } from '../lib/supabase';
 import CityCheck from '../components/CityCheck';
 import { checkin, farAway, findPhone, inArea, isNear, spotOld } from '../lib/area';
 import Account from '../components/Account';
@@ -43,6 +43,7 @@ const ALLOWED = /\.(pdf|jpe?g|png|webp|docx?|xlsx?|pptx?)$/i;
 const badRange = (f) => f.range != null && f.fileType === 'pdf' && !countRange(f.range, f.filePages);
 
 const Scanner = lazy(() => import('../components/Scanner'));
+const Tools = lazy(() => import('../tools/Tools'));
 const PdfStudio = lazy(() => import('../components/PdfStudio'));
 const MapPicker = lazy(() => import('../components/MapPicker')); // the map loads only for home delivery
 
@@ -64,7 +65,10 @@ export default function CustomerMobileApp() {
   const [login, setLogin] = useState(() => (loadMe() ? null : 'welcome')); // welcome | order | edit
   // The app opens everywhere. Only an order needs the phone to be in Amravati, so the location is asked for then.
   const [gate, setGate] = useState(false);
-  useEffect(() => { checkin(); }, []);
+  useEffect(() => {
+    checkin();
+    markPhone().then((r) => { if (r === 'ok' && loadMe()?.asked) { const m = { ...loadMe(), asked: false }; saveMe(m); setMe(m); fetchOrders('customer').then((l) => setOrders(l.filter((o) => !o.hidden))).catch(() => {}); } }).catch(() => {});
+  }, []);
   const [uid, setUid] = useState(null);
   const [offers, setOffers] = useState([]);
   const [now, setNow] = useState(Date.now);
@@ -196,10 +200,10 @@ export default function CustomerMobileApp() {
 
   // Files sent from WhatsApp and other apps with "Share" land straight on the print screen.
   const landed = useRef(null);
-  landed.current = (list) => {
+  landed.current = (list, p = null) => {
     setTab('print');
     setCheckout(false);
-    preset.current = null;
+    preset.current = p && sizes.some((s) => s.id === p.paperSize) ? p : null;
     addFiles(list);
   };
   const [cartIn, setCartIn] = useState(false); // files left from a moment ago are back
@@ -216,6 +220,8 @@ export default function CustomerMobileApp() {
   const [slide, setSlide] = useState(''); // the side the scanner comes in from
   const [scanning, setScanning] = useState(() => wasOpen() && 'files');
   const [pdf, setPdf] = useState(null); // a PDF that is open for reading: { id?, name, pdf }
+  const [tool, setTool] = useState(null); // one of the free tools
+  const openTool = (id) => { if (id === 'scan' || id === 'pdf') { setSlide(''); setScanning(id === 'scan' ? 'camera' : 'files'); } else setTool(id); };
   const [filed, setFiled] = useState(0); // goes up when a file in "My files" changes
   useEffect(() => { const t = setTimeout(() => { import('../components/Scanner'); }, 3500); return () => clearTimeout(t); }, []); // ready before it is asked for
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
@@ -297,7 +303,7 @@ export default function CustomerMobileApp() {
     if (spotOld()) findPhone().then((p) => !isNear(p) && outside()).catch(() => {}); // looked at again, quietly
   };
   const start = tab === 'print' && !placed && files.length === 0;
-  const shut = hasTimes && !open && !login && !gate && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
+  const shut = hasTimes && !open && !login && !gate && !tool && !reading && ((askedShut && !canOrder) || (seenShut !== shutKey && start));
   const barProps = { L, lang, setLang, me, places, onPlaces: keepPlaces, delivery: settings.delivery, toMe: () => (me ? setTab('shop') : setLogin('welcome')) };
   const nextOrder = active.find((o) => o.status === 'printed') || active[0];
 
@@ -308,7 +314,8 @@ export default function CustomerMobileApp() {
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
       {scanning && <Suspense fallback={null}><Scanner L={L} slide={slide} onSwipe={offScan} start={scanning} fresh={filed} onClose={() => setScanning(false)} onRead={(f) => setPdf(f)} onOpen={(f) => setPdf({ name: f.name, pdf: f })} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
-      {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); landed.current(l); }} /></Suspense>}
+      {tool && <Suspense fallback={null}><Tools tool={tool} L={L} lang={lang} me={me} onClose={() => setTool(null)} onRead={setPdf} onPrint={(l, p) => { setTool(null); landed.current(l, p); }} /></Suspense>}
+      {pdf && <Suspense fallback={null}><PdfStudio key={pdf.id || pdf.name} L={L} file={pdf} onSaved={() => setFiled((n) => n + 1)} onClose={() => setPdf(null)} onPrint={(l) => { setPdf(null); setScanning(false); setTool(null); landed.current(l); }} /></Suspense>}
       <ClockStrip />
       <div aria-hidden="true" className="safe-t bg-brand" />
       {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
@@ -317,7 +324,7 @@ export default function CustomerMobileApp() {
         {tab === 'print' && (placed ? (
           <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} holds={holds} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} ready={hasTimes} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} scan={() => setScanning('camera')} />
+          <Home openTool={openTool} L={L} ready={hasTimes} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} scan={() => setScanning('camera')} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
