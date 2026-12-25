@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock3, FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, Store, Trash2, UserRound } from 'lucide-react';
+import { Clock3, FileUp, Loader2, MapPin, MessageCircle, Phone, Printer, ReceiptText, ScanLine, Store, Trash2, UserRound } from 'lucide-react';
 import BillModal from '../components/BillModal';
 import History from '../components/History';
 import ShareApp from '../components/ShareApp';
@@ -14,6 +14,7 @@ import { deliveryCharge, kmFromShop } from '../lib/delivery';
 import { countRange, officePages } from '../lib/files';
 import { takeShared } from '../lib/shared';
 import { useSwipe } from '../lib/swipe';
+import { wasOpen } from '../lib/scans';
 import { loadCart, saveCart } from '../lib/cart';
 import { heldLook, holdLook, lookVars, say as words } from '../lib/look';
 import { goodUpi } from '../lib/upi';
@@ -41,6 +42,7 @@ const ALLOWED = /\.(pdf|jpe?g|png|webp|docx?|xlsx?|pptx?)$/i;
 
 const badRange = (f) => f.range != null && f.fileType === 'pdf' && !countRange(f.range, f.filePages);
 
+const Scanner = lazy(() => import('../components/Scanner'));
 const MapPicker = lazy(() => import('../components/MapPicker')); // the map loads only for home delivery
 
 // Fresh words each time. The phone gets one set to use while the app is closed.
@@ -219,6 +221,7 @@ export default function CustomerMobileApp() {
     return () => window.removeEventListener('najam-shared', look);
   }, [shutOut, cartIn]);
 
+  const [scanning, setScanning] = useState(wasOpen);
   const patch = (id, change) => setFiles((list) => list.map((f) => (f.id === id ? { ...f, ...change } : f)));
 
   const { items, totals, a4bw } = useMemo(() => {
@@ -299,6 +302,7 @@ export default function CustomerMobileApp() {
       <input ref={picker} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/pdf,image/*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden"
         onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       <Toast toast={toast} />
+      {scanning && !shutOut && <Suspense fallback={null}><Scanner L={L} onClose={() => setScanning(false)} onPrint={(l) => { setScanning(false); landed.current(l); }} /></Suspense>}
       <ClockStrip />
       <div aria-hidden="true" className="safe-t bg-brand" />
       {!start && <header className="clock-top sticky z-30"><HomeBar {...barProps} title={tab === 'orders' ? L('My orders', 'मेरे ऑर्डर') : tab === 'shop' ? L('Shop', 'दुकान') : placed ? L('Order placed', 'ऑर्डर हो गया') : files.length > 1 ? L(`${files.length} files`, `${files.length} फ़ाइलें`, `${files.length} فائلیں`) : L('Your files', 'आपकी फ़ाइलें')} /></header>}
@@ -307,7 +311,7 @@ export default function CustomerMobileApp() {
         {tab === 'print' && (placed ? (
           <Placed upi={settings.upi} order={orders.find((o) => o.id === placed.id) || placed} L={L} st={st} now={now} holds={holds} onBill={setBill} onNew={() => setPlaced(null)} />
         ) : files.length === 0 ? (
-          <Home L={L} ready={hasTimes} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} />
+          <Home L={L} ready={hasTimes} bar={<HomeBar {...barProps} />} offers={offers} settings={settings} st={st} now={now} order={nextOrder && <Tracking order={nextOrder} wait={nextOrder.status === 'pending' && holds && waitLine(L, st, now)} L={L} onClick={() => setTab('orders')} />} reading={reading} rejected={rejected} pick={pick} scan={() => setScanning(true)} />
         ) : (
           <div className="space-y-3 px-4 py-1">
             {rejected && <p role="alert" className="panel p-4 text-bad">{rejected}</p>}
@@ -329,6 +333,7 @@ export default function CustomerMobileApp() {
             <button type="button" onClick={() => pick()} disabled={reading} className="btn w-full border-2 border-dashed border-soft/40 text-ink">
               {reading ? <Loader2 size={20} className="animate-spin" /> : <FileUp size={20} />}{L('Add another file', 'एक और फ़ाइल जोड़ें')}
             </button>
+            <button type="button" onClick={() => setScanning(true)} disabled={reading} className="btn w-full text-ink"><ScanLine size={20} />{L('Scan a paper', 'काग़ज़ स्कैन करें', 'کاغذ اسکین کریں')}</button>
           </div>
         ))}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FileUp, Loader2, Lock, MapPin, MessageCircle, Search, UserRound, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileUp, Loader2, Lock, MapPin, MessageCircle, ScanLine, Search, UserRound, X } from 'lucide-react';
 import { SHOP, buildWhatsAppUrl } from '../data/shopData';
 import { formatINR } from '../utils/pdfUtils';
 import { rateRows } from '../lib/shop';
@@ -45,7 +45,7 @@ const PriceTag = ({ r }) => (
     <bdi dir="ltr">{r.was != null && <s className="me-1 text-[12px] font-medium opacity-65">₹{formatINR(r.was)}</s>}₹{formatINR(r.rate)}</bdi></span>
 );
 
-export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, ready, still, play }) {
+export default function Home({ L, bar, offers, settings, st, now, order, reading, rejected, pick, scan, ready, still, play }) {
   const { look } = settings;
   const { top } = look;
   const pic = { s: 124, m: 158, l: 190 }[top.size];
@@ -58,7 +58,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       <div className="clock-top sticky z-30 bg-brand px-4 pb-3 pt-1">
         <SearchBox L={L} value={q} onChange={setQ} />
       </div>
-      {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
+      {q.trim() ? <Results L={L} q={q} look={settings.look} rows={rows} pick={pick} scan={scan} reading={reading} openForm={(f) => { sawService('forms'); setForm(f); }} /> : (
         <>
           <Sec id="top" sec={top} motion={look.motion} still={still} play={play}><section className="relative overflow-hidden rounded-b-[34px] bg-brand px-4 pb-6 pt-2 text-white">
             <div className="relative" style={top.pic === 'none' ? { minHeight: 96, paddingBottom: 18 } : { minHeight: pic + 18, paddingInlineEnd: pic - 8 }}>
@@ -84,6 +84,7 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
 
             {look.sections.filter((x) => x.on).map((sec) => (
               <Sec key={sec.id} id={sec.id} sec={sec} motion={look.motion} still={still} play={play}>{sec.id === 'offers' ? <Banners auto={!still && look.motion.on && look.motion.auto} L={L} sec={sec} offers={offers} settings={settings} pick={pick} reading={reading} />
+                : sec.id === 'scan' ? <ScanCard L={L} sec={sec} scan={scan} />
                 : sec.id === 'print' ? <Prints L={L} sec={sec} rows={rows} pick={pick} reading={reading} />
                   : sec.id === 'videos' ? <Videos L={L} now={now} look={look} sec={sec} ready={ready} still={still} />
                     : sec.id === 'forms' ? <Forms L={L} sec={sec} look={settings.look} onForm={(f) => { sawService('forms'); setForm(f); }} />
@@ -98,6 +99,22 @@ export default function Home({ L, bar, offers, settings, st, now, order, reading
       )}
       {form && <Modal title={<span dir="auto">{formName(L, form)}</span>} label={formName(L, form)} onClose={() => setForm(null)}><FormInfo L={L} s={form} /></Modal>}
     </div>
+  );
+}
+
+/* Opens the scanner. The little paper lies crooked until its corners are found. */
+function ScanCard({ L, sec, scan }) {
+  return (
+    <button type="button" onClick={scan} style={secVars(sec)} className="mx-4 flex w-[calc(100%-2rem)] items-center gap-4 overflow-hidden rounded-[var(--r)] bg-c6 p-4 text-start text-letter transition active:scale-[.98]">
+      <svg viewBox="0 0 96 96" className="w-[92px] shrink-0" aria-hidden="true">
+        <g transform="rotate(-7 48 48)"><rect x="25" y="17" width="46" height="62" rx="4" fill="#fff" /><path d="M33 30h20M33 39h30M33 48h30M33 57h24M33 66h14" stroke="#B9A8FF" strokeWidth="3.4" strokeLinecap="round" /></g>
+        <path d="M10 26V14a4 4 0 0 1 4-4h12M70 10h12a4 4 0 0 1 4 4v12M86 70v12a4 4 0 0 1-4 4H70M26 86H14a4 4 0 0 1-4-4V70" fill="none" stroke="#15132B" strokeWidth="5" strokeLinecap="round" />
+        <rect x="8" y="46" width="80" height="4" rx="2" fill="#FFC21A" className="scanline" />
+      </svg>
+      <span className="min-w-0 flex-1"><b data-ed={`title:${sec.id}`} className="block break-words text-[20px] font-semibold leading-tight">{say(L, sec.title, 'Scan with your phone', 'फ़ोन से स्कैन करें', 'فون سے اسکین کریں')}</b>
+        <span className="mt-1 block text-[15px] leading-snug">{L('Photo of a paper or ID card, straight and clean, as a PDF.', 'काग़ज़ या आईडी कार्ड की फ़ोटो, सीधी और साफ़ PDF बन जाएगी।', 'کاغذ یا آئی ڈی کارڈ کی فوٹو، سیدھی اور صاف PDF بن جائے گی۔')}</span></span>
+      <ChevronRight size={22} className="shrink-0 rtl:rotate-180" />
+    </button>
   );
 }
 
@@ -197,15 +214,17 @@ const ALSO = {
   bw: 'xerox photocopy zerox black white print pdf document notes assignment resume form जेरॉक्स फोटोकॉपी', 'color-text': 'colour color print pdf resume chart project रंगीन कलर', 'color-photo': 'photo colour color picture image फोटो',
   A3: 'big poster drawing chart plan', 'Passport-4x6': 'passport size photo 4x6 पासपोर्ट फोटो', 'ID-card': 'aadhaar aadhar adhar voter pan license licence pvc lamination card आधार वोटर कार्ड', 'Sticker-A4': 'label school name sticker स्टिकर', 'Glossy-A4': 'glossy photo paper shiny फोटो', 'Bond-A4': 'bond paper certificate resume agreement', A5: 'small half page',
 };
-function Results({ L, q, look, rows, pick, reading, openForm }) {
+function Results({ L, q, look, rows, pick, scan, reading, openForm }) {
   const hit = (text) => fuzzy(q, text);
   const prints = rows.map((r) => ({ r, s: Math.max(hit(`${r.name} ${r.hint || ''}`) + 0.2 * (hit(r.name) > 0), hit(`${r.name} ${ALSO[r.preset.paperSize] || ''} ${r.preset.paperSize === 'A4' || r.preset.paperSize === 'A3' ? ALSO[r.preset.colorMode] || '' : ''}`)) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
   const forms = shownForms(look).map((s) => { const t = s.title.join(' ').trim(); return { s, k: Math.max(hit(t) + 0.2 * (hit(t) > 0), hit(`${t} ${s.about} ${s.docs.join(' ')}`)) }; }).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
+  const scans = hit('scan scanner camscanner camera pdf maker photo to pdf document स्कैन स्कैनर اسکین') > 0;
   const line = 'flex min-h-[72px] w-full items-center gap-3.5 border-b border-line px-3.5 py-2.5 text-start last:border-0';
   return (
     <div className="min-h-[60dvh] px-4 pt-4" role="region" aria-label={L('Search results', 'खोज के नतीजे')} aria-live="polite">
-      {prints.length + forms.length > 0 && (
+      {(scans || prints.length + forms.length > 0) && (
         <div className="panel overflow-hidden">
+          {scans && <button type="button" onClick={scan} className={line}><span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-c6 text-letter"><ScanLine size={26} /></span><span className="min-w-0 flex-1 font-semibold leading-tight">{L('Scan with your phone', 'फ़ोन से स्कैन करें', 'فون سے اسکین کریں')}</span><ChevronRight size={20} className="shrink-0 rtl:rotate-180" /></button>}
           {prints.map(({ r }) => { const [bg, art] = lookOf(r.preset.paperSize, r.preset.colorMode); return (
             <button key={r.key} type="button" onClick={() => pick(r.preset)} disabled={reading} className={line}>
               <span className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] ${bg}`}><img src={`./art/${art}.webp`} alt="" className="w-[84%]" /></span>
@@ -221,7 +240,7 @@ function Results({ L, q, look, rows, pick, reading, openForm }) {
         </div>
       )}
       <div className="py-6 text-center">
-        {!prints.length && !forms.length && <p className="mb-1 text-[18px] font-semibold">{L('Not in the list', 'लिस्ट में नहीं है')}</p>}
+        {!scans && !prints.length && !forms.length && <p className="mb-1 text-[18px] font-semibold">{L('Not in the list', 'लिस्ट में नहीं है')}</p>}
         <p className="text-[15px] text-soft">{L('Need something else? Ask the shop.', 'कुछ और चाहिए? दुकान से पूछिए।')}</p>
         <a className="btn-line mt-3" href={buildWhatsAppUrl(SHOP.phones[0].raw, `Hello, do you have this: ${q.trim()}`)} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} />{L('Ask on WhatsApp', 'WhatsApp पर पूछें')}</a>
       </div>

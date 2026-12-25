@@ -61,6 +61,13 @@ if kind == 'customer':  # "Najam Print" in the share list of WhatsApp, Gmail and
 {types}            </intent-filter>
 ''' for a in ('SEND', 'SEND_MULTIPLE'))
     edit(app + 'src/main/AndroidManifest.xml', (r'</activity>', takes + '        </activity>'))
+    # The scanner opens the phone's own camera. Since Android 11 an app sees the camera app only when it says so here.
+    edit(app + 'src/main/AndroidManifest.xml', (r'</manifest>', '''    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+</manifest>'''))
 
 icon = Image.open(f'public/icons/{kind}-512.png').convert('RGBA')
 full = Image.open(f'public/icons/{kind}-full.png').convert('RGBA')

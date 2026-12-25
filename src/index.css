@@ -83,6 +83,10 @@
 .radar-on i:nth-child(2) { animation-delay: -.8s; }
 .radar-on i:nth-child(3) { animation-delay: -1.6s; }
 
+/* The light that runs down the paper on the scanner's card */
+@keyframes scan { 0%, 12% { transform: translateY(-28px); } 50%, 62% { transform: translateY(28px); } 100% { transform: translateY(-28px); } }
+.scanline { animation: scan 3.2s ease-in-out infinite; }
+
 /* Slow clouds over the town */
 @keyframes drift { from { transform: translateX(-10px); } to { transform: translateX(22px); } }
 .sky i { position: absolute; width: 74px; height: 22px; border-radius: 99px; background: rgb(255 255 255 / .16); animation: drift 7s ease-in-out infinite alternate; }

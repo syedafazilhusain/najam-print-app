@@ -1,0 +1,35 @@
+// Finished scans and the one in progress. They stay in this phone's own storage and are never sent anywhere.
+let opening = null;
+const db = () => {
+  opening = opening || new Promise((ok, no) => {
+    const r = indexedDB.open('najam-scans', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('done', { keyPath: 'id' }); r.result.createObjectStore('draft'); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  return opening;
+};
+const run = async (name, mode, go) => {
+  const t = (await db()).transaction(name, mode);
+  const r = go(t.objectStore(name));
+  return new Promise((ok, no) => { t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); });
+};
+const quiet = (p, d) => p.catch(() => d); // private mode or a full phone: the scanner works, it just keeps nothing
+
+const KEEP = 30;
+export const allScans = () => quiet(run('done', 'readonly', (s) => s.getAll()).then((l) => l.sort((a, b) => b.at - a.at)), []);
+export async function keepScan(scan) {
+  await quiet(run('done', 'readwrite', (s) => s.put(scan)));
+  const old = (await allScans()).slice(KEEP);
+  if (old.length) await quiet(run('done', 'readwrite', (s) => { old.forEach((x) => s.delete(x.id)); }));
+}
+export const dropScan = (id) => quiet(run('done', 'readwrite', (s) => s.delete(id)));
+
+let turn = Promise.resolve();
+export const saveDraft = (d) => { turn = turn.then(() => quiet(run('draft', 'readwrite', (s) => (d ? s.put(d, 'now') : s.delete('now'))))); return turn; };
+export const loadDraft = () => quiet(run('draft', 'readonly', (s) => s.get('now')).then((d) => (d && Date.now() - d.at < 24 * 3600000 && d.pages?.length ? d : null)), null);
+
+// Some phones close the app while the camera is open. This mark opens the scanner again, with its pages.
+const MARK = 'najam_scan_open';
+export const markOpen = (on) => { try { if (on) localStorage.setItem(MARK, String(Date.now())); else localStorage.removeItem(MARK); } catch { /* private mode */ } };
+export const wasOpen = () => { try { return Date.now() - Number(localStorage.getItem(MARK) || 0) < 10 * 60000; } catch { return false; } };
